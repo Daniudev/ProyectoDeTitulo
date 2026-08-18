@@ -1,0 +1,145 @@
+"""
+Servicios CRUD para Comentarios
+Lógica de negocio para sistema de comentarios
+"""
+from sqlalchemy.orm import Session, joinedload
+from fastapi import HTTPException, status
+from typing import List, Optional
+
+from app.models.comment import Comment
+from app.models.event import Event
+from app.schemas.comment import CommentCreate, CommentUpdate, CommentFilters
+
+class CommentService:
+    """
+    Servicios para operaciones CRUD de comentarios
+    """
+    
+    @staticmethod
+    def create_comment(db: Session, comment_data: CommentCreate, user_id: int) -> Comment:
+        """
+        Crear nuevo comentario
+        """
+        # Verificar que el evento existe
+        event = db.query(Event).filter(Event.id == comment_data.event_id).first()
+        if not event:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Evento no encontrado"
+            )
+        
+        # Crear el comentario
+        db_comment = Comment(
+            content=comment_data.content,
+            event_id=comment_data.event_id,
+            user_id=user_id
+        )
+        
+        db.add(db_comment)
+        db.commit()
+        db.refresh(db_comment)
+        return db_comment
+    
+    @staticmethod
+    def get_comments_by_event(
+        db: Session, 
+        event_id: int, 
+        skip: int = 0, 
+        limit: int = 10,
+        include_user: bool = True
+    ) -> List[Comment]:
+        """
+        Obtener comentarios de un evento específico
+        """
+        query = db.query(Comment).filter(Comment.event_id == event_id)
+        
+        if include_user:
+            query = query.options(joinedload(Comment.user))
+        
+        return query.order_by(Comment.created_at.desc()).offset(skip).limit(limit).all()
+    
+    @staticmethod
+    def get_comments_by_user(
+        db: Session, 
+        user_id: int, 
+        skip: int = 0, 
+        limit: int = 10
+    ) -> List[Comment]:
+        """
+        Obtener comentarios de un usuario específico
+        """
+        return db.query(Comment).filter(
+            Comment.user_id == user_id
+        ).order_by(Comment.created_at.desc()).offset(skip).limit(limit).all()
+    
+    @staticmethod
+    def get_comment_by_id(db: Session, comment_id: int, include_relations: bool = True) -> Optional[Comment]:
+        """
+        Obtener comentario por ID
+        """
+        query = db.query(Comment)
+        if include_relations:
+            query = query.options(joinedload(Comment.user), joinedload(Comment.event))
+        
+        return query.filter(Comment.id == comment_id).first()
+    
+    @staticmethod
+    def update_comment(
+        db: Session, 
+        comment_id: int, 
+        comment_update: CommentUpdate, 
+        current_user_id: int
+    ) -> Comment:
+        """
+        Actualizar comentario (solo el autor puede actualizar)
+        """
+        comment = CommentService.get_comment_by_id(db, comment_id, include_relations=False)
+        if not comment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Comentario no encontrado"
+            )
+        
+        # Verificar que el usuario es el autor
+        if comment.user_id != current_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo el autor puede actualizar este comentario"
+            )
+        
+        # Actualizar contenido
+        comment.content = comment_update.content
+        
+        db.commit()
+        db.refresh(comment)
+        return comment
+    
+    @staticmethod
+    def delete_comment(db: Session, comment_id: int, current_user_id: int) -> bool:
+        """
+        Eliminar comentario (solo el autor puede eliminar)
+        """
+        comment = CommentService.get_comment_by_id(db, comment_id, include_relations=False)
+        if not comment:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Comentario no encontrado"
+            )
+        
+        # Verificar que el usuario es el autor
+        if comment.user_id != current_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo el autor puede eliminar este comentario"
+            )
+        
+        db.delete(comment)
+        db.commit()
+        return True
+    
+    @staticmethod
+    def get_comment_count_by_event(db: Session, event_id: int) -> int:
+        """
+        Contar comentarios de un evento
+        """
+        return db.query(Comment).filter(Comment.event_id == event_id).count()

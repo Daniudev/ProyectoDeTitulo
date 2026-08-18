@@ -1,0 +1,407 @@
+/* App.css - Estilos principales de la aplicación */
+
+/* Variables de tema */
+:root {
+  --eventus-bg-surface: #ffffff;
+  --eventus-overlay: rgba(0, 0, 0, 0.5);
+  --eventus-accent: #007bff;
+  --eventus-accent-dark: #0056b3;
+  --eventus-text-on-accent: #ffffff;
+  --eventus-text-muted-heading: #6c757d;
+  --eventus-text-menu-item: #333333;
+  --eventus-menu-item-hover-bg: #f8f9fa;
+  --eventus-border-input: #e0e0e0;
+}
+
+html[data-bs-theme="dark"] {
+  --eventus-bg-surface: #212529;
+  --eventus-overlay: rgba(0, 0, 0, 0.7);
+  --eventus-accent: #3d8bfd;
+  --eventus-accent-dark: #0d6efd;
+  --eventus-text-on-accent: #ffffff;
+  --eventus-text-muted-heading: #adb5bd;
+  --eventus-text-menu-item: #e9ecef;
+  --eventus-menu-item-hover-bg: #343a40;
+  --eventus-border-input: #495057;
+}
+
+/* Reset y configuración base */
+* {
+  box-sizing: border-box;
+}
+
+#root {
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* Contenedor principal */
+.app-container {
+  position: relative;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+}
+
+/* Barra de búsqueda: pill compacta + ícono de lupa */
+.search-pill {
+  display: flex;
+  align-items: center;
+  background: var(--eventus-bg-surface);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  padding: 4px;
+}
+
+.search-pill-icon-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--eventus-text-muted-heading);
+  cursor: pointer;
+}
+
+.search-pill-icon-btn:hover {
+  background: var(--eventus-menu-item-hover-bg);
+  color: var(--eventus-accent);
+}
+
+.search-pill-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--eventus-text-menu-item);
+  font-size: 14px;
+  padding: 0 14px 0 2px;
+}
+
+.search-pill-input::placeholder {
+  color: var(--eventus-text-muted-heading);
+}
+
+/* Tags de categoría: scroll horizontal, mismo ancho que la barra, con
+   difuminado en los bordes y soporte de arrastre con click (desktop) o
+   deslizar con el dedo (mobile, nativo vía overflow-x). El difuminado y el
+   centrado se calculan por JS (updateEdgeFade en SearchBar.jsx): el fade
+   solo se ve del lado donde realmente hay más tags para revelar, y los
+   tags se centran SOLO si entran todos sin desbordar — centrar vía CSS
+   (justify-content) con contenido desbordado hace que los primeros tags
+   queden inalcanzables por scroll en varios navegadores. */
+.category-tags {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 2px 6px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  cursor: grab;
+}
+
+.category-tags:active {
+  cursor: grabbing;
+}
+
+.category-tags::-webkit-scrollbar {
+  display: none;
+}
+
+.category-tag {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--eventus-border-input);
+  background: var(--eventus-bg-surface);
+  color: var(--eventus-text-menu-item);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.category-tag:hover {
+  background: var(--eventus-menu-item-hover-bg);
+}
+
+.category-tag.active {
+  background: var(--eventus-accent);
+  border-color: var(--eventus-accent);
+  color: var(--eventus-text-on-accent);
+}
+
+/* Botón de menú */
+.menu-button {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  z-index: 1000;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.menu-button:hover {
+  transform: scale(1.05);
+}
+
+/* Botón de tema */
+.theme-toggle-button {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 1000;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.theme-toggle-button:hover {
+  transform: scale(1.05);
+}
+
+/* Menú lateral */
+.user-info {
+  text-align: center;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--eventus-border-input);
+}
+
+/* Animaciones de apertura/cierre de overlays (modales, menú lateral, tarjeta de evento) */
+@keyframes overlayBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes overlayBackdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes overlayPopIn {
+  from { opacity: 0; transform: translateY(-12px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes overlayPopOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-12px) scale(0.96); }
+}
+
+.overlay-anim-enter {
+  animation: overlayPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.overlay-anim-exit {
+  animation: overlayPopOut 0.16s ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes sideMenuSlideIn {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes sideMenuSlideOut {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+.side-menu-panel-enter {
+  animation: sideMenuSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.side-menu-panel-exit {
+  animation: sideMenuSlideOut 0.2s ease-in forwards;
+}
+
+.side-menu-backdrop-enter {
+  animation: overlayBackdropIn 0.25s ease;
+}
+
+.side-menu-backdrop-exit {
+  animation: overlayBackdropOut 0.2s ease-in forwards;
+  pointer-events: none;
+}
+
+/* Mapa */
+.map-container {
+  width: 100%;
+  height: 100vh;
+  position: relative;
+}
+
+.maplibregl-map {
+  height: 100%;
+  width: 100%;
+  z-index: 1;
+}
+
+/* Pin de evento: "monocromo con acento" — gota neutra + aro de color por
+   categoría + ícono centrado. El color de categoría no compite con el
+   mapa; la lectura de categoría viene del ícono y el aro.
+   La gota invierte polaridad según el tema: tinta oscura sobre el mapa
+   claro (positron), chip claro sobre el mapa oscuro (dark-matter) — así
+   siempre queda con contraste alto contra el estilo de mapa activo. */
+:root {
+  --marker-ink: #262b36;
+  --marker-icon: #ffffff;
+  --marker-badge-fill: rgba(255, 255, 255, 0.16);
+  --marker-shadow: rgba(0, 0, 0, 0.35);
+}
+
+html[data-bs-theme="dark"] {
+  --marker-ink: #e9ebf2;
+  --marker-icon: #20242e;
+  --marker-badge-fill: rgba(0, 0, 0, 0.1);
+  --marker-shadow: rgba(0, 0, 0, 0.6);
+}
+
+.category-marker {
+  /* SIN "position" acá a propósito: MapLibre ya le pone `.maplibregl-marker`
+     con position:absolute (así calcula _pos y lo mueve con transform). Nuestro
+     App.css se importa después de maplibre-gl.css en App.jsx, así que un
+     "position: relative" acá pisaba ese absolute por orden de cascada —
+     los pines caían en flujo normal del documento (uno debajo del otro,
+     como una lista) en vez de sobre sus coordenadas reales. Con zoom muy
+     alejado, donde el offset geográfico real entre marcadores es de pocos
+     píxeles, ese apilamiento de ~70px por marcador era lo único visible:
+     eventos clavados todos en Santiago aparecían esparcidos por todo Chile.
+     `position: absolute` de MapLibre ya sirve como contexto de posicionamiento
+     para el hijo .category-marker-shape, así que no hace falta declararlo. */
+  width: 60px;
+  height: 70px;
+  cursor: pointer;
+  /* Promueve el marcador a su propia capa de composición: sin esto, el
+     navegador puede repintar la gota (border-radius + rotate + box-shadow)
+     en el hilo principal en cada frame del zoom, quedando un cuadro atrás
+     del canvas WebGL del mapa y leyéndose como si el pin "se corriera". */
+  will-change: transform;
+}
+
+.category-marker-shape {
+  position: absolute;
+  left: 12px;
+  top: 27px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50% 50% 50% 0;
+  background: var(--marker-ink);
+  box-shadow: 0 3px 6px var(--marker-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-45deg);
+}
+
+.category-marker-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid; /* color de categoría, asignado inline */
+  background: var(--marker-badge-fill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(45deg);
+}
+
+.category-marker-badge i {
+  color: var(--marker-icon);
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+/* Cluster: burbuja circular (sin cola — representa una zona, no un punto)
+   con la cantidad de eventos agrupados. Mismos tokens --marker-ink/
+   --marker-icon que el pin individual para leerse como la misma familia
+   visual, invirtiendo igual entre tema claro/oscuro. El tamaño crece en
+   3 escalones según cuántos eventos agrupa. */
+.cluster-marker {
+  border-radius: 50%;
+  background: var(--marker-ink);
+  color: var(--marker-icon);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 8px var(--marker-shadow);
+  border: 3px solid var(--marker-badge-fill);
+  cursor: pointer;
+  will-change: transform;
+}
+
+.cluster-marker--sm {
+  width: 44px;
+  height: 44px;
+  font-size: 0.85rem;
+}
+
+.cluster-marker--md {
+  width: 56px;
+  height: 56px;
+  font-size: 1rem;
+}
+
+.cluster-marker--lg {
+  width: 68px;
+  height: 68px;
+  font-size: 1.15rem;
+}
+
+.placeholder-image {
+  border: 2px dashed var(--eventus-border-input);
+}
+
+/* Loading spinner */
+.spinner-border {
+  width: 3rem;
+  height: 3rem;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+  /* La barra ahora incluye la fila de tags debajo, así que en mobile
+     (donde ocupa casi todo el ancho) el menú y el tema se bajan para no
+     pisar los tags. */
+  .menu-button {
+    top: 130px;
+    left: 10px;
+    width: 45px;
+    height: 45px;
+  }
+
+  .theme-toggle-button {
+    top: 130px;
+    right: 10px;
+    width: 45px;
+    height: 45px;
+  }
+}
+
+/* Estilos específicos para MapLibre */
+.maplibregl-map {
+  width: 100% !important;
+  height: 100vh !important;
+}

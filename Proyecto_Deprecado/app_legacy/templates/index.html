@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    {% load static %}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eventus - Eventos en Santiago</title>
+
+    <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
+    <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+</head>
+<body>
+    {% csrf_token %}
+    {% if user.is_authenticated %}
+    <script>
+        const currentUserId = {{ user.id }};
+    </script>
+    {% else %}
+    <script>
+        const currentUserId = null;
+    </script>
+    {% endif %}
+    <div class="container-fluid p-0">
+        <!-- Barra de búsqueda -->
+        <div class="search-container">
+            <div class="input-group">
+                <input type="text" class="form-control" id="searchInput" placeholder="Buscar eventos...">
+                <select class="form-select" id="categoryFilter" style="max-width: 150px;">
+                    <option value="">Categorías</option>
+                    {% for category in categories %}
+                        <option value="{{ category.id }}">{{ category.name }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-primary" id="searchButton">
+                    <i class="bi bi-search"></i>
+                </button>
+            </div>
+            
+        </div>
+
+        <!-- Botón de menú -->
+        <div class="menu-button">
+            <button type="button" id="menuToggle">
+                <i class="bi bi-list fs-4"></i>
+            </button>
+            
+        </div>
+        
+        <!-- Menú lateral -->
+        <div class="side-menu d-none" id="sideMenu">
+            {% if user.is_authenticated %}
+                <div class="user-info">
+                    <i class="bi bi-person-circle"></i>
+                    <span>{{ user.username }}</span>
+                </div>
+                <a href="{% url 'users:profile' %}" class="btn btn-light">
+                    <i class="bi bi-person"></i>
+                    Perfil
+                </a>
+                <button class="btn btn-light" id="savedEventsButton">
+                    <i class="bi bi-bookmark"></i>
+                    Eventos guardados
+                    <span class="badge bg-primary" id="savedEventsCount">0</span>
+                </button>
+                {% if user.is_organizer %}
+                <a href="{% url 'events:create' %}" class="btn btn-light">
+                    <i class="bi bi-plus-circle"></i>
+                    Crear evento
+                </a>
+                {% endif %}
+                <a href="{% url 'support:create_ticket' %}" class="btn btn-light">
+                    <i class="bi bi-headset"></i>
+                    Soporte
+                </a>
+                <form action="{% url 'logout' %}" method="post" class="w-100">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-light btn-outline-danger">
+                        <i class="bi bi-box-arrow-right"></i>
+                        Salir
+                    </button>
+                </form>
+            {% else %}
+                <a href="{% url 'users:signup' %}" class="btn btn-light">
+                    <i class="bi bi-person-plus"></i>
+                    Registrarse
+                </a>
+                <a href="{% url 'login' %}" class="btn btn-light">
+                    <i class="bi bi-box-arrow-in-right"></i>
+                    Iniciar Sesión
+                </a>
+            {% endif %}
+            
+        </div>
+        
+        <!-- Modal de eventos guardados -->
+        <div class="modal fade" id="savedEventsModal" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Eventos guardados</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="savedEventsList" class="list-group">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mapa -->
+        <div id="map"></div>
+        <div class="event-card d-none" id="eventCard">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title mb-3" id="eventTitle"></h5>
+                    
+                    <div class="event-image mb-3">
+                        <img src="" alt="Imagen del evento" class="img-fluid d-none">
+                        <div class="placeholder-text">Sin imagen</div>
+                    </div>
+        
+                    <!-- Acciones del evento -->
+                    <div class="event-actions mb-3 d-flex justify-content-between">
+                        <button class="btn btn-outline-primary btn-sm" id="likeButton">
+                            <i class="bi bi-heart"></i>
+                            <span id="likesCount">0</span>
+                        </button>
+                        <button class="btn btn-outline-primary btn-sm" id="saveButton">
+                            <i class="bi bi-bookmark"></i>
+                        </button>
+                        <button class="btn btn-outline-primary btn-sm" id="shareButton">
+                            <i class="bi bi-share"></i>
+                        </button>
+                    </div>
+        
+                    <div class="event-info mb-3">
+                        <p id="eventDate" class="mb-2">
+                            <i class="bi bi-calendar"></i>
+                            <span></span>
+                        </p>
+                        <p id="eventLocation" class="mb-2">
+                            <i class="bi bi-geo-alt"></i>
+                            <span></span>
+                        </p>
+                        <p id="eventDescription"></p>
+                    </div>
+        
+                    <!-- Comentarios -->
+                    <div class="event-comments mb-3">
+                        <h6>Comentarios</h6>
+                        <div id="commentsList" class="comments-list"></div>
+                        <form id="commentForm" class="mt-2">
+                            <div class="input-group">
+                                <input type="text" class="form-control" placeholder="Escribe un comentario...">
+                                <button class="btn btn-primary" type="submit">
+                                    <i class="bi bi-send"></i>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                    <button class="btn btn-secondary w-100" id="closeEventCard">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+        </div>
+            
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="{% static 'js/main.js' %}"></script>
+</body>
+</html>

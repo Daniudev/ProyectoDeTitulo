@@ -1,0 +1,150 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="{% static 'events/css/create_event.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-body">
+                    <h2 class="text-center mb-4">Editar Evento</h2>
+                    
+                    <form method="post" enctype="multipart/form-data" novalidate id="eventForm">
+                        {% csrf_token %}
+                        
+                        {% if form.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {% for error in form.non_field_errors %}
+                                {{ error }}
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                        <!-- Nombre del evento -->
+                        <div class="mb-3">
+                            <label for="{{ form.name.id_for_label }}" class="form-label">{{ form.name.label }}</label>
+                            {{ form.name }}
+                            {% if form.name.errors %}
+                            <div class="invalid-feedback d-block">{{ form.name.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Categoría -->
+                        <div class="mb-3">
+                            <label for="{{ form.category.id_for_label }}" class="form-label">{{ form.category.label }}</label>
+                            {{ form.category }}
+                            {% if form.category.errors %}
+                            <div class="invalid-feedback d-block">{{ form.category.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Descripción -->
+                        <div class="mb-3">
+                            <label for="{{ form.description.id_for_label }}" class="form-label">{{ form.description.label }}</label>
+                            {{ form.description }}
+                            {% if form.description.errors %}
+                            <div class="invalid-feedback d-block">{{ form.description.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Fecha y hora -->
+                        <div class="mb-3">
+                            <label for="{{ form.date.id_for_label }}" class="form-label">{{ form.date.label }}</label>
+                            {{ form.date }}
+                            {% if form.date.errors %}
+                            <div class="invalid-feedback d-block">{{ form.date.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Capacidad máxima -->
+                        <div class="mb-3">
+                            <label for="{{ form.max_attendees.id_for_label }}" class="form-label">{{ form.max_attendees.label }}</label>
+                            {{ form.max_attendees }}
+                            {% if form.max_attendees.errors %}
+                            <div class="invalid-feedback d-block">{{ form.max_attendees.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Ubicación -->
+                        <div class="mb-3 position-relative">
+                            <label for="{{ form.location.id_for_label }}" class="form-label">{{ form.location.label }}</label>
+                            <div class="input-group">
+                                {{ form.location }}
+                                <button type="button" class="btn btn-outline-primary" id="searchLocation">
+                                    <i class="bi bi-search"></i>
+                                </button>
+                            </div>
+                            <div id="locationSuggestions" class="location-suggestions"></div>
+                            {% if form.location.errors %}
+                            <div class="invalid-feedback d-block">{{ form.location.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Mapa -->
+                        <div class="mb-3 map-container">
+                            <label class="form-label">Ubicación en el mapa</label>
+                            <div id="map" style="height: 300px;" class="rounded"></div>
+                            <div class="map-overlay">
+                                <small class="text-muted">Puedes ajustar la ubicación haciendo clic en el mapa</small>
+                            </div>
+                        </div>
+
+                        <!-- Campos ocultos -->
+                        {{ form.latitude }}
+                        {{ form.longitude }}
+
+                        <!-- Imagen -->
+                        <div class="mb-4">
+                            <label for="{{ form.image.id_for_label }}" class="form-label">{{ form.image.label }}</label>
+                            {% if event.image %}
+                            <div class="mb-2">
+                                <img src="{{ event.image.url }}" alt="Imagen actual" class="img-fluid rounded" style="max-height: 200px;">
+                                <p class="text-muted small">Imagen actual</p>
+                            </div>
+                            {% endif %}
+                            {{ form.image }}
+                            {% if form.image.errors %}
+                            <div class="invalid-feedback d-block">{{ form.image.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary">
+                                Guardar Cambios
+                            </button>
+                            <a href="{% url 'users:profile' %}" class="btn btn-outline-secondary">
+                                Cancelar
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="{% static 'events/js/create_event.js' %}"></script>
+<script>
+    // Inicializar mapa con la ubicación actual del evento
+    document.addEventListener('DOMContentLoaded', function() {
+        const latitude = {{ event.latitude }};
+        const longitude = {{ event.longitude }};
+        const map = L.map('map').setView([latitude, longitude], 13);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        // Agregar marcador inicial
+        let marker = L.marker([latitude, longitude]).addTo(map);
+    });
+</script>
+{% endblock %}

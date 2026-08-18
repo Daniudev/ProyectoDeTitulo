@@ -1,0 +1,377 @@
+/* ---- ESTILOS GENERALES ---- */
+
+body, html {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    width: 100%;
+}
+
+/* ------------------------- */
+
+
+/* ---- ESTILO DEL MAPA ---- */
+
+#map {
+    height: 100vh;
+    width: 100%;
+    position: relative;
+    z-index: 1;
+}
+
+/* ------------------------- */
+
+
+/* ---- ESTILOS DE BARRA DE BUSQUEDA ---- */
+
+.search-container {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 90%;
+    max-width: 600px;
+    z-index: 1000;
+}
+
+.search-container .input-group {
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.search-container input, .search-container select {
+    border: none;
+    padding: 12px;
+}
+
+.search-container .form-select {
+    border-left: 1px solid #dee2e6;
+    border-right: 1px solid #dee2e6;
+}
+
+.search-container .btn {
+    padding: 0 20px;
+}
+
+@media (max-width: 768px) {
+    .search-container {
+        width: calc(100% - 40px);
+    }
+}
+
+/* ------------------------- */
+
+
+/* ---- ESTILOS DE BOTONES DEL MENU ---- */
+
+.menu-button {
+    position: absolute;
+    top: 80px; 
+    left: 13px;
+    z-index: 1000;
+    background-color: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    padding: 0;
+}
+
+.menu-button button {
+    padding: 12px;
+    border: none;
+    background: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 45px;
+    height: 45px;
+    border-radius: 8px;
+    transition: background-color 0.3s ease;
+}
+
+.menu-button button:hover {
+    background-color: #f8f9fa;
+}
+
+/* ------------------------- */
+
+/* ---- ESTILOS DE MENU LATERAL ---- */
+
+.side-menu {
+    position: absolute;
+    top: 140px;
+    left: 20px;
+    background-color: white;
+    padding: 20px;
+    border-radius: 12px;
+    z-index: 1000;
+    min-width: 250px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    max-height: calc(100vh - 160px);
+    overflow-y: auto; 
+}
+
+/* ------------------------- */
+
+/* ---- ESTILOS DE USUARIO EN MENU LATERAL ---- */
+
+.user-info {
+    padding: 15px;
+    margin: -20px -20px 15px -20px;
+    background-color: #f8f9fa;
+    border-radius: 12px 12px 0 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.user-info i {
+    font-size: 1.5rem;
+    color: #6c757d;
+}
+
+.user-info span {
+    font-weight: 500;
+    color: #343a40;
+}
+
+.side-menu .btn {
+    padding: 10px 15px;
+    width: 100%;
+    text-align: left;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid #dee2e6;
+    transition: all 0.3s ease;
+}
+
+.side-menu .btn:hover {
+    background-color: #f8f9fa;
+    transform: translateX(5px);
+}
+
+/* ------------------------- */
+
+/* ---- ESTILO PARA EL BOTON DE CERRAR SESION ---- */
+
+.side-menu .btn-outline-danger {
+    margin-top: 15px;
+    border-top: 1px solid #dee2e6;
+    padding-top: 15px;
+}
+
+.side-menu .btn i {
+    font-size: 1.1rem;
+    width: 20px;
+    text-align: center;
+}
+.side-menu .user-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #333;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+/* ------------------------- */
+
+/* ---- ESTILOS DE TARJETA DE EVENTO ---- */
+
+.event-card {
+    position: absolute;
+    top: 80px;
+    right: 20px;
+    width: 300px;
+    z-index: 1000;
+}
+
+.event-image {
+    height: 200px;
+    background-color: #f8f9fa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.event-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.event-image .placeholder-text {
+    color: #6c757d;
+}
+
+.event-details i {
+    width: 20px;
+    margin-right: 8px;
+    color: #6c757d;
+}
+
+.event-image-container {
+    height: 200px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #f8f9fa;
+    border-radius: 8px;
+}
+
+.event-image-container img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.event-details i {
+    width: 20px;
+    color: #6c757d;
+    margin-right: 8px;
+}
+
+.event-card {
+    position: absolute;
+    top: 80px;
+    right: 20px;
+    width: 350px;
+    max-width: calc(100% - 40px);
+    z-index: 1000;
+}
+
+.event-card .card {
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+}
+
+.event-actions .btn {
+    min-width: 60px;
+    transition: all 0.3s ease;
+}
+
+.event-actions .btn i {
+    margin-right: 5px;
+}
+
+.bi-heart-fill, .bi-bookmark-fill {
+    color: #0d6efd;
+    animation: pop 0.3s ease;
+}
+
+@keyframes pop {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+}
+
+.event-actions .btn-outline-primary:hover {
+    transform: scale(1.05);
+}
+
+#savedEventsList {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+#savedEventsList .list-group-item {
+    transition: background-color 0.2s ease;
+}
+
+#savedEventsList .list-group-item:hover {
+    background-color: #f8f9fa;
+}
+
+@keyframes heartBeat {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+}
+
+.bi-heart-fill {
+    color: #dc3545;
+    animation: heartBeat 0.3s ease;
+}
+
+.bi-bookmark-fill {
+    color: #0d6efd;
+}
+
+/* ------------------------- */
+
+
+/* ---- ESTILOS DE COMENTARIOS ---- */
+
+.comments-list {
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 10px;
+    background-color: #f8f9fa;
+    border-radius: 8px;
+}
+.comment {
+    position: relative;
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+    transition: background-color 0.2s ease;
+}
+.comment:hover {
+    background-color: #f8f9fa;
+}
+
+.comment:last-child {
+    border-bottom: none;
+}
+
+.delete-comment {
+    padding: 0;
+    font-size: 0.875rem;
+    opacity: 0.7;
+    transition: opacity 0.2s ease;
+}
+.delete-comment:hover {
+    opacity: 1;
+}
+
+/* ------------------------- */
+
+/* --- ESTILOS RESPONSIVOS --- */
+
+@media (max-width: 768px) {
+    .search-container {
+        width: calc(100% - 80px);
+        left: auto;
+        right: 20px;
+        transform: none;
+    }
+
+    .event-card {
+        width: calc(100% - 40px);
+        left: 20px;
+        right: 20px;
+    }
+
+    .event-actions {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .event-actions .btn {
+        flex: 1;
+    }
+
+    .side-menu {
+        width: calc(100% - 40px);
+    }
+}
+
+/* ------------------------- */
+
+
+
+

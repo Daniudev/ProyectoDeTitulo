@@ -1,0 +1,68 @@
+"""
+Esquemas Pydantic para Comentarios
+Validación para sistema de comentarios en eventos
+"""
+from pydantic import BaseModel, validator, Field
+from typing import Optional
+from datetime import datetime
+from app.schemas.user import UserResponse
+
+# Esquema base
+class CommentBase(BaseModel):
+    content: str = Field(..., min_length=1, max_length=1000)
+    
+    @validator('content')
+    def validate_content(cls, v):
+        # Limpiar espacios y verificar que no esté vacío
+        content = v.strip()
+        if not content:
+            raise ValueError('El comentario no puede estar vacío')
+        return content
+
+# Esquema para crear comentario
+class CommentCreate(CommentBase):
+    event_id: int
+
+# Esquema para actualizar comentario
+class CommentUpdate(BaseModel):
+    content: str = Field(..., min_length=1, max_length=1000)
+    
+    @validator('content')
+    def validate_content(cls, v):
+        content = v.strip()
+        if not content:
+            raise ValueError('El comentario no puede estar vacío')
+        return content
+
+# Esquema de respuesta
+class CommentResponse(CommentBase):
+    id: int
+    event_id: int
+    user_id: int
+    created_at: datetime
+    updated_at: Optional[datetime]
+    
+    # Información del usuario (opcional)
+    user: Optional[UserResponse] = None
+    
+    class Config:
+        from_attributes = True
+
+# Esquema simple (sin relaciones, más rápido)
+class CommentResponseSimple(BaseModel):
+    id: int
+    content: str
+    event_id: int
+    user_id: int
+    created_at: datetime
+    updated_at: Optional[datetime]
+    
+    class Config:
+        from_attributes = True
+
+# Esquema para listar comentarios con paginación
+class CommentFilters(BaseModel):
+    event_id: Optional[int] = None
+    user_id: Optional[int] = None
+    skip: int = Field(0, ge=0)
+    limit: int = Field(10, ge=1, le=100)

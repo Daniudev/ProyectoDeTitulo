@@ -1,0 +1,225 @@
+import { useState, useEffect } from 'react'
+import { useAuth } from '../context/AuthContext'
+import { useMountTransition } from '../hooks/useMountTransition'
+import { API_BASE } from '../config'
+
+const TYPE_LABELS = {
+  fraude:      'Evento fraudulento',
+  inapropiado: 'Contenido inapropiado',
+  tecnico:     'Error técnico',
+  otro:        'Otro',
+}
+
+const AdminPanel = ({ isOpen, onClose }) => {
+  const { authenticatedFetch } = useAuth()
+  const [tickets, setTickets] = useState([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [filterResolved, setFilterResolved] = useState('')
+  const [actionLoading, setActionLoading] = useState(null)
+  const [forbidden, setForbidden] = useState(false)
+  const shouldRender = useMountTransition(isOpen, 200)
+
+  useEffect(() => {
+    if (isOpen) {
+      loadTickets()
+    }
+  }, [filterResolved, isOpen])
+
+  const loadTickets = async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams({ per_page: 50 })
+      if (filterResolved !== '') params.append('resolved', filterResolved)
+      const response = await authenticatedFetch(`${API_BASE}/support/admin/?${params}`)
+      if (response.status === 403) {
+        setForbidden(true)
+        return
+      }
+      if (response.ok) {
+        const data = await response.json()
+        setTickets(data.tickets)
+        setTotal(data.total)
+      }
+    } catch (e) {
+      console.error('Error cargando tickets:', e)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleResolve = async (ticketId) => {
+    setActionLoading(ticketId)
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/support/${ticketId}/resolve`, {
+        method: 'POST',
+      })
+      if (response.ok) {
+        setTickets(prev => prev.map(t =>
+          t.id === ticketId ? { ...t, resolved: true } : t
+        ))
+      }
+    } catch (e) {
+      console.error('Error resolviendo ticket:', e)
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const openCount    = tickets.filter(t => !t.resolved).length
+  const resolvedCount = tickets.filter(t => t.resolved).length
+
+  if (!shouldRender) return null
+
+  return (
+    <div
+      className={`modal d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
+      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+    >
+      <div className="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div className="modal-content" style={{ maxHeight: '90vh' }}>
+
+          <div className="modal-header flex-shrink-0">
+            <h5 className="modal-title">
+              <i className="bi bi-shield-check me-2"></i>Panel de Administración — Incidentes
+            </h5>
+            <button type="button" className="btn-close" onClick={onClose}></button>
+          </div>
+
+          <div className="modal-body" style={{ overflowY: 'auto' }}>
+            {forbidden ? (
+              <div className="alert alert-danger">
+                <i className="bi bi-lock me-2"></i>
+                No tienes permisos de administrador para acceder a este panel.
+              </div>
+            ) : (
+              <>
+                {/* Stats */}
+                <div className="row g-3 mb-4">
+                  {[
+                    { label: 'Total',     value: total,         color: 'primary' },
+                    { label: 'Abiertos',  value: openCount,     color: 'warning' },
+                    { label: 'Resueltos', value: resolvedCount, color: 'success' },
+                  ].map(s => (
+                    <div className="col-4" key={s.label}>
+                      <div className={`card text-center border-${s.color}`}>
+                        <div className="card-body py-2">
+                          <div className={`fw-bold fs-4 text-${s.color}`}>{s.value}</div>
+                          <small className="text-muted">{s.label}</small>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Filtros */}
+                <div className="d-flex gap-2 mb-3">
+                  {[
+                    ['', 'Todos'],
+                    ['false', 'Abiertos'],
+                    ['true', 'Resueltos'],
+                  ].map(([val, label]) => (
+                    <button
+                      key={val}
+                      className={`btn btn-sm ${filterResolved === val ? 'btn-primary' : 'btn-outline-secondary'}`}
+                      onClick={() => setFilterResolved(val)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <button
+                    className="btn btn-sm btn-outline-secondary ms-auto"
+                    onClick={loadTickets}
+                    disabled={loading}
+                    title="Actualizar"
+                  >
+                    <i className="bi bi-arrow-clockwise"></i>
+                  </button>
+                </div>
+
+                {/* Tabla */}
+                {loading ? (
+                  <div className="text-center py-5">
+                    <div className="spinner-border text-primary" role="status"></div>
+                  </div>
+                ) : tickets.length === 0 ? (
+                  <div className="text-center py-5 text-muted">
+                    <i className="bi bi-inbox d-block mb-2" style={{ fontSize: '2.5rem' }}></i>
+                    No hay incidentes{filterResolved === 'false' ? ' abiertos' : filterResolved === 'true' ? ' resueltos' : ''}.
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="table table-hover table-sm align-middle">
+                      <thead className="table-light">
+                        <tr>
+                          <th>#</th>
+                          <th>Tipo</th>
+                          <th>Asunto</th>
+                          <th>Descripción</th>
+                          <th>Usuario</th>
+                          <th>Fecha</th>
+                          <th>Estado</th>
+                          <th>Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {tickets.map(ticket => (
+                          <tr key={ticket.id}>
+                            <td className="text-muted small">{ticket.id}</td>
+                            <td>
+                              <span className="badge bg-secondary small">
+                                {TYPE_LABELS[ticket.ticket_type] || ticket.ticket_type}
+                              </span>
+                            </td>
+                            <td style={{ maxWidth: 160 }}>
+                              <span className="small" title={ticket.subject}>
+                                {ticket.subject.length > 50 ? ticket.subject.slice(0, 50) + '…' : ticket.subject}
+                              </span>
+                            </td>
+                            <td style={{ maxWidth: 220 }}>
+                              <span className="small text-muted" title={ticket.description}>
+                                {ticket.description.length > 80
+                                  ? ticket.description.slice(0, 80) + '…'
+                                  : ticket.description}
+                              </span>
+                            </td>
+                            <td className="small">{ticket.user_username || '—'}</td>
+                            <td className="small text-muted text-nowrap">
+                              {new Date(ticket.created_at).toLocaleDateString('es-ES')}
+                            </td>
+                            <td>
+                              {ticket.resolved
+                                ? <span className="badge bg-success">Resuelto</span>
+                                : <span className="badge bg-warning text-dark">Abierto</span>
+                              }
+                            </td>
+                            <td>
+                              {!ticket.resolved && (
+                                <button
+                                  className="btn btn-sm btn-outline-success"
+                                  onClick={() => handleResolve(ticket.id)}
+                                  disabled={actionLoading === ticket.id}
+                                >
+                                  {actionLoading === ticket.id
+                                    ? <span className="spinner-border spinner-border-sm"></span>
+                                    : <><i className="bi bi-check-lg me-1"></i>Resolver</>
+                                  }
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default AdminPanel

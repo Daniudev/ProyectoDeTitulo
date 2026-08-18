@@ -1,0 +1,126 @@
+from pydantic import BaseModel, validator, Field
+from typing import Optional
+from datetime import datetime, timezone
+from app.schemas.category import CategoryResponse
+from app.schemas.user import UserResponse
+
+
+class EventBase(BaseModel):
+    """Campos base sin validaciones — usado por schemas de respuesta."""
+    name: str
+    description: str
+    date: datetime
+    location: str
+    latitude: float
+    longitude: float
+    max_attendees: Optional[int] = None
+    category_id: Optional[int] = None
+
+
+class EventCreate(BaseModel):
+    """Schema de entrada para crear evento, con validaciones completas."""
+    name: str = Field(..., min_length=5, max_length=200)
+    description: str = Field(..., min_length=20)
+    date: datetime
+    location: str = Field(..., min_length=5, max_length=200)
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+    max_attendees: Optional[int] = Field(None, gt=0)
+    category_id: Optional[int] = None
+    image_url: Optional[str] = None
+
+    @validator('date')
+    def validate_future_date(cls, v):
+        if v <= datetime.now(timezone.utc):
+            raise ValueError('La fecha del evento debe ser en el futuro')
+        return v
+
+    @validator('name')
+    def validate_name(cls, v):
+        return v.strip().title()
+
+    @validator('location')
+    def validate_location(cls, v):
+        return v.strip()
+
+    @validator('image_url')
+    def validate_image_url(cls, v):
+        if v and not (v.startswith('http://') or v.startswith('https://')):
+            raise ValueError('La URL de la imagen debe ser válida')
+        return v
+
+
+class EventUpdate(BaseModel):
+    """Schema de entrada para actualizar evento, con validaciones opcionales."""
+    name: Optional[str] = Field(None, min_length=5, max_length=200)
+    description: Optional[str] = Field(None, min_length=20)
+    date: Optional[datetime] = None
+    location: Optional[str] = Field(None, min_length=5, max_length=200)
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+    max_attendees: Optional[int] = Field(None, gt=0)
+    category_id: Optional[int] = None
+    image_url: Optional[str] = None
+
+    @validator('date')
+    def validate_future_date(cls, v):
+        if v and v <= datetime.now(timezone.utc):
+            raise ValueError('La fecha del evento debe ser en el futuro')
+        return v
+
+    @validator('name')
+    def validate_name(cls, v):
+        return v.strip().title() if v else v
+
+
+class EventResponse(EventBase):
+    """Schema de respuesta — sin validaciones de negocio."""
+    id: int
+    organizer_id: int
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+    image_url: Optional[str] = None
+    is_past: bool
+    category: Optional[CategoryResponse] = None
+    organizer: Optional[UserResponse] = None
+
+    class Config:
+        from_attributes = True
+
+
+class EventResponseSimple(BaseModel):
+    """Schema de respuesta simple — sin relaciones."""
+    id: int
+    name: str
+    description: str
+    date: datetime
+    location: str
+    latitude: float
+    longitude: float
+    max_attendees: Optional[int] = None
+    category_id: Optional[int] = None
+    organizer_id: int
+    image_url: Optional[str] = None
+    created_at: datetime
+    is_past: bool
+
+    class Config:
+        from_attributes = True
+
+
+class EventFilters(BaseModel):
+    search: Optional[str] = None
+    category_id: Optional[int] = None
+    location: Optional[str] = None
+    date_from: Optional[datetime] = None
+    date_to: Optional[datetime] = None
+    organizer_id: Optional[int] = None
+    skip: int = Field(0, ge=0)
+    limit: int = Field(10, ge=1, le=100)
+
+
+class EventStats(BaseModel):
+    total_events: int
+    events_by_category: dict
+    upcoming_events: int
+    past_events: int

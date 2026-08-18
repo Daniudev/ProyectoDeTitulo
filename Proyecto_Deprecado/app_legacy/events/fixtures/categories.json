@@ -1,0 +1,110 @@
+[
+    {
+        "model": "events.category",
+        "pk": 1,
+        "fields": {
+            "name": "Conciertos",
+            "description": "Eventos musicales y conciertos en vivo",
+            "icon": "music-note-beamed"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 2,
+        "fields": {
+            "name": "Deportes",
+            "description": "Eventos deportivos y competencias",
+            "icon": "trophy"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 3,
+        "fields": {
+            "name": "Cultural",
+            "description": "Eventos culturales y artísticos",
+            "icon": "palette"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 4,
+        "fields": {
+            "name": "Educación",
+            "description": "Charlas, talleres y eventos educativos",
+            "icon": "book"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 5,
+        "fields":{
+            "name": "Familiar",
+            "description": "Eventos para toda la familia",
+            "icon": "family"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 6,
+        "fields": {
+            "name": "Tecnología",
+            "description": "Eventos de tecnología e innovación",
+            "icon": "laptop"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 7,
+        "fields": {
+            "name": "Fiestas",
+            "description": "Eventos de fiesta y celebración",
+            "icon": "martini"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 8,
+        "fields": {
+            "name": "Gastronomía",
+            "description": "Eventos de comida y gastronomía",
+            "icon": "utensils"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 9,
+        "fields": {
+            "name": "Bienestar",
+            "description": "Eventos de bienestar y salud",
+            "icon": "heart"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 10,
+        "fields": {
+            "name": "Negocios",
+            "description": "Eventos de negocios y emprendimiento",
+            "icon": "briefcase"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 11,
+        "fields": {
+            "name": "Social",
+            "description": "Eventos sociales y reuniones",
+            "icon": "people"
+        }
+    },
+    {
+        "model": "events.category",
+        "pk": 12,
+        "fields": {
+            "name": "Otros",
+            "description": "Eventos que no encajan en otras categorías",
+            "icon": "question"
+        }
+    }
+]

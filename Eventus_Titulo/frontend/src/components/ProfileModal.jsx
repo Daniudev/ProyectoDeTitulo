@@ -1,0 +1,153 @@
+import { useState } from 'react'
+import { useAuth } from '../context/AuthContext'
+import OrganizerFormModal from './OrganizerFormModal'
+import { useMountTransition } from '../hooks/useMountTransition'
+
+const ORGANIZATION_TYPE_LABELS = {
+  empresa: 'Empresa',
+  ong: 'ONG / Fundación',
+  colectivo: 'Colectivo artístico',
+  independiente: 'Organizador independiente',
+}
+
+const ProfileModal = ({ isOpen, onClose }) => {
+  const { user } = useAuth()
+  const [showOrganizerForm, setShowOrganizerForm] = useState(false)
+  const [becameOrganizer, setBecameOrganizer] = useState(false)
+  const shouldRender = useMountTransition(isOpen, 200)
+
+  const handleOrganizerSuccess = () => {
+    setShowOrganizerForm(false)
+    setBecameOrganizer(true)
+  }
+
+  if (!shouldRender) return null
+
+  if (showOrganizerForm) {
+    return (
+      <OrganizerFormModal
+        onClose={() => setShowOrganizerForm(false)}
+        onSuccess={handleOrganizerSuccess}
+      />
+    )
+  }
+
+  return (
+    <div
+      className={`modal d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
+      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+    >
+      <div className="modal-dialog modal-dialog-centered">
+        <div className="modal-content">
+
+          <div className="modal-header">
+            <h5 className="modal-title">
+              <i className="bi bi-person-circle me-2"></i>Mi Perfil
+            </h5>
+            <button type="button" className="btn-close" onClick={onClose}></button>
+          </div>
+
+          <div className="modal-body">
+            {/* Éxito al convertirse en organizador */}
+            {becameOrganizer && (
+              <div className="alert alert-success">
+                <i className="bi bi-check-circle me-2"></i>
+                ¡Felicitaciones! Ahora eres organizador. Ya puedes crear y gestionar eventos.
+              </div>
+            )}
+
+            {/* Avatar e info principal */}
+            <div className="text-center mb-4">
+              <div className="rounded-circle bg-primary d-inline-flex align-items-center justify-content-center mb-3"
+                style={{ width: 80, height: 80 }}>
+                <i className="bi bi-person-fill text-white" style={{ fontSize: 40 }}></i>
+              </div>
+              <h5 className="mb-0">{user?.first_name} {user?.last_name}</h5>
+              <small className="text-muted">@{user?.username}</small>
+              {(user?.is_organizer || becameOrganizer) && (
+                <div className="mt-1">
+                  <span className="badge bg-success">
+                    <i className="bi bi-star-fill me-1"></i>Organizador
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Datos del usuario */}
+            <div className="list-group list-group-flush mb-3">
+              <div className="list-group-item d-flex justify-content-between px-0">
+                <span className="text-muted"><i className="bi bi-envelope me-2"></i>Email</span>
+                <span>{user?.email}</span>
+              </div>
+              {user?.phone && (
+                <div className="list-group-item d-flex justify-content-between px-0">
+                  <span className="text-muted"><i className="bi bi-telephone me-2"></i>Teléfono</span>
+                  <span>{user?.phone}</span>
+                </div>
+              )}
+              {user?.rut && (
+                <div className="list-group-item d-flex justify-content-between px-0">
+                  <span className="text-muted"><i className="bi bi-card-text me-2"></i>RUT</span>
+                  <span>{user?.rut}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Info de organización (si es organizador) */}
+            {(user?.is_organizer || becameOrganizer) && user?.organization_name && (
+              <div className="card bg-body-tertiary border-0 mb-3">
+                <div className="card-body">
+                  <h6 className="card-title text-primary">
+                    <i className="bi bi-building me-2"></i>Información de Organización
+                  </h6>
+                  <p className="mb-1"><strong>{user.organization_name}</strong></p>
+                  {user.organization_type && (
+                    <p className="mb-1 text-muted small">
+                      {ORGANIZATION_TYPE_LABELS[user.organization_type] || user.organization_type}
+                    </p>
+                  )}
+                  {user.organization_description && (
+                    <p className="mb-1 small">{user.organization_description}</p>
+                  )}
+                  {user.organization_website && (
+                    <a href={user.organization_website} target="_blank" rel="noreferrer" className="small">
+                      <i className="bi bi-globe me-1"></i>{user.organization_website}
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Botón para convertirse en organizador */}
+            {!user?.is_organizer && !becameOrganizer && (
+              <div className="card border-primary">
+                <div className="card-body text-center">
+                  <i className="bi bi-calendar-plus text-primary" style={{ fontSize: 32 }}></i>
+                  <h6 className="mt-2">¿Necesitas organizar un evento?</h6>
+                  <p className="text-muted small mb-3">
+                    Conviértete en organizador y empieza a crear y gestionar tus propios eventos.
+                  </p>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => setShowOrganizerForm(true)}
+                  >
+                    <i className="bi bi-star me-2"></i>Quiero ser organizador
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="modal-footer">
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              Cerrar
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default ProfileModal

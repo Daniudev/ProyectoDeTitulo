@@ -1,0 +1,151 @@
+"""
+Servicios para operaciones CRUD de usuarios
+Lógica de negocio para el manejo de usuarios
+"""
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from fastapi import HTTPException, status
+from typing import Optional
+
+from app.models.user import User
+from app.schemas.user import UserCreate, UserUpdate, BecomeOrganizer
+from app.core.auth import get_password_hash, verify_password
+
+class UserService:
+    """
+    Clase con todos los servicios relacionados a usuarios
+    """
+    
+    @staticmethod
+    def create_user(db: Session, user_data: UserCreate) -> User:
+        """
+        Crear un nuevo usuario
+        """
+        try:
+            # Hash de la contraseña
+            hashed_password = get_password_hash(user_data.password)
+            
+            # Crear el objeto usuario
+            db_user = User(
+                username=user_data.username,
+                email=user_data.email,
+                first_name=user_data.first_name,
+                last_name=user_data.last_name,
+                phone=user_data.phone,
+                rut=user_data.rut,
+                hashed_password=hashed_password,
+                terms_accepted=user_data.terms_accepted
+            )
+            
+            # Guardar en base de datos
+            db.add(db_user)
+            db.commit()
+            db.refresh(db_user)
+            
+            return db_user
+            
+        except IntegrityError as e:
+            db.rollback()
+            if "username" in str(e):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="El nombre de usuario ya existe"
+                )
+            elif "email" in str(e):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="El email ya está registrado"
+                )
+            elif "rut" in str(e):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="El RUT ya está registrado"
+                )
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Error al crear usuario"
+                )
+    
+    @staticmethod
+    def get_user_by_username(db: Session, username: str) -> Optional[User]:
+        """
+        Obtener usuario por nombre de usuario
+        """
+        return db.query(User).filter(User.username == username).first()
+    
+    @staticmethod
+    def get_user_by_email(db: Session, email: str) -> Optional[User]:
+        """
+        Obtener usuario por email
+        """
+        return db.query(User).filter(User.email == email).first()
+    
+    @staticmethod
+    def get_user_by_id(db: Session, user_id: int) -> Optional[User]:
+        """
+        Obtener usuario por ID
+        """
+        return db.query(User).filter(User.id == user_id).first()
+    
+    @staticmethod
+    def authenticate_user(db: Session, email: str, password: str) -> Optional[User]:
+        user = UserService.get_user_by_email(db, email)
+        if not user:
+            return None
+        if not verify_password(password, user.hashed_password):
+            return None
+        if not user.is_active:
+            return None
+        return user
+    
+    @staticmethod
+    def update_user(db: Session, user_id: int, user_update: UserUpdate) -> User:
+        """
+        Actualizar datos de usuario
+        """
+        user = UserService.get_user_by_id(db, user_id)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Usuario no encontrado"
+            )
+        
+        # Actualizar solo los campos que se enviaron
+        update_data = user_update.dict(exclude_unset=True)
+        for field, value in update_data.items():
+            setattr(user, field, value)
+        
+        db.commit()
+        db.refresh(user)
+        return user
+    
+    @staticmethod
+    def become_organizer(db: Session, user_id: int, organizer_data: BecomeOrganizer) -> User:
+        """
+        Convertir usuario en organizador
+        """
+        user = UserService.get_user_by_id(db, user_id)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Usuario no encontrado"
+            )
+        
+        # Actualizar campos de organizador
+        user.is_organizer = True
+        user.organization_name = organizer_data.organization_name
+        user.organization_type = organizer_data.organization_type
+        user.organization_description = organizer_data.organization_description
+        user.organization_website = organizer_data.organization_website
+        
+        db.commit()
+        db.refresh(user)
+        return user
+    
+    @staticmethod
+    def get_all_users(db: Session, skip: int = 0, limit: int = 100):
+        """
+        Obtener lista de usuarios (para admin)
+        """
+        return db.query(User).offset(skip).limit(limit).all()

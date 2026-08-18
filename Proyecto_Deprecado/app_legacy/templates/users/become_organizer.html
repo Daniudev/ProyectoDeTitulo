@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-body">
+                    <h2 class="text-center mb-4">Solicitud para ser Organizador</h2>
+                    
+                    <div class="alert alert-info">
+                        <h5 class="alert-heading">Requisitos para ser Organizador:</h5>
+                        <ul class="mb-0">
+                            <li>RUT válido y verificable</li>
+                            <li>Información completa de la organización</li>
+                            <li>Aceptación de términos y condiciones específicos</li>
+                            <li>Documentación que respalde la información proporcionada</li>
+                        </ul>
+                    </div>
+
+                    <form method="post" novalidate enctype="multipart/form-data">
+                        {% csrf_token %}
+                        
+                        {% if form.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {% for error in form.non_field_errors %}
+                                {{ error }}
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                        <!-- Información Personal -->
+                        <div class="card mb-4">
+                            <div class="card-header bg-light">
+                                <h5 class="mb-0">Información Legal</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <label for="{{ form.rut.id_for_label }}" class="form-label">{{ form.rut.label }}</label>
+                                    {{ form.rut }}
+                                    {% if form.rut.help_text %}
+                                        <div class="form-text">{{ form.rut.help_text }}</div>
+                                    {% endif %}
+                                    {% if form.rut.errors %}
+                                        <div class="invalid-feedback d-block">{{ form.rut.errors }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Información de la Organización -->
+                        <div class="card mb-4">
+                            <div class="card-header bg-light">
+                                <h5 class="mb-0">Información de la Organización</h5>
+                            </div>
+                            <div class="card-body">
+                                {% for field in form %}
+                                    {% if field.name != 'rut' and field.name != 'terms_accepted' %}
+                                        <div class="mb-3">
+                                            <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                                            {{ field }}
+                                            {% if field.help_text %}
+                                                <div class="form-text">{{ field.help_text }}</div>
+                                            {% endif %}
+                                            {% if field.errors %}
+                                                <div class="invalid-feedback d-block">{{ field.errors }}</div>
+                                            {% endif %}
+                                        </div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <!-- Términos y Condiciones -->
+                        <div class="card mb-4">
+                            <div class="card-header bg-light">
+                                <h5 class="mb-0">Términos y Condiciones</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="terms-content mb-3" style="max-height: 200px; overflow-y: auto;">
+                                    <!-- Aquí va el contenido de los términos y condiciones -->
+                                    <h6>Términos y Condiciones para Organizadores</h6>
+                                    <p>Como organizador de eventos, usted acepta:</p>
+                                    <ul>
+                                        <li>Proporcionar información verídica sobre los eventos</li>
+                                        <li>Cumplir con las normativas locales para eventos</li>
+                                        <li>Mantener actualizada la información de los eventos</li>
+                                        <li>Responsabilizarse por la gestión y desarrollo de los eventos</li>
+                                        <li>Seguir las políticas de contenido y comportamiento de la plataforma</li>
+                                    </ul>
+                                </div>
+                                <div class="form-check">
+                                    {{ form.terms_accepted }}
+                                    <label class="form-check-label" for="{{ form.terms_accepted.id_for_label }}">
+                                        {{ form.terms_accepted.label }}
+                                    </label>
+                                    {% if form.terms_accepted.errors %}
+                                        <div class="invalid-feedback d-block">{{ form.terms_accepted.errors }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary">
+                                Enviar Solicitud
+                            </button>
+                            <a href="{% url 'users:profile' %}" class="btn btn-outline-secondary">
+                                Cancelar
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
