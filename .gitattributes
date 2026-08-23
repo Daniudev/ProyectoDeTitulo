@@ -1,0 +1,23 @@
+# Normalizar los finales de línea: en el repositorio siempre LF.
+# El código llegó con CRLF desde Windows; esto evita diffs falsos al trabajar en Linux.
+* text=auto eol=lf
+
+# Archivos que deben conservar CRLF en el checkout de Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios: git no los toca
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.db binary
+*.sqlite3 binary
+*.joblib binary
+*.pkl binary
