@@ -26,6 +26,11 @@ staticfiles/
 # --- Claude local settings (machine-specific permissions) ---
 .claude/settings.local.json
 
+# --- Documentación de trabajo ---
+# Insumos internos (planes, checkpoint, guías), no entregables del proyecto.
+# Se comparte documentación solo cuando la solicita un profesor, y se decide qué en ese momento.
+Documentacion/
+
 # --- OS ---
 .DS_Store
 Thumbs.db
