@@ -3,26 +3,40 @@ Eventus-NG v2.0 - FastAPI Backend
 Aplicación principal FastAPI para el sistema de gestión de eventos
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 import uvicorn
-# Imports para la base de datos
+
+from app.core.config import settings
 from app.core.database import engine, Base
 from app.models import user, category, event, comment, like, saved_event, support_ticket  # Importar para que SQLAlchemy lo reconozca
 from app.routes import users, categories, events, comments, likes, saved_events, support_tickets
 
-# Crear las tablas en la base de datos
-Base.metadata.create_all(bind=engine)
 
-# Migración simple: agregar columna is_admin si no existe (sin Alembic)
-from sqlalchemy import text
-with engine.connect() as _conn:
-    try:
-        _conn.execute(text("ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT 0"))
-        _conn.commit()
-    except Exception:
-        pass  # La columna ya existe
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Ciclo de vida de la aplicación.
+
+    Las tablas se crean al arrancar, no al importar el módulo: así importar
+    `main` (por ejemplo en los tests) no toca la base de datos.
+    """
+    Base.metadata.create_all(bind=engine)
+
+    # Migración simple: agregar columna is_admin si no existe (sin Alembic)
+    with engine.connect() as conn:
+        try:
+            conn.execute(text("ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT 0"))
+            conn.commit()
+        except Exception:
+            pass  # La columna ya existe
+
+    yield
+
 
 # Configuración de la aplicación
 app = FastAPI(
@@ -30,18 +44,14 @@ app = FastAPI(
     description="API REST para el sistema de gestión de eventos Eventus-NG v2.0",
     version="2.0.0",
     docs_url="/docs",  # Swagger UI
-    redoc_url="/redoc"  # ReDoc
+    redoc_url="/redoc",  # ReDoc
+    lifespan=lifespan,
 )
 
 # Configuración CORS para conectar con React
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000", "http://127.0.0.1:3000",  # React dev server (puerto por defecto)
-        "http://localhost:5173", "http://127.0.0.1:5173",  # Vite puerto por defecto  
-        "http://localhost:5174", "http://127.0.0.1:5174",  # Vite puerto alternativo
-        "http://localhost:5175", "http://127.0.0.1:5175"   # Por si cambia de nuevo
-    ],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

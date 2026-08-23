@@ -1,35 +1,35 @@
 """
-Configuración de la base de datos SQLAlchemy
+Configuración de la base de datos SQLAlchemy.
+
+La URL viene de la configuración (variable DATABASE_URL), no escrita aquí:
+así el mismo código sirve para SQLite en desarrollo y PostgreSQL en Docker/Azure.
 """
-from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
-import os
 from pathlib import Path
 
-# Crear la carpeta de base de datos si no existe
-db_dir = Path("database")
-db_dir.mkdir(exist_ok=True)
+from sqlalchemy import create_engine
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-# URL de la base de datos (SQLite para desarrollo)
-SQLALCHEMY_DATABASE_URL = "sqlite:///./database/eventus.db"
+from app.core.config import settings
 
-# Crear el engine de la base de datos
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, 
-    connect_args={"check_same_thread": False}  # Solo para SQLite
-)
+# Argumentos propios de SQLite (PostgreSQL no los acepta)
+connect_args = {"check_same_thread": False} if settings.is_sqlite else {}
 
-# Crear la sesión de la base de datos
+# Con SQLite hay que asegurar que exista la carpeta del archivo antes de conectar
+if settings.is_sqlite:
+    db_path = settings.DATABASE_URL.split("sqlite:///", 1)[-1]
+    Path(db_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+
+engine = create_engine(settings.DATABASE_URL, connect_args=connect_args)
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 # Base para los modelos
 Base = declarative_base()
 
-# Función para obtener la sesión de la base de datos
+
 def get_db():
     """
-    Dependency para obtener la sesión de la base de datos
+    Dependency de FastAPI: entrega una sesión y la cierra al terminar.
     """
     db = SessionLocal()
     try:
