@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services.category_service import CategoryService
 from app.schemas.category import CategoryCreate, CategoryUpdate, CategoryResponse
-from app.routes.users import get_current_user
+from app.routes.users import require_admin
 
 # Crear router
 router = APIRouter(prefix="/api/categories", tags=["categorías"])
@@ -42,11 +42,11 @@ async def get_category(
 async def create_category(
     category_data: CategoryCreate,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_admin)
 ):
     """
     Crear nueva categoría
-    Solo usuarios autenticados pueden crear categorías
+    Solo administradores
     """
     return CategoryService.create_category(db, category_data)
 
@@ -55,11 +55,11 @@ async def update_category(
     category_id: int,
     category_update: CategoryUpdate,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_admin)
 ):
     """
     Actualizar categoría existente
-    Solo usuarios autenticados pueden actualizar
+    Solo administradores
     """
     return CategoryService.update_category(db, category_id, category_update)
 
@@ -67,11 +67,11 @@ async def update_category(
 async def delete_category(
     category_id: int,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_admin)
 ):
     """
     Eliminar categoría
-    Solo usuarios autenticados pueden eliminar
+    Solo administradores
     """
     CategoryService.delete_category(db, category_id)
     return {"message": "Categoría eliminada exitosamente"}

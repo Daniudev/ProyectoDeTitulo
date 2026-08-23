@@ -39,6 +39,22 @@ async def get_current_user(
         )
     return user
 
+
+# Dependencia para endpoints restringidos a administradores
+async def require_admin(current_user = Depends(get_current_user)):
+    """
+    Exigir que el usuario autenticado sea administrador.
+
+    Se usa como dependencia en los endpoints que no debe tocar un usuario
+    corriente (crear/editar/borrar categorías, ver estadísticas de soporte).
+    """
+    if not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acceso restringido a administradores"
+        )
+    return current_user
+
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def register_user(
     user_data: UserCreate,

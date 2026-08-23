@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Path
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.routes.users import get_current_user  # Importar desde users.py
+from app.routes.users import get_current_user, require_admin  # Importar desde users.py
 from app.models.user import User
 from app.schemas.support_ticket import (
     SupportTicketCreate, 
@@ -198,9 +198,9 @@ def delete_support_ticket(
 
 @router.get("/stats/overview", response_model=TicketStatsResponse)
 def get_ticket_statistics(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
-    """Obtener estadísticas generales de tickets"""
+    """Obtener estadísticas generales de tickets (solo administradores)"""
     stats = SupportTicketService.get_ticket_stats(db)
     return TicketStatsResponse(**stats)
