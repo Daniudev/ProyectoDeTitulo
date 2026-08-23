@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Marcador de mapa: la identidad del producto es "eventos ubicados en un mapa".
+       Provisional: el sistema de diseño definitivo llega con el port de la semana 4. -->
+  <path fill="#E0668C" d="M16 2c-5.2 0-9.5 4.2-9.5 9.5C6.5 19 16 30 16 30s9.5-11 9.5-18.5C25.5 6.2 21.2 2 16 2z"/>
+  <circle cx="16" cy="11.5" r="3.6" fill="#fff"/>
+</svg>
