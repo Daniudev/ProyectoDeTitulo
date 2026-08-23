@@ -8,7 +8,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
 import uvicorn
 
 from app.core.config import settings
@@ -26,15 +25,6 @@ async def lifespan(app: FastAPI):
     `main` (por ejemplo en los tests) no toca la base de datos.
     """
     Base.metadata.create_all(bind=engine)
-
-    # Migración simple: agregar columna is_admin si no existe (sin Alembic)
-    with engine.connect() as conn:
-        try:
-            conn.execute(text("ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT 0"))
-            conn.commit()
-        except Exception:
-            pass  # La columna ya existe
-
     yield
 
 
@@ -101,7 +91,7 @@ async def api_info():
         "api_name": "Eventus-NG API",
         "version": "2.0.0",
         "framework": "FastAPI",
-        "python_version": "3.12+",
+        "python_version": "3.14+",
         "features": [
             "Gestión de eventos",
             "Sistema de usuarios",
@@ -130,34 +120,6 @@ async def not_found_handler(request, exc):
         }
     )
     
-# Endpoint temporal para verificar la base de datos
-@app.get("/api/test-db")
-async def test_database():
-    """
-    Endpoint temporal para verificar que la base de datos funciona
-    """
-    from app.core.database import SessionLocal
-    from app.models.user import User
-    
-    db = SessionLocal()
-    try:
-        # Contar usuarios en la base de datos
-        user_count = db.query(User).count()
-        return {
-            "status": "✅ Base de datos conectada",
-            "database_file": "database/eventus.db",
-            "users_table": "✅ Creada correctamente",
-            "users_count": user_count,
-            "message": "¡La base de datos está funcionando!"
-        }
-    except Exception as e:
-        return {
-            "status": "❌ Error en base de datos",
-            "error": str(e)
-        }
-    finally:
-        db.close()
-
 if __name__ == "__main__":
     # Para ejecutar directamente con python main.py
     uvicorn.run(

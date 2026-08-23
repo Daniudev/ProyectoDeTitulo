@@ -123,55 +123,7 @@ async def remove_like_from_event(
     LikeService.remove_like(db, event_id, current_user.id)
     return {"message": "Like removido exitosamente"}
 
-@router.post("/seed")
-async def seed_likes(
-    db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
-):
-    """
-    Crear likes de ejemplo para testing
-    """
-    # Verificar que hay eventos disponibles
-    from app.services.event_service import EventService
-    from app.schemas.event import EventFilters
-    
-    filters = EventFilters(limit=100)
-    events, _ = EventService.get_events_with_filters(db, filters)
-    
-    if not events:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Primero debes crear eventos con /api/events/seed"
-        )
-    
-    # Dar like a algunos eventos aleatorios
-    import random
-    
-    created_likes = []
-    # Like a la mitad de los eventos disponibles
-    events_to_like = random.sample(events, min(len(events) // 2 + 1, len(events)))
-    
-    for event in events_to_like:
-        try:
-            action, total_likes, user_liked = LikeService.toggle_like(
-                db, event.id, current_user.id
-            )
-            if action == "liked":
-                created_likes.append({
-                    "event_id": event.id,
-                    "event_name": event.name,
-                    "action": action
-                })
-        except Exception:
-            # Si ya le dio like, continúa
-            continue
-    
-    return {
-        "message": f"Se dieron {len(created_likes)} likes de ejemplo",
-        "likes": created_likes
-    }
 
-# Endpoint adicional: verificar si user le dio like a evento (útil para frontend)
 @router.get("/check/{event_id}")
 async def check_user_liked_event(
     event_id: int,

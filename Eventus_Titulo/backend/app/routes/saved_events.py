@@ -146,55 +146,7 @@ async def remove_saved_event(
     SavedEventService.remove_saved_event(db, event_id, current_user.id)
     return {"message": "Evento removido de favoritos exitosamente"}
 
-@router.post("/seed")
-async def seed_saved_events(
-    db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
-):
-    """
-    Crear eventos guardados de ejemplo para testing
-    """
-    # Verificar que hay eventos disponibles
-    from app.services.event_service import EventService
-    from app.schemas.event import EventFilters
-    
-    filters = EventFilters(limit=100)
-    events, _ = EventService.get_events_with_filters(db, filters)
-    
-    if not events:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Primero debes crear eventos con /api/events/seed"
-        )
-    
-    # Guardar algunos eventos aleatorios
-    import random
-    
-    created_saves = []
-    # Guardar un tercio de los eventos disponibles
-    events_to_save = random.sample(events, min(len(events) // 3 + 1, len(events)))
-    
-    for event in events_to_save:
-        try:
-            action, user_saved = SavedEventService.toggle_save_event(
-                db, event.id, current_user.id
-            )
-            if action == "saved":
-                created_saves.append({
-                    "event_id": event.id,
-                    "event_name": event.name,
-                    "action": action
-                })
-        except Exception:
-            # Si ya lo guardó, continúa
-            continue
-    
-    return {
-        "message": f"Se guardaron {len(created_saves)} eventos en favoritos",
-        "saved_events": created_saves
-    }
 
-# Endpoint adicional: obtener eventos similares a los guardados
 @router.get("/recommendations")
 async def get_recommended_events(
     limit: int = Query(5, ge=1, le=20),

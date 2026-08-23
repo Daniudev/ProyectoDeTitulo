@@ -75,37 +75,3 @@ async def delete_category(
     """
     CategoryService.delete_category(db, category_id)
     return {"message": "Categoría eliminada exitosamente"}
-
-@router.post("/seed")
-async def seed_categories(
-    db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
-):
-    """
-    Crear categorías por defecto (basadas en el sistema legacy)
-    Solo para desarrollo/testing
-    """
-    default_categories = [
-        {"name": "Arte y Cultura", "description": "Exposiciones, teatro, conciertos", "icon": "palette"},
-        {"name": "Deportes", "description": "Eventos deportivos y competencias", "icon": "trophy"},
-        {"name": "Tecnología", "description": "Conferencias tech, workshops", "icon": "laptop"},
-        {"name": "Gastronomía", "description": "Festivales de comida y bebida", "icon": "fork-knife"},
-        {"name": "Música", "description": "Conciertos y festivales musicales", "icon": "music-note"},
-        {"name": "Educación", "description": "Talleres y seminarios educativos", "icon": "book"},
-        {"name": "Negocios", "description": "Networking y eventos empresariales", "icon": "briefcase"},
-        {"name": "Familiar", "description": "Eventos para toda la familia", "icon": "people"}
-    ]
-    
-    created_categories = []
-    for cat_data in default_categories:
-        # Verificar si ya existe
-        existing = CategoryService.get_category_by_name(db, cat_data["name"])
-        if not existing:
-            category_create = CategoryCreate(**cat_data)
-            created_cat = CategoryService.create_category(db, category_create)
-            created_categories.append(created_cat)
-    
-    return {
-        "message": f"Se crearon {len(created_categories)} categorías",
-        "categories": created_categories
-    }
