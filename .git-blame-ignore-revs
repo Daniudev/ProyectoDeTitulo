@@ -1,0 +1,8 @@
+# Commits que solo cambian formato y ensucian "git blame".
+# Git los salta con:  git blame --ignore-revs-file .git-blame-ignore-revs
+# En este repositorio ya queda configurado (ver abajo), y GitHub lo respeta solo.
+#
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Paso todos los archivos a saltos de linea de Unix (23 ago 2026)
+eca1f3f89faca9d706824428190575ec067cf2bc
