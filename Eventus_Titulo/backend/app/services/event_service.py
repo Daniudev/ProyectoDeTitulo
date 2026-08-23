@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, or_, desc, asc
 from fastapi import HTTPException, status
 from typing import List, Optional, Tuple
-from datetime import datetime
 
+from app.core.time import utcnow
 from app.models.event import Event
 from app.models.category import Category
 from app.models.user import User
@@ -138,7 +138,7 @@ class EventService:
         Obtener próximos eventos (no pasados)
         """
         return db.query(Event).filter(
-            Event.date > datetime.utcnow()
+            Event.date > utcnow()
         ).order_by(asc(Event.date)).limit(limit).all()
     
     @staticmethod
@@ -226,7 +226,7 @@ class EventService:
         Obtener estadísticas generales de eventos
         """
         total_events = db.query(Event).count()
-        upcoming_events = db.query(Event).filter(Event.date > datetime.utcnow()).count()
+        upcoming_events = db.query(Event).filter(Event.date > utcnow()).count()
         past_events = total_events - upcoming_events
         
         # Eventos por categoría

@@ -4,7 +4,9 @@ from app.models.support_ticket import SupportTicket, TicketType, TicketPriority
 from app.models.user import User
 from app.schemas.support_ticket import SupportTicketCreate, SupportTicketUpdate
 from typing import Optional
-from datetime import datetime
+
+from app.core.time import utcnow
+
 
 class SupportTicketService:
     
@@ -109,7 +111,7 @@ class SupportTicketService:
             return None
             
         ticket.resolved = True
-        ticket.resolved_at = datetime.utcnow()
+        ticket.resolved_at = utcnow()
         
         db.commit()
         db.refresh(ticket)

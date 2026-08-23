@@ -53,5 +53,5 @@ class Event(Base):
     @property
     def is_past(self):
         """Verificar si el evento ya pasó"""
-        from datetime import datetime
-        return self.date < datetime.utcnow()
+        from app.core.time import as_aware, utcnow
+        return as_aware(self.date) < utcnow()
