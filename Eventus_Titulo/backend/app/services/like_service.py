@@ -22,8 +22,10 @@ class LikeService:
         Toggle like: dar o quitar like
         Retorna: (acción, total_likes, user_liked)
         """
-        # Verificar que el evento existe
-        event = db.query(Event).filter(Event.id == event_id).first()
+        # Verificar que el evento existe y no está dado de baja
+        event = db.query(Event).filter(
+            Event.id == event_id, Event.deleted_at.is_(None)
+        ).first()
         if not event:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

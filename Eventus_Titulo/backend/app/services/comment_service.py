@@ -20,8 +20,10 @@ class CommentService:
         """
         Crear nuevo comentario
         """
-        # Verificar que el evento existe
-        event = db.query(Event).filter(Event.id == comment_data.event_id).first()
+        # Verificar que el evento existe y no está dado de baja
+        event = db.query(Event).filter(
+            Event.id == comment_data.event_id, Event.deleted_at.is_(None)
+        ).first()
         if not event:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

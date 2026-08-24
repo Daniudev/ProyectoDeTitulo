@@ -26,7 +26,11 @@ class EventCreate(BaseModel):
     latitude: float = Field(..., ge=-90, le=90)
     longitude: float = Field(..., ge=-180, le=180)
     max_attendees: Optional[int] = Field(None, gt=0)
-    category_id: Optional[int] = None
+    # Obligatoria. La categoría gobierna el ícono y el color del pin en el mapa,
+    # el filtro de la barra de búsqueda y es una de las variables del modelo de
+    # ML, así que un evento sin ella es un evento a medias: aparece en el mapa
+    # con un color calculado por hash y no se puede filtrar.
+    category_id: int = Field(..., gt=0)
     image_url: Optional[str] = None
 
     @validator('date')
@@ -37,7 +41,10 @@ class EventCreate(BaseModel):
 
     @validator('name')
     def validate_name(cls, v):
-        return v.strip().title()
+        # El nombre del evento es del organizador: se guarda como lo escribió.
+        # Un `.title()` convertía «Festival de Verano en el Parque» en
+        # «Festival De Verano En El Parque», y renombraba «FestivalGirl 2026».
+        return v.strip()
 
     @validator('location')
     def validate_location(cls, v):
@@ -70,7 +77,16 @@ class EventUpdate(BaseModel):
 
     @validator('name')
     def validate_name(cls, v):
-        return v.strip().title() if v else v
+        return v.strip() if v else v
+
+    @validator('category_id')
+    def validate_category_id(cls, v):
+        # `dict(exclude_unset=True)` distingue «no lo mandé» de «lo mandé nulo».
+        # Sin esto, un `{"category_id": null}` explícito llegaría a la base, que
+        # tiene la columna como obligatoria, y saldría un 500 en vez de un 422.
+        if v is None:
+            raise ValueError('La categoría no puede quedar vacía')
+        return v
 
 
 class EventResponse(EventBase):

@@ -23,14 +23,13 @@ class EventService:
         """
         Crear nuevo evento
         """
-        # Verificar que la categoría existe si se especifica
-        if event_data.category_id:
-            category = db.query(Category).filter(Category.id == event_data.category_id).first()
-            if not category:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Categoría no encontrada"
-                )
+        # La categoría es obligatoria, así que la comprobación ya no es condicional
+        category = db.query(Category).filter(Category.id == event_data.category_id).first()
+        if not category:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Categoría no encontrada"
+            )
         
         # Crear el evento
         db_event = Event(
@@ -52,11 +51,33 @@ class EventService:
         return db_event
     
     @staticmethod
-    def get_event_by_id(db: Session, event_id: int, include_relations: bool = True) -> Optional[Event]:
+    def _consulta_base(db: Session, incluir_borrados: bool = False):
         """
-        Obtener evento por ID con opción de incluir relaciones
+        Consulta base de eventos, y el único sitio donde se decide qué es visible.
+
+        Existe para que el filtro de borrado suave no se pueda olvidar: cualquier
+        consulta nueva que salga de aquí ya lo trae. Un `db.query(Event)` suelto
+        en este archivo es un error — devolvería eventos dados de baja.
         """
-        query = db.query(Event)
+        consulta = db.query(Event)
+        if not incluir_borrados:
+            consulta = consulta.filter(Event.deleted_at.is_(None))
+        return consulta
+
+    @staticmethod
+    def get_event_by_id(
+        db: Session,
+        event_id: int,
+        include_relations: bool = True,
+        incluir_borrados: bool = False,
+    ) -> Optional[Event]:
+        """
+        Obtener evento por ID con opción de incluir relaciones.
+
+        `incluir_borrados` es para el análisis histórico y el pipeline de ML, que
+        sí necesitan ver los eventos dados de baja. La API nunca lo activa.
+        """
+        query = EventService._consulta_base(db, incluir_borrados)
         if include_relations:
             query = query.options(
                 joinedload(Event.category),
@@ -74,7 +95,7 @@ class EventService:
         Obtener eventos con filtros y búsqueda
         Retorna: (eventos, total_count)
         """
-        query = db.query(Event)
+        query = EventService._consulta_base(db)
         
         # Incluir relaciones si se solicita
         if include_relations:
@@ -137,7 +158,7 @@ class EventService:
         """
         Obtener próximos eventos (no pasados)
         """
-        return db.query(Event).filter(
+        return EventService._consulta_base(db).filter(
             Event.date > utcnow()
         ).order_by(asc(Event.date)).limit(limit).all()
     
@@ -151,7 +172,7 @@ class EventService:
         """
         Obtener eventos de un organizador específico
         """
-        return db.query(Event).filter(
+        return EventService._consulta_base(db).filter(
             Event.organizer_id == organizer_id
         ).order_by(desc(Event.created_at)).offset(skip).limit(limit).all()
     
@@ -216,7 +237,12 @@ class EventService:
                 detail="Solo el organizador puede eliminar este evento"
             )
         
-        db.delete(event)
+        # Baja lógica, no borrado. Antes esto hacía `db.delete(event)`, que
+        # devolvía un 500 en cuanto el evento tenía un solo me gusta, comentario
+        # o guardado: SQLAlchemy intentaba poner `event_id = NULL` en las filas
+        # hijas y esa columna es obligatoria. Solo se podía borrar un evento que
+        # nadie hubiera tocado nunca.
+        event.deleted_at = utcnow()
         db.commit()
         return True
     
@@ -225,15 +251,15 @@ class EventService:
         """
         Obtener estadísticas generales de eventos
         """
-        total_events = db.query(Event).count()
-        upcoming_events = db.query(Event).filter(Event.date > utcnow()).count()
+        total_events = EventService._consulta_base(db).count()
+        upcoming_events = EventService._consulta_base(db).filter(Event.date > utcnow()).count()
         past_events = total_events - upcoming_events
         
         # Eventos por categoría
         events_by_category = {}
         categories = db.query(Category).all()
         for category in categories:
-            count = db.query(Event).filter(Event.category_id == category.id).count()
+            count = EventService._consulta_base(db).filter(Event.category_id == category.id).count()
             if count > 0:
                 events_by_category[category.name] = count
         

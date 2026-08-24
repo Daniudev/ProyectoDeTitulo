@@ -31,12 +31,30 @@ class Event(Base):
     max_attendees = Column(Integer, nullable=True)  # NULL = capacidad ilimitada
     
     # Relaciones
-    category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
+    # Obligatoria en la base y no solo en el schema: así el estado «evento sin
+    # categoría» es imposible, no solo improbable. Un evento huérfano de
+    # categoría pierde ícono y color en el mapa, y no hay forma de reconstruir
+    # cuál tenía.
+    category_id = Column(Integer, ForeignKey("categories.id"), nullable=False)
     organizer_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    # Borrado suave: cuándo lo dio de baja el organizador. NULL = vigente.
+    #
+    # Es una fecha y no un booleano porque un booleano solo dice "sí"; la fecha
+    # dice además cuándo, que es lo que permite distinguir un evento retirado
+    # antes de ocurrir de uno retirado después, y eso importa para el ML.
+    #
+    # La decisión de fondo (Daniel, 23 ago 2026) es que de la base no se borra
+    # nada: los likes, guardados, comentarios y RSVP que la gente dejó en un
+    # evento son la materia con la que se entrena el modelo, y borrar el evento
+    # se los llevaba por delante. Un borrado real sigue siendo posible desde un
+    # script o una limpieza administrativa; lo que ya no ocurre es que pase sin
+    # querer al pulsar un botón.
+    deleted_at = Column(DateTime(timezone=True), nullable=True, index=True)
     
     # Relaciones con otros modelos
     category = relationship("Category", backref="events")
@@ -55,3 +73,8 @@ class Event(Base):
         """Verificar si el evento ya pasó"""
         from app.core.time import as_aware, utcnow
         return as_aware(self.date) < utcnow()
+
+    @property
+    def is_deleted(self):
+        """Si el organizador lo dio de baja."""
+        return self.deleted_at is not None
