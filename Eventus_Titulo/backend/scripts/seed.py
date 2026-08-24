@@ -426,7 +426,14 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
     salida = []
     for i in range(cuantos):
         if futuros:
-            dias = azar.entre(2, 120)
+            # Los futuros se concentran cerca, no repartidos por cuatro meses.
+            #
+            # Es como se comporta una plataforma de eventos de verdad —mucho la
+            # semana que viene y una cola fina más allá— y es lo que hace que la
+            # ventana de dos semanas del mapa tenga algo que enseñar. Repartidos
+            # uniformemente sobre 120 días, la pantalla principal salía con 9
+            # eventos de los 79 sembrados y parecía vacía.
+            dias = azar.entre(1, 21) if azar.siguiente() < 0.7 else azar.entre(22, 90)
         else:
             # Nada llega a menos de 20 días atrás, como en el prototipo: el
             # histórico no debe pisar la ventana reciente del calendario.

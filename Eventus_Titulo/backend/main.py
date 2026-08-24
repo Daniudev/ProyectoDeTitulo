@@ -48,6 +48,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Sin esto el navegador no deja leer la cabecera desde JavaScript, aunque el
+    # servidor la mande: por defecto CORS solo expone un puñado de cabeceras.
+    expose_headers=["X-Total-Count"],
 )
 
 app.include_router(users.router)

@@ -109,27 +109,32 @@ class Azar:
 # otros nombres. Esta tabla es la traducción, y está en un solo sitio para que
 # cambiarla cueste una línea.
 #
-# `Teatro` (id 6) es el caso que hay que mirar con cuidado. No existe en nuestras
-# 8 categorías, y es **el caso de soporte pobre sembrado a propósito**: sus dos
-# recintos hacen 3 y 1 evento al año, y eso es lo que permite enseñar la pantalla
-# de «no hay historia suficiente para recomendar aquí», que es la que más
-# credibilidad da. Fusionarlo con «Arte y Cultura» —que tiene recintos con 18 y 27
-# eventos al año— borraría ese caso.
+# `Teatro` (id 6) no existe como categoría propia en nuestras 8, y va a «Arte y
+# Cultura» por decisión de Daniel del 23 de agosto: el teatro **es** artes
+# escénicas, y una taxonomía que los separa está mintiendo sobre el dominio.
 #
-# Se mapea a «Familiar», que no tiene ningún otro recinto sembrado y por tanto
-# conserva el soporte pobre. Y encaja con los nombres del prototipo: «Función
-# familiar» es literalmente uno de los cuatro nombres de Teatro.
+# Merece una nota porque los dos recintos de teatro son **el caso de soporte
+# pobre sembrado a propósito** —hacen 3 y 1 evento al año— y eso es lo que
+# permite enseñar la pantalla de «no hay historia suficiente para recomendar
+# aquí», que es la que más credibilidad da.
 #
-# «Educación» y «Negocios» quedan sin ningún recinto, y eso también es
-# deliberado: son el caso de **cero observaciones**, que el plan pide tener junto
-# al de 3 y al de 30 (§2.1, punto 5: heterogeneidad del soporte).
+# Ese caso **no se pierde con este mapeo**, y conviene entender por qué: el
+# recomendador no predice por categoría, predice por **categoría × celda**. El
+# Teatro Municipal sigue teniendo 4 observaciones de «Arte y Cultura» en su celda,
+# aunque la categoría entera tenga 65 repartidas por la ciudad. O sea que el
+# soporte pobre pasa de estar entre categorías a estar **dentro** de una, que es
+# además la forma en que se da en la realidad.
+#
+# «Educación», «Negocios» y «Familiar» quedan casi sin recintos, y eso también
+# sirve: son el extremo de pocas o ninguna observación, que el plan pide tener
+# junto al de 3 y al de 30 (§2.1, punto 5: heterogeneidad del soporte).
 CATEGORIA_DEL_PROTOTIPO = {
     1: "Música",
     2: "Deportes",
     3: "Arte y Cultura",
     4: "Gastronomía",
     5: "Tecnología",
-    6: "Familiar",       # era «Teatro»: ver la nota de arriba
+    6: "Arte y Cultura",   # era «Teatro»: ver la nota de arriba
 }
 
 

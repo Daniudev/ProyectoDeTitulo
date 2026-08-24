@@ -2,11 +2,14 @@
 Endpoints de la API para Eventos
 Funcionalidad completa del sistema principal
 """
+from datetime import datetime, timedelta
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.time import utcnow
 from app.services.event_service import EventService
 from app.schemas.event import (
     EventCreate, EventUpdate, EventResponse, EventResponseSimple, 
@@ -17,34 +20,74 @@ from app.routes.users import get_current_user, require_organizador_acreditado
 # Crear router
 router = APIRouter(prefix="/api/events", tags=["eventos"])
 
+VENTANA_POR_DEFECTO_DIAS = 14
+
+
 @router.get("/", response_model=List[EventResponseSimple])
 async def get_events(
+    response: Response,
     search: str = Query(None, description="Búsqueda en nombre, descripción o ubicación"),
     category_id: int = Query(None, description="Filtrar por categoría"),
     location: str = Query(None, description="Filtrar por ubicación"),
     organizer_id: int = Query(None, description="Filtrar por organizador"),
+    date_from: datetime = Query(None, description="Desde esta fecha (ISO 8601)"),
+    date_to: datetime = Query(None, description="Hasta esta fecha (ISO 8601)"),
+    ventana_dias: int = Query(
+        VENTANA_POR_DEFECTO_DIAS, ge=0, le=365,
+        description=(
+            "Cuántos días hacia adelante mirar cuando no se dan fechas explícitas. "
+            "0 desactiva la ventana y devuelve todo el histórico."
+        ),
+    ),
     skip: int = Query(0, ge=0, description="Número de eventos a omitir"),
-    limit: int = Query(10, ge=1, le=100, description="Número máximo de eventos"),
+    limit: int = Query(100, ge=1, le=500, description="Número máximo de eventos"),
     db: Session = Depends(get_db)
 ):
     """
-    Obtener lista de eventos con filtros
-    Endpoint público - no requiere autenticación
+    Obtener lista de eventos con filtros. Público, no requiere autenticación.
+
+    **Por defecto devuelve una ventana de dos semanas hacia adelante**, no todo el
+    histórico. Es una decisión de producto de Daniel (23 ago 2026) y resuelve dos
+    problemas a la vez.
+
+    El primero es que el mapa no puede pintar todo: con 372 eventos sembrados y un
+    tope de 100, el corte lo hacía el `limit` y por tanto era **arbitrario** —se
+    veían los 100 más recientes por fecha, sin criterio para el usuario.
+
+    El segundo es que un corte por cantidad no significa nada para quien mira. Uno
+    por fecha sí: «lo que puedes ir a ver en las próximas dos semanas» es
+    exactamente el horizonte con el que alguien planea una salida. El corte deja
+    de ser una limitación técnica y pasa a ser el producto.
+
+    Quien necesite otra cosa la pide: `date_from`/`date_to` para un rango
+    concreto, o `ventana_dias=0` para el histórico completo (que es lo que usan
+    las estadísticas y, más adelante, el pipeline de ML).
+
+    El total sin paginar va en la cabecera `X-Total-Count`. En la cabecera y no en
+    el cuerpo a propósito: el frontend espera una lista en `response.data`
+    (`App.jsx:61`), y envolverla en un objeto para meter el total rompería la
+    pantalla principal por un dato de paginación.
     """
+    if date_from is None and date_to is None and ventana_dias:
+        date_from = utcnow()
+        date_to = date_from + timedelta(days=ventana_dias)
+
     filters = EventFilters(
         search=search,
         category_id=category_id,
         location=location,
         organizer_id=organizer_id,
+        date_from=date_from,
+        date_to=date_to,
         skip=skip,
         limit=limit
     )
-    
+
     events, total_count = EventService.get_events_with_filters(
         db, filters, include_relations=False
     )
-    
-    # Agregar header con total de eventos (útil para paginación en frontend)
+
+    response.headers["X-Total-Count"] = str(total_count)
     return events
 
 @router.get("/upcoming", response_model=List[EventResponseSimple])

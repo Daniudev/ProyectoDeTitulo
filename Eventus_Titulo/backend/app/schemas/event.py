@@ -132,7 +132,14 @@ class EventFilters(BaseModel):
     date_to: Optional[datetime] = None
     organizer_id: Optional[int] = None
     skip: int = Field(0, ge=0)
-    limit: int = Field(10, ge=1, le=100)
+    # El techo tiene que coincidir con el de la ruta (`routes/events.py`).
+    #
+    # Estaban desalineados y eso daba un 500, no un 422: la ruta aceptaba
+    # `limit=500`, la validación de aquí lo rechazaba, y el error de pydantic
+    # salía **después** de pasar la validación de entrada, así que llegaba al
+    # cliente como «Internal Server Error» en vez de como un mensaje que explica
+    # qué pidió mal.
+    limit: int = Field(100, ge=1, le=500)
 
 
 class EventStats(BaseModel):
