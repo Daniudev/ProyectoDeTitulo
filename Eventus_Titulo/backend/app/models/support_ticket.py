@@ -57,6 +57,23 @@ class SupportTicket(Base):
     subject = Column(String(200), nullable=False)
     description = Column(Text, nullable=False)
     screenshot = Column(String(500), nullable=True)  # URL o path del archivo
+
+    # De qué evento habla el reporte, cuando habla de uno.
+    #
+    # Es lo que hace un reporte localizable. Sin esto la bandeja recibe «hay un
+    # evento raro» y alguien tiene que adivinar cuál — que es exactamente lo que
+    # convierte un reporte en trabajo inútil.
+    #
+    # Nullable porque no todos hablan de un evento: un problema técnico o uno de
+    # acceso no tienen ninguno detrás.
+    #
+    # Y **sin borrado en cascada a propósito**: si el evento se retira, el ticket
+    # sigue. El motivo del reporte no desaparece porque desaparezca lo reportado
+    # —de hecho, retirar el evento suele ser la resolución del ticket—, y perder
+    # el historial de por qué se retiró es perder lo único que justifica haberlo
+    # hecho. Los eventos se dan de baja con `deleted_at`, no se borran, así que la
+    # referencia sigue apuntando a algo.
+    event_id = Column(Integer, ForeignKey("events.id"), nullable=True, index=True)
     resolved = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     resolved_at = Column(DateTime(timezone=True), nullable=True)

@@ -54,6 +54,7 @@ import { Guardados, haceCuanto } from './eventos'
 import { BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
 import Entrar from './cuenta/Entrar'
+import Soporte from './soporte/Soporte'
 import ConfirmModal from './components/ConfirmModal'
 import { comentariosParaElPrototipo, paraElMapa, resenasParaElPrototipo } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
@@ -62,7 +63,6 @@ import SavedEvents from './components/SavedEvents'
 import ProfileModal from './components/ProfileModal'
 import CreateEventModal from './components/CreateEventModal'
 import MyEventsPage from './components/MyEventsPage'
-import ReportIncidentModal from './components/ReportIncidentModal'
 import AdminPanel from './components/AdminPanel'
 
 // Contexto
@@ -272,6 +272,9 @@ function App() {
    * siga estando al volver del paso 2. Con el estado dentro, «volver a tus datos»
    * sería «rellenarlo otra vez».
    */
+  // Los tickets de quien mira, para la segunda mitad de la pantalla de soporte.
+  const [misTickets, setMisTickets] = useState([])
+
   const [pasoDeEntrar, setPasoDeEntrar] = useState('entrar')
   const [errorDeEntrar, setErrorDeEntrar] = useState(null)
   const [entrando, setEntrando] = useState(false)
@@ -376,6 +379,7 @@ function App() {
 
   useEffect(() => {
     if (activeOverlay === 'savedEvents') cargarGuardados()
+    if (activeOverlay === 'reportIncident') cargarMisTickets()
   }, [activeOverlay, isAuthenticated, categories])
 
   /*
@@ -577,6 +581,46 @@ function App() {
       closeOverlay()
     } finally {
       setEntrando(false)
+    }
+  }
+
+  /** Lo que esta persona ha reportado. */
+  const cargarMisTickets = async () => {
+    if (!isAuthenticated) { setMisTickets([]); return }
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/support/my/`)
+      if (r.ok) {
+        const d = await r.json()
+        setMisTickets(d.tickets ?? [])
+      }
+    } catch (error) {
+      console.error('Error cargando tus tickets:', error)
+    }
+  }
+
+  /**
+   * Abrir un ticket.
+   *
+   * `Soporte` construye el ticket con la forma de la API —fue escrito así en el
+   * prototipo, «la forma es la del backend, no una parecida»—, así que aquí solo
+   * se traduce lo único que no coincide: su campo `evento` es el objeto entero y
+   * la tabla guarda un `event_id`.
+   */
+  const enviarTicket = async (ticket) => {
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/support/`, {
+        method: 'POST',
+        body: JSON.stringify({
+          ticket_type: ticket.ticket_type,
+          priority: ticket.priority,
+          subject: ticket.subject,
+          description: ticket.description,
+          event_id: ticket.evento?.id ?? null,
+        }),
+      })
+      if (r.ok) cargarMisTickets()
+    } catch (error) {
+      console.error('Error enviando el ticket:', error)
     }
   }
 
@@ -986,10 +1030,28 @@ function App() {
         onEventsChanged={loadInitialData}
       />
 
-      <ReportIncidentModal
-        isOpen={activeOverlay === 'reportIncident'}
-        onClose={closeOverlay}
-      />
+      {/*
+        Soporte, en la pantalla del prototipo. Sustituye a `ReportIncidentModal`.
+
+        Es la misma pantalla para reportar y para consultar lo reportado, y eso es
+        una decisión: quien vuelve a soporte casi siempre viene a ver qué pasó con
+        lo de la otra vez, no a abrir otro. Con dos pantallas, la segunda pregunta
+        no tenía dónde hacerse.
+
+        `evento` sale de la ficha abierta. Es lo que hace el reporte localizable —
+        sin él la bandeja recibe «hay un evento raro» y alguien tiene que adivinar
+        cuál—, y por eso el `event_id` viaja hasta la tabla.
+      */}
+      {activeOverlay === 'reportIncident' && (
+        <aside className="va__ficha va__ficha--sola" aria-label="Soporte">
+          <Soporte
+            tickets={misTickets}
+            evento={enFicha}
+            onEnviar={enviarTicket}
+            onCerrar={closeOverlay}
+          />
+        </aside>
+      )}
 
       <AdminPanel
         isOpen={activeOverlay === 'adminPanel'}

@@ -20,7 +20,8 @@ class SupportTicketService:
             priority=ticket_data.priority,
             subject=ticket_data.subject,
             description=ticket_data.description,
-            screenshot=ticket_data.screenshot
+            screenshot=ticket_data.screenshot,
+            event_id=ticket_data.event_id,
         )
         db.add(ticket)
         db.commit()

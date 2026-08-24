@@ -38,6 +38,9 @@ class SupportTicketBase(BaseModel):
     subject: str = Field(..., min_length=5, max_length=200, description="Asunto del ticket")
     description: str = Field(..., min_length=10, description="Descripción detallada del ticket")
     screenshot: Optional[str] = Field(None, max_length=500, description="URL opcional de captura de pantalla")
+    # De qué evento habla, si habla de uno. Ver la nota del modelo: es lo que hace
+    # el reporte localizable en vez de dejar a alguien adivinando cuál.
+    event_id: Optional[int] = None
 
 class SupportTicketCreate(SupportTicketBase):
     """Schema para crear un ticket de soporte"""
