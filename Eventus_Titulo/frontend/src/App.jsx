@@ -48,11 +48,10 @@ import './App.css'
  */
 
 // Componentes
-import SearchBar from './components/SearchBar'
 import MapComponent from './components/MapComponent'
 import MapaPortado from './mapa/MapaPortado'
 import { Guardados } from './eventos'
-import { MenuLateral } from './carcasa'
+import { BarraDeControles, MenuLateral, VENTANAS } from './carcasa'
 import ConfirmModal from './components/ConfirmModal'
 import { paraElMapa } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
@@ -68,7 +67,7 @@ import AdminPanel from './components/AdminPanel'
 
 // Contexto
 import { useAuth } from './context/AuthContext'
-import { useTheme } from './context/ThemeContext'
+import { useTheme } from './ui/useTheme'
 import { API_BASE } from './config'
 import { Cargando, Logo } from './marca'
 
@@ -76,7 +75,18 @@ function App() {
   // Contexto de autenticación
   const { user, isAuthenticated, sesionCaducada, limpiarSesionCaducada, logout, authenticatedFetch } = useAuth()
   // Contexto de tema
-  const { theme, toggleTheme } = useTheme()
+  /*
+   * El tema del prototipo: tres estados y no dos.
+   *
+   * `useTheme` de `ui/` devuelve `preferencia` ('light' | 'dark' | 'system') y
+   * `tema`, que es el realmente aplicado. La distinción importa: el mapa carga
+   * un estilo distinto por tema y necesita el aplicado, no la preferencia — con
+   * 'system' no sabría cuál cargar.
+   *
+   * Sustituye a nuestro `ThemeContext`, que solo tenía claro y oscuro. Respetar
+   * la preferencia del sistema operativo es del prototipo, y es mejor.
+   */
+  const { preferencia: preferenciaTema, tema: theme, cambiar: cambiarTema } = useTheme()
 
   /*
    * Los dos mapas conviven, y el interruptor es deliberado.
@@ -150,6 +160,24 @@ function App() {
   // Los guardados, para la tira del pie del mapa.
   const [guardados, setGuardados] = useState([])
   const [confirmandoSalida, setConfirmandoSalida] = useState(false)
+  const [buscando, setBuscando] = useState(false)
+
+  /*
+   * El prototipo filtra por NOMBRE de categoría y nuestra API por id. La
+   * traducción vive aquí, en un solo sitio, en vez de cambiar el componente
+   * portado — la misma regla que con el adaptador del mapa.
+   *
+   * 'Todos' es el estado sin filtro y no una categoría: se traduce a cadena
+   * vacía, que es lo que la API entiende como «no filtres».
+   */
+  const nombreDeCategoria =
+    categories.find((c) => String(c.id) === String(selectedCategory))?.name ?? 'Todos'
+
+  const filtrarPorNombre = (nombre) => {
+    const id = nombre === 'Todos' ? '' : (categories.find((c) => c.name === nombre)?.id ?? '')
+    setSelectedCategory(id)
+    handleSearch(searchQuery, id, ventanaDias)
+  }
   // A qué evento enfocar el mapa cuando se pulsa «ver en el mapa» de la tira.
   const [enfoqueMapa, setEnfoqueMapa] = useState(null)
 
@@ -210,10 +238,16 @@ function App() {
       // techo de la API es 500.
       params.append('limit', dias === 0 ? '500' : '100')
 
+      // `buscando` es lo que convierte el logo de la barra en el indicador de
+      // carga. Sin ponerlo, esa decisión del prototipo —una sola señal de carga
+      // y no dos— no se vería nunca.
+      setBuscando(true)
       const response = await axios.get(`${API_BASE}/events/?${params}`)
       setEvents(response.data)
     } catch (error) {
       console.error('❌ Error en búsqueda:', error)
+    } finally {
+      setBuscando(false)
     }
   }
 
@@ -276,17 +310,43 @@ function App() {
   }
 
   return (
-    <div className="app-container">
-      {/* Barra de búsqueda */}
-      <SearchBar
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        selectedCategory={selectedCategory}
+    /*
+     * `va` es la raíz de la carcasa del prototipo, y sin ella nada se coloca:
+     * `va__mapa`, `va__controles`, `va__menu` y la hoja son `position: absolute`
+     * respecto a este contenedor. Es literalmente lo que hace que los tamaños y
+     * las posiciones sean los del prototipo y no los de la app vieja.
+     *
+     * `va--sin-filtros` baja el alto de la barra cuando no hay fila de chips, y
+     * con él suben los paneles de tablet — si no, quedaría un hueco muerto.
+     * Aquí los chips de fecha están siempre, así que la clase no aplica.
+     *
+     * `app-container` se conserva al lado mientras queden pantallas de la app
+     * vieja colgando de sus estilos. Se va cuando no quede ninguna.
+     */
+    <div className="va app-container">
+      {/*
+        La barra de controles del prototipo: menú, buscador, tema y las dos filas
+        de chips. Sustituye a `SearchBar.jsx`, que era la de la app vieja.
+
+        La categoría se maneja por NOMBRE y no por id, porque así lo hace el
+        prototipo. La traducción a `category_id` para la API se hace aquí abajo,
+        en `filtrarPorNombre`.
+      */}
+      <BarraDeControles
+        registrado={isAuthenticated}
+        busqueda={searchQuery}
+        onBusqueda={setSearchQuery}
+        onBuscar={() => handleSearch(searchQuery, selectedCategory, ventanaDias)}
+        buscando={buscando}
+        categorias={categories}
+        categoria={nombreDeCategoria}
+        onCategoria={filtrarPorNombre}
+        ventanas={VENTANAS}
         ventanaDias={ventanaDias}
         onVentana={cambiarVentana}
-        setSelectedCategory={setSelectedCategory}
-        categories={categories}
-        onSearch={handleSearch}
+        onAbrirMenu={() => openOverlay('sideMenu')}
+        preferenciaTema={preferenciaTema}
+        onTema={cambiarTema}
       />
 
       {/* Botón de menú */}
@@ -372,7 +432,8 @@ function App() {
       )}
 
       {/* Mapa principal. Ver la nota del interruptor arriba. */}
-      {mapaPortado ? (
+      <div className="va__mapa">
+        {mapaPortado ? (
         <MapaPortado
           eventos={eventosParaMapa}
           tema={theme}
@@ -386,6 +447,8 @@ function App() {
           onEventSelect={handleEventSelect}
         />
       )}
+
+      </div>{/* fin va__mapa */}
 
       {/* Interruptor de comparación. Provisional: se va con el mapa viejo. */}
       <button

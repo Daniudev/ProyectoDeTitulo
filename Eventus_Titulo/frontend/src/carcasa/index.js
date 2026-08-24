@@ -10,3 +10,4 @@
 import './carcasa.css'
 
 export { default as MenuLateral } from './MenuLateral'
+export { default as BarraDeControles, VENTANAS } from './BarraDeControles'
