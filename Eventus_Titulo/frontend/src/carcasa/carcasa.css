@@ -1,0 +1,1555 @@
+/**
+ * Una pantalla de la app, para verla dentro de un iframe con el ancho de un
+ * celular o de una tablet.
+ *
+ * Es el sitio donde de verdad se comprueba la responsividad: aquí sí hay un
+ * viewport, así que las media queries se disparan como en el dispositivo.
+ *
+ * La regla que manda sobre todas las demás: **el mapa es la pantalla**. `.va`
+ * no hace scroll y no apila secciones; es un lienzo de altura completa con el
+ * mapa estirado por debajo y capas flotando encima, que es como está montado
+ * Eventus desde la versión Django (ver el comentario de cabecera de
+ * VistaApp.jsx). Si alguna vez esto vuelve a ser un `display: flex; column`
+ * con `min-height`, el rediseño habrá perdido lo que lo identifica.
+ */
+
+/* La clase la pone main.jsx solo en `?vista=app`. Tiene que ir acotada: esta
+   hoja viaja en el mismo bundle que la galería, y la galería SÍ es una página
+   que se recorre con scroll. */
+body.vista-app {
+  margin: 0;
+  background: var(--ev-bg);
+  /* El mapa ocupa el viewport: si el body pudiera desplazarse, arrastrar sobre
+     el mapa movería la página en vez del mapa. */
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* `tokens.css` reserva el hueco de la barra de scroll en `html` para que cambiar
+   de tema no haga saltar la galería. Aquí no hay barra que reservar —esta vista
+   no se desplaza nunca— y ese hueco costaba 12 px de mapa y descuadraba los
+   mandos de las esquinas, que quedaban centrados respecto del documento y no de
+   la pantalla. Se apaga desde `html` porque la propiedad es suya, y con `:has`
+   para no tener que marcar dos elementos desde JS. */
+html:has(body.vista-app) {
+  scrollbar-gutter: auto;
+}
+
+.va {
+  /* Dónde empiezan los paneles de tablet: justo debajo de los controles. Es
+     una variable porque la barra cambia de alto según haya filtros o no. */
+  --_top-paneles: 132px;
+  position: relative;
+  /* `dvh` y no `vh`: en un celular la barra del navegador se recoge al hacer
+     scroll y con `vh` la hoja quedaría cortada por debajo del borde. */
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--ev-bg);
+  color: var(--ev-text);
+  font-family: var(--ev-font);
+}
+
+.va--sin-filtros {
+  --_top-paneles: 82px;
+}
+
+/* --- El lienzo ---------------------------------------------------------- */
+
+.va__mapa {
+  position: absolute;
+  inset: 0;
+  z-index: var(--ev-z-map);
+}
+
+.va__mapa > * {
+  width: 100%;
+  height: 100%;
+}
+
+/* --- Controles flotantes ------------------------------------------------ */
+
+/* Un solo bloque centrado arriba, no piezas repartidas por las esquinas: la
+   búsqueda, el menú, el tema y los filtros son el mismo grupo de mandos y se
+   leen mejor juntos. De paso deja libres las esquinas del mapa, que es donde
+   MapLibre pone sus propios controles y la atribución. */
+.va__controles {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 720px;
+  z-index: var(--ev-z-map-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3);
+  /* Sin fondo propio: los controles flotan sobre el mapa, no lo tapan con una
+     barra. `pointer-events` se devuelve pieza por pieza —a los controles, no a
+     las filas que los agrupan— para que el hueco entre ellos siga siendo mapa
+     que se puede arrastrar. La excepción es la tira de filtros, que sí lo
+     recibe entera: el gesto es de ella, no de los chips. Ver `.va__filtros`. */
+  pointer-events: none;
+}
+
+.va__fila > * {
+  pointer-events: auto;
+}
+
+.va__fila {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+}
+
+/* El botón de menú, redondo y flotante a la izquierda, es de las dos versiones
+   anteriores de Eventus; aquí solo cambia de paleta. */
+.va__redondo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--ev-border);
+  border-radius: 50%;
+  background: var(--ev-surface-raised);
+  color: var(--ev-text);
+  font-size: 1.15rem;
+  box-shadow: var(--ev-shadow-md);
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.va__redondo:hover {
+  background: var(--ev-surface-sunken);
+}
+
+/* Sin cuenta no hay buscador, y la marca ocupa su sitio: en un mapa a pantalla
+   completa no queda ninguna otra cosa que diga en qué web estás.
+
+   Se ajusta a su contenido (`flex: none` con `margin: 0 auto`) en vez de
+   estirarse como hace el buscador. Una píldora ancha y vacía con un logo
+   pequeño en medio se lee como un campo de texto sin rellenar, que es
+   justamente lo que no es: aquí no hay nada que pulsar ni que escribir. */
+.va__marca {
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin: 0 auto;
+  height: 42px;
+  padding: 0 var(--ev-space-4);
+  background: var(--ev-surface-raised);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-pill);
+  box-shadow: var(--ev-shadow-md);
+  /* No es un control: los clics siguen llegando al mapa que hay detrás. */
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Portada
+   ==========================================================================
+   Lo primero que se ve al abrir, mientras el mapa pide su estilo y sus
+   teselas. No es una cortina inventada: si se quitara, ahí habría un
+   rectángulo del color de fondo durante el mismo rato.
+
+   Por encima de todo lo demás —barra, menú y hoja—, porque mientras dura no
+   hay nada que hacer detrás. De ahí que use el peldaño más alto de la escala
+   de `tokens.css` y no un número a mano: con un 100 cualquiera, los controles
+   del mapa (400) se le pintaban encima y se veía media interfaz cargada. */
+.va__portada {
+  position: absolute;
+  inset: 0;
+  z-index: var(--ev-z-portada);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ev-space-6);
+  background: var(--ev-bg);
+  color: var(--ev-brand);
+  transition: opacity var(--ev-dur-slow) var(--ev-ease);
+}
+
+[data-bs-theme='dark'] .va__portada {
+  color: #ffffff;
+}
+
+/* Deja de estorbar en cuanto empieza a irse: el mapa ya está detrás y hay que
+   poder tocarlo aunque el desvanecido siga en marcha. */
+.va__portada--saliendo {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Sin animación no habría cruce, y el `transitionend` que la desmonta no
+   llegaría nunca. Se le deja una duración mínima en vez de quitársela. */
+@media (prefers-reduced-motion: reduce) {
+  .va__portada {
+    transition-duration: 1ms;
+  }
+}
+
+.va__buscador {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  flex: 1;
+  min-width: 0;
+  padding: var(--ev-space-1);
+  padding-left: var(--ev-space-3);
+  background: var(--ev-surface-raised);
+  border: 1px solid var(--ev-control-border);
+  border-radius: var(--ev-radius-pill);
+  box-shadow: var(--ev-shadow-md);
+}
+
+/* La marca dentro del campo. Va atenuada: identifica el buscador sin competir
+   con lo que se escribe, que es lo único que hay que leer ahí. Al buscar, el
+   indicador se enciende a pleno color y el contraste hace de aviso. */
+.va__buscador-marca {
+  flex: none;
+  opacity: 0.45;
+}
+
+.va__buscador:focus-within .va__buscador-marca,
+svg.va__buscador-marca[role='status'] {
+  opacity: 1;
+}
+
+/* Misma regla que en la galería: el fondo de la lupa sigue la forma de la
+   barra que la contiene. */
+.va__buscador .ev-btn--icon {
+  border-radius: var(--ev-radius-pill);
+}
+
+.va__buscador input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  outline: none;
+}
+
+/* Los filtros se salen de la pantalla en un celular y se deslizan en horizontal
+   en vez de partirse en varias filas y comerse el mapa.
+
+   Deslizarse ya lo hacían con el dedo; el problema era doble. Que no se notaba
+   —un chip cortado por la mitad no se lee como «hay más a la derecha», se lee
+   como un fallo de maquetación— y que con el ratón no se podía hacer:
+
+   - `pointer-events: auto` devuelve el puntero a la tira entera. Sin esto los
+     chips lo recibían pero el contenedor no, que es justo el que se desplaza:
+     la rueda y el arrastre no tenían a quién llegar y en escritorio la tira era
+     imposible de recorrer. El coste es la banda de mapa que ocupa, y por eso
+     `align-self: flex-start`: cuando los chips caben, la tira mide lo que ellos
+     y el resto de la fila sigue siendo mapa que se arrastra.
+   - `scroll-snap`: al soltar, el chip más cercano se alinea con el borde, así
+     que nunca queda uno partido en reposo. Es la misma técnica que ya usa
+     src/ui/Carrusel.jsx para las imágenes. Y por `proximity`, no `mandatory`,
+     lo mismo que en la hoja más abajo: cuando lo que sobra son unas decenas de
+     píxeles, el único encaje alcanzable es el 0 y el obligatorio devolvía la
+     tira a su sitio, o sea que no se movía en absoluto.
+   - el degradado del borde, que sí dice «esto continúa». Va del lado por el que
+     de verdad sobra contenido, medido en JS (`useSobra`): aparece a la
+     izquierda en cuanto te mueves y se apaga a la derecha al llegar al final.
+     Fijo, dejaba cortado en seco el chip de la izquierda —el fallo que venía a
+     evitar— y desvanecía el último en una pantalla donde todo cabe.
+
+   El ancho de cada extremo del degradado lo pone `useSobra` en `--_velo-inicio`
+   y `--_velo-fin`, y vale lo que hay escondido de ese lado con un tope de 28 px.
+   La máscara está siempre puesta; con los dos a 0 es opaca y no se ve. */
+.va__filtros {
+  --_velo-inicio: 0px;
+  --_velo-fin: 0px;
+
+  display: flex;
+  /* Mide lo que sus chips y no más, pero sin pasarse del hueco disponible. Con
+     `align-self: flex-start` Firefox la deja crecer por encima del contenedor y
+     el degradado del borde acaba fuera de la pantalla. */
+  width: fit-content;
+  max-width: 100%;
+  gap: var(--ev-space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  /* El padding es el hueco de las sombras de los chips, y se descuenta con el
+     margen negativo. El `scroll-padding` va con él: sin eso el encaje alinea el
+     primer chip contra el borde del padding y la tira reposa 2 px desplazada,
+     con su pico de degradado a la izquierda sin haberla tocado. */
+  padding: 2px;
+  margin: -2px;
+  scroll-padding: 2px;
+  pointer-events: auto;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--_velo-inicio),
+    #000 calc(100% - var(--_velo-fin)),
+    transparent 100%
+  );
+}
+
+.va__filtros::-webkit-scrollbar {
+  display: none;
+}
+
+/* La mano solo cuando hay algo que recorrer. */
+.va__filtros--desborda {
+  cursor: grab;
+}
+
+/* Mientras se arrastra manda el JS, que escribe `scrollLeft` a mano: con el
+   encaje puesto los dos pelean y la tira tiembla. Es la misma trampa anotada
+   en src/ui/ui.css para el carrusel. Al soltar vuelve y la tira se asienta. */
+.va__filtros--arrastrando {
+  cursor: grabbing;
+  scroll-snap-type: none;
+  user-select: none;
+}
+
+.va__chip {
+  scroll-snap-align: start;
+  flex: none;
+  padding: var(--ev-space-1) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-surface-raised);
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-medium);
+  white-space: nowrap;
+  box-shadow: var(--ev-shadow-sm);
+  cursor: pointer;
+  transition: all var(--ev-dur-fast) var(--ev-ease);
+}
+
+.va__chip:hover {
+  color: var(--ev-text);
+}
+
+.va__chip[aria-pressed='true'] {
+  background: var(--ev-brand);
+  border-color: var(--ev-brand);
+  color: var(--ev-brand-on);
+}
+
+/* --- Menú lateral ------------------------------------------------------- */
+
+.va__velo {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--ev-z-drawer) - 1);
+  background: rgb(0 0 0 / 45%);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--ev-dur) var(--ev-ease), visibility var(--ev-dur);
+}
+
+.va__velo--visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.va__menu {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: var(--ev-z-drawer);
+  width: min(300px, 85%);
+  display: flex;
+  flex-direction: column;
+  background: var(--ev-surface);
+  border-right: 1px solid var(--ev-border);
+  box-shadow: var(--ev-shadow-lg);
+  /* Entra deslizándose desde la izquierda, como en las dos versiones
+     anteriores. Se mueve con `transform` y no con `left`, que era lo que hacía
+     el legacy: `left` obliga al navegador a recalcular la maquetación en cada
+     fotograma. */
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--ev-dur) var(--ev-ease), visibility var(--ev-dur);
+}
+
+.va__menu--abierto {
+  transform: translateX(0);
+  visibility: visible;
+}
+
+.va__menu-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-4);
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.va__menu-cerrar,
+.va__ficha-cerrar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ev-text-muted);
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.va__menu-cerrar:hover,
+.va__ficha-cerrar:hover {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text);
+}
+
+/* La ficha de quien ha entrado. Solo aparece con sesión y es lo que hace que
+   el menú se lea de un vistazo como «estás dentro» sin tener que leer las
+   opciones. */
+.va__menu-usuario {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-4);
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.va__menu-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--ev-brand);
+  color: var(--ev-brand-on);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-bold);
+}
+
+.va__menu-usuario-cuerpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* El nombre y, si lo hay, el distintivo del estado. Se envuelve porque un
+   nombre largo con «Organizador» al lado no cabe en un menú de 320 px, y bajar
+   el distintivo de línea es mejor que apretar el nombre. */
+.va__menu-usuario-nombre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ev-space-2);
+}
+
+.va__menu-usuario-cuerpo strong {
+  font-size: var(--ev-text-sm);
+}
+
+/* El correo se corta con puntos suspensivos en vez de partirse en dos líneas:
+   es un dato de comprobación, no algo que se lea entero cada vez, y dos
+   renglones de correo pesarían más que el propio nombre. El `title` del JSX lo
+   deja disponible completo, que es la pista obligatoria cuando algo se recorta. */
+.va__menu-usuario-cuerpo small {
+  overflow: hidden;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.va__menu-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  padding: var(--ev-space-3);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.va__menu-cuerpo::-webkit-scrollbar {
+  display: none;
+}
+
+/* El punto de que hay algo sin leer. Va en la hamburguesa porque la campana
+   vive dentro del menú: sin él, para enterarte tendrías que abrirlo.
+   Solo dice «hay algo», no cuánto —un número de dos cifras sobre un botón de
+   42 px no se lee—; la cuenta está dentro, en la entrada de notificaciones.
+   Lleva un anillo del color de la barra para despegarse del icono. */
+.va__redondo-punto {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ev-danger);
+  box-shadow: 0 0 0 2px var(--ev-surface-raised);
+}
+
+.va__menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-3);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+/* La cuenta de sin leer, al final de su fila. Aquí sí va el número: hay sitio
+   y es lo que decide si abrirlo ahora o luego. `auto` la empuja al borde sin
+   necesitar un contenedor de por medio. */
+.va__menu-cuenta {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-danger);
+  color: #ffffff;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-align: center;
+}
+
+.va__menu-item:hover {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-brand);
+}
+
+/* El título del grupo de organización. Va en versalitas y tenue, como el resto
+   de las etiquetas de la capa `ev-*`: separa sin pesar más que las opciones que
+   encabeza, que son lo que se viene a pulsar.
+
+   La línea de arriba es lo que hace el corte visible; sin ella el título se
+   leería como una opción más, apagada. */
+.va__menu-titulo {
+  margin: var(--ev-space-3) 0 var(--ev-space-1);
+  padding: var(--ev-space-3) var(--ev-space-3) 0;
+  border-top: 1px solid var(--ev-border);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ev-text-muted);
+}
+
+/* Las dos tarjetas del final: la invitación a organizar y el acuse de que la
+   solicitud está en revisión. Ocupan el mismo sitio a propósito —una releva a
+   la otra— y por eso comparten forma: lo que cambia entre un estado y el
+   siguiente es lo que dicen, no dónde están. */
+.va__menu-aviso {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-sunken);
+}
+
+/* La invitación sí tira del color de marca: es la única cosa del menú que
+   propone algo en vez de llevarte a un sitio. El acuse no, que solo informa. */
+.va__menu-aviso--invita {
+  margin-top: var(--ev-space-3);
+  border-color: var(--ev-brand-subtle);
+  background: var(--ev-brand-subtle);
+}
+
+.va__menu-aviso-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.va__menu-aviso--invita .va__menu-aviso-titulo {
+  color: var(--ev-brand);
+}
+
+.va__menu-aviso-texto {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  line-height: 1.45;
+  color: var(--ev-text-muted);
+}
+
+/* La despedida del diálogo de salida. Sin margen porque el cuerpo del modal ya
+   trae el suyo. Son tres palabras, así que no lleva la altura de línea del
+   texto corrido: es un gesto, no un párrafo. */
+.va__salida-texto {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+/* El andamio del prototipo. Borde discontinuo y letra diminuta para que se lea
+   como herramienta y no como producto: no es una función de Eventus, es la
+   manivela que sustituye al administrador que todavía no existe. */
+.va__menu-andamio {
+  margin-top: var(--ev-space-4);
+  padding: var(--ev-space-2);
+  border: 1px dashed var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+}
+
+.va__menu-andamio-titulo {
+  margin: 0 0 var(--ev-space-2);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ev-text-subtle);
+}
+
+.va__menu-andamio-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.va__menu-andamio-opcion {
+  padding: 3px var(--ev-space-2);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-pill);
+  background: transparent;
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  cursor: pointer;
+}
+
+.va__menu-andamio-opcion--activa {
+  border-color: var(--ev-brand);
+  background: var(--ev-brand);
+  color: var(--ev-brand-on);
+}
+
+.va__menu-item--salir {
+  margin-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+  border-radius: 0;
+  color: var(--ev-danger);
+}
+
+.va__menu-item--salir:hover {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-danger);
+}
+
+/* --- La hoja de eventos ------------------------------------------------- */
+
+.va__hoja {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--ev-z-map-overlay);
+  display: flex;
+  flex-direction: column;
+  height: 86%;
+  background: var(--ev-surface);
+  border-top: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-lg) var(--ev-radius-lg) 0 0;
+  box-shadow: var(--ev-shadow-lg);
+  transition: transform var(--ev-dur) var(--ev-ease);
+  will-change: transform;
+}
+
+/* Las dos posiciones de reposo viven aquí y no en JS, a propósito: así la
+   hoja ya está donde toca en el primer pintado, sin esperar a que React mida
+   su altura. JS solo escribe un `transform` en píxeles mientras el dedo está
+   encima, y lo retira al soltar para devolver el control a estas reglas. */
+.va__hoja--minima {
+  transform: translateY(calc(100% - 104px));
+}
+
+.va__hoja--maxima {
+  transform: translateY(0);
+}
+
+.va__asa {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 100%;
+  padding: var(--ev-space-3) 0 var(--ev-space-2);
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  /* Sin esto el navegador se queda el gesto vertical para hacer scroll y la
+     hoja no se entera de que la están arrastrando. */
+  touch-action: none;
+}
+
+.va__asa:active {
+  cursor: grabbing;
+}
+
+.va__asa-barra {
+  width: 40px;
+  height: 4px;
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-border-strong);
+}
+
+.va__hoja-cabecera {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  padding: 0 var(--ev-space-4) var(--ev-space-3);
+}
+
+.va__hoja-titulo {
+  margin: 0;
+  font-size: var(--ev-text-lg);
+  font-weight: var(--ev-weight-bold);
+}
+
+.va__hoja-nota {
+  display: block;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* Tres detalles de este bloque no son cosméticos y explican por qué está así:
+
+   `min-height: 0` porque un hijo flexible no baja de su contenido sin él, y sin
+   eso la lista crece hasta desbordar la hoja en vez de desplazarse por dentro.
+
+   `flex: none` en las tarjetas porque `.ev-card` lleva `overflow: hidden`, que
+   anula su tamaño mínimo automático: sin fijarlas, se aplastan hasta la altura
+   del título y se montan unas sobre otras.
+
+   Y la barra de scroll se oculta: la lista se recorre deslizando y cada
+   tarjeta encaja sola, así que la barra solo añadía ruido sobre el mapa. */
+.va__hoja-lista {
+  --_velo-inicio: 0px;
+  --_velo-fin: 0px;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-4);
+  padding: 0 var(--ev-space-4) var(--ev-space-6);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* La pista de que hay más tarjetas. Al quitar la barra de scroll no queda
+     ninguna otra: el borde se desvanece por el lado por el que sobra
+     contenido, igual que en la tira de filtros y con el mismo cálculo
+     (`useSobra`). Abajo mientras quede lista, arriba en cuanto has bajado, y
+     nada en una lista que cabe entera. */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--_velo-inicio),
+    #000 calc(100% - var(--_velo-fin)),
+    transparent 100%
+  );
+}
+
+.va__hoja-lista::-webkit-scrollbar {
+  display: none;
+}
+
+
+/* La lista **se desplaza libre**: sin encaje vertical.
+
+   Lo tuvo —`scroll-snap-type: y mandatory` con la hoja abierta del todo, y
+   `proximity` en el panel de escritorio— y era peor de lo que parecía sobre el
+   papel. La idea era que cada tarjeta entrara entera en el hueco; en la mano se
+   siente como un imán que te pega a las tarjetas y te quita el control del
+   gesto. Y aquí no hay nada que alinear: no son láminas de un carrusel, es una
+   lista de altura variable —una tarjeta con carrusel mide distinto que una sin
+   imagen— así que el «sitio correcto» al que encajar no existe.
+
+   Un encaje obligatorio se justifica cuando las láminas son del tamaño del
+   hueco y pasar de una a otra es el gesto (el carrusel de imágenes, la tarjeta
+   «Para ti»). Recorrer una lista es lo contrario: el gesto es mirar, y pararse
+   donde uno quiera es parte de mirar. */
+.va__hoja-lista > * {
+  flex: none;
+}
+
+/* Recogida, la lista no debe poder desplazarse: si se pudiera, el gesto de
+   subir la hoja se lo comería su propio scroll. */
+.va__hoja--minima .va__hoja-lista {
+  overflow: hidden;
+}
+
+/* --- La ficha del evento ------------------------------------------------ */
+
+.va__ficha {
+  position: absolute;
+  z-index: calc(var(--ev-z-map-overlay) + 1);
+  display: flex;
+  flex-direction: column;
+  background: var(--ev-surface);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-lg);
+  box-shadow: var(--ev-shadow-lg);
+  overflow: hidden;
+  animation: va-ficha-entra var(--ev-dur) var(--ev-ease);
+
+  /* En celular la ficha se apoya sobre la hoja recogida, no encima de ella:
+     abrir un evento recoge la hoja, y la ficha ocupa el hueco que deja. */
+  left: var(--ev-space-3);
+  right: var(--ev-space-3);
+  bottom: calc(104px + var(--ev-space-3));
+  max-height: calc(100% - 104px - 160px);
+}
+
+/* Sin la lista abierta —que es el caso normal, y el único posible sin cuenta—
+   no hay hoja debajo que esquivar: la ficha baja hasta el borde y gana el alto
+   que estaba reservando. */
+.va__ficha--sola {
+  bottom: var(--ev-space-3);
+  max-height: calc(100% - 150px);
+}
+
+@keyframes va-ficha-entra {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ==========================================================================
+   Irse, no desaparecer
+   ==========================================================================
+   Entrar ya se animaba y salir no: React desmonta en cuanto la condición se
+   vuelve falsa, así que cerrar una tarjeta era un corte. La asimetría se
+   notaba —abrir suave, cerrar de golpe—.
+
+   `useSalida` retiene la tarjeta 200 ms para que dé tiempo a esto. Las dos
+   duraciones tienen que ir a la par: si el CSS dura más, la tarjeta se corta
+   igual a media animación.
+
+   Se va **hacia abajo**, por donde vino, y un poco más lejos que al entrar:
+   entrar quiere ser discreto y salir tiene que leerse como que se fue, no como
+   que parpadeó. Y deja de captar el ratón en cuanto empieza, porque durante
+   esos 200 ms ya no es una tarjeta viva.
+
+   El selector repite la clase base **a propósito**, para pesar más que ella.
+   Con una sola clase pesaban igual y decidía el orden del archivo: `.va__ficha`
+   está arriba de aquí y salía bien, pero `.va__guardados` está 300 líneas más
+   abajo y le ganaba, así que la tira se quedaba con su animación de entrada,
+   opaca y quieta, y luego desaparecía de golpe al desmontarse. Medido: a los
+   80 ms tenía la clase de salida puesta y seguía a opacidad 1. Repitiendo la
+   clase, el orden dentro del archivo deja de importar. */
+.va__ficha.va__ficha--saliendo,
+.va__guardados.va__guardados--saliendo,
+.va__hoja.va__hoja--saliendo {
+  animation: va-ficha-sale var(--ev-dur) var(--ev-ease) forwards;
+  pointer-events: none;
+}
+
+@keyframes va-ficha-sale {
+  to {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* La hoja se coloca con `transform`, así que un `translateY` de la animación
+   le pisaría la posición y saltaría antes de irse. Se va solo con opacidad. */
+@keyframes va-hoja-sale {
+  to {
+    opacity: 0;
+  }
+}
+
+.va__hoja.va__hoja--saliendo {
+  animation-name: va-hoja-sale;
+}
+
+/* Con la preferencia de menos movimiento, se va sin deslizarse pero se va: un
+   corte seco sigue siendo peor que un desvanecido corto. */
+@media (prefers-reduced-motion: reduce) {
+  .va__ficha.va__ficha--saliendo,
+  .va__guardados.va__guardados--saliendo,
+  .va__hoja.va__hoja--saliendo {
+    animation-name: va-hoja-sale;
+  }
+}
+
+/* El camino de vuelta al punto compartido. Va arriba de la cabecera y no dentro,
+   porque no habla de este evento sino de dónde estabas: es la miga de pan del
+   panel del grupo, que la ficha ha sustituido en pantalla.
+
+   Fondo hundido y letra pequeña para que no compita con el título del evento,
+   que es lo que has venido a leer. */
+.va__ficha-volver {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  width: 100%;
+  padding: var(--ev-space-2) var(--ev-space-4);
+  border: 0;
+  border-bottom: 1px solid var(--ev-border);
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-medium);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--ev-dur-fast) var(--ev-ease),
+    background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.va__ficha-volver:hover {
+  background: var(--ev-surface-raised);
+  color: var(--ev-text);
+}
+
+/* Cuántos eventos te esperan al volver: sin el número, la vuelta no dice si
+   merece la pena. */
+.va__ficha-volver-cuenta {
+  margin-left: auto;
+  padding: 0 var(--ev-space-2);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-surface);
+  color: var(--ev-text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.va__ficha-cabecera {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-4);
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.va__ficha-titulo {
+  margin: 0;
+  font-size: var(--ev-text-lg);
+  font-weight: var(--ev-weight-bold);
+  line-height: var(--ev-leading-tight);
+}
+
+.va__ficha-lugar {
+  margin: 2px 0 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* La ficha es larga y aquí no hay tarjetas que asomen: el desvanecido del borde
+   es lo único que dice que el texto sigue. Va por el lado por el que sobra —ver
+   `.va__hoja-lista`—, y en una ficha corta no aparece ninguno. */
+.va__ficha-cuerpo {
+  --_velo-inicio: 0px;
+  --_velo-fin: 0px;
+
+  padding: var(--ev-space-4);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--_velo-inicio),
+    #000 calc(100% - var(--_velo-fin)),
+    transparent 100%
+  );
+}
+
+.va__ficha-cuerpo::-webkit-scrollbar {
+  display: none;
+}
+
+
+.va__ficha-pie {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3) var(--ev-space-4);
+  border-top: 1px solid var(--ev-border);
+  background: var(--ev-surface-raised);
+}
+
+/* El pie sin cuenta: la frase manda y el botón se queda a su derecha, alineados
+   por el centro. En una ficha estrecha la frase ocupa dos líneas y el botón no
+   debe estirarse con ella, de ahí el `flex: none`. */
+.va__ficha-pie--invitacion {
+  align-items: center;
+  gap: var(--ev-space-3);
+}
+
+.va__ficha-invitacion {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.va__ficha-pie--invitacion .ev-btn {
+  flex: none;
+}
+
+/* Dos grupos: a la izquierda lo que toca tu cuenta —guardar, me gusta—, y
+   pegado al borde derecho lo que toca el evento: centrarlo en el mapa y
+   apuntarse. El grupo explícito evita colgar la separación de un `:last-child`,
+   que se rompía en cuanto el pie ganaba un botón más. */
+.va__ficha-acciones {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin-left: auto;
+}
+
+/* =========================================================================
+   Tablet y arriba
+   -------------------------------------------------------------------------
+   Hay ancho de sobra a los lados del mapa, así que la hoja deja de ser una
+   hoja: se convierte en un panel a la izquierda y la ficha en otro a la
+   derecha, los dos flotando sobre el mapa, que sigue viéndose entero por el
+   medio. Es la disposición de la `.event-card` del Eventus original
+   (`top: 80px; right: 20px; width: 350px`), con la lista añadida enfrente.
+   ========================================================================= */
+
+@media (min-width: 760px) {
+  /* En pantalla ancha los mandos dejan de ser un bloque centrado y se reparten:
+     el menú a la esquina de arriba a la izquierda, el tema a la de la derecha, y
+     en medio el buscador con los filtros debajo. Para que las esquinas sean las
+     de la pantalla y no las de un bloque de 720 px, aquí ocupa todo el ancho. */
+  .va__controles {
+    max-width: none;
+    padding: var(--ev-space-4);
+  }
+
+  /* Tres columnas con la de en medio ajustada a su contenido: así el buscador
+     queda centrado en la pantalla de verdad, y no en el hueco que le dejan sus
+     vecinos, que son de anchos distintos. */
+  .va__fila {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+
+  .va__redondo {
+    justify-self: start;
+  }
+
+  .va__fila > .ev-theme-toggle {
+    justify-self: end;
+  }
+
+  .va__buscador {
+    width: 460px;
+    max-width: 100%;
+  }
+
+  /* Los filtros miden lo mismo que el buscador y van centrados debajo: las dos
+     piezas del mismo grupo, del mismo largo, conversan. Que las categorías no
+     quepan en 460 px no es un problema, es para lo que la tira se desplaza y se
+     difumina por los bordes. */
+  .va__filtros {
+    max-width: 460px;
+    margin: 0 auto;
+  }
+
+  .va__hoja {
+    top: var(--_top-paneles);
+    bottom: var(--ev-space-4);
+    left: var(--ev-space-4);
+    right: auto;
+    width: 340px;
+    height: auto;
+    /* El arrastre no aplica aquí; se anula el `transform` que pudiera haber
+       quedado del modo compacto. */
+    transform: none !important;
+    border: 1px solid var(--ev-border);
+    border-radius: var(--ev-radius-lg);
+  }
+
+  /* El asa es un gesto de hoja: en un panel fijo no significa nada. */
+  .va__asa {
+    display: none;
+  }
+
+  .va__hoja-cabecera {
+    padding: var(--ev-space-4) var(--ev-space-4) var(--ev-space-3);
+  }
+
+  /* En el panel el alto no cambia, así que las posiciones de la hoja no
+     existen: la lista se desplaza siempre. Sin encaje, tampoco `proximity`: en
+     un panel fijo no había nada que alinear y solo se notaba como un tirón. */
+  .va__hoja--minima .va__hoja-lista,
+  .va__hoja--maxima .va__hoja-lista {
+    overflow-y: auto;
+  }
+
+  .va__ficha,
+  .va__ficha--sola {
+    top: var(--_top-paneles);
+    right: var(--ev-space-4);
+    left: auto;
+    bottom: auto;
+    width: 360px;
+    max-height: calc(100% - var(--_top-paneles) - var(--ev-space-4));
+  }
+
+  .va__menu {
+    width: 320px;
+  }
+}
+
+/* --- Entrar, en el centro -------------------------------------------------
+   Una excepción a la colocación de las capas, y solo una: la de entrar. Las
+   demás se apoyan en un borde porque lo que cuentan está en el mapa —el evento,
+   el punto, el perfil de quien organiza— y el centro es justo donde no pueden
+   ir. Entrar no habla de ningún sitio, así que ese motivo no le aplica, y en el
+   borde inferior de un celular el formulario queda debajo de donde están los
+   ojos y el pulgar tiene que subir a los campos.
+
+   Se centra con `inset` + `margin: auto`, **no** con `translate(-50%, -50%)`:
+   entrar y salir se animan con `translateY`, y un transform de posición se lo
+   comería la animación —la capa aparecería descolocada durante esos 200 ms—.
+   Con márgenes automáticos el transform queda libre para animar.
+
+   Va después del bloque de 760 px y no junto a `.va__ficha`, que sería su
+   sitio: allí `.va__ficha, .va__ficha--sola` recoloca la ficha con esta misma
+   especificidad, y puesto antes ganaría él. Esto solo funcionaría en celular.
+
+   El ancho se resta el margen a mano: el porcentaje de un posicionado absoluto
+   cuenta desde el contenedor entero y no desde el hueco que dejan los `inset`,
+   así que con `100%` a secas la tarjeta se saldría por la derecha en 360 px. */
+.va__ficha--centrada,
+.va__ficha--centrada.va__ficha--sola {
+  inset: var(--ev-space-3);
+  margin: auto;
+  width: min(400px, calc(100% - var(--ev-space-3) * 2));
+  /* Sin esto, con `top` y `bottom` puestos, se estiraría de borde a borde y no
+     habría margen automático que repartir: se centra porque mide su contenido. */
+  height: max-content;
+  max-height: calc(100% - var(--ev-space-3) * 2);
+}
+
+/* La cabecera, centrada con la tarjeta. En la ficha de un evento el título va a
+   la izquierda porque debajo hay una columna de datos que empieza ahí y el
+   título es su primera línea; aquí no hay tal columna, y una tarjeta centrada
+   con el título pegado a un borde se lee torcida.
+
+   El hueco de la X, reservado también al otro lado. Es lo único que tiene
+   truco: la cabecera es `space-between`, así que centrar el texto sin más lo
+   centraría **en el sitio que la X deja libre** y quedaría 16 px a la izquierda
+   del centro de la tarjeta —lo bastante para notarse sin saber por qué—. El
+   pseudoelemento mide lo mismo que el botón (32 px, ver `.va__ficha-cerrar`), y
+   así el centro del texto es el centro de la caja.
+
+   Es un hueco y no una X colocada en absoluto a propósito: sacándola del flujo,
+   la bajada («Para guardar eventos, seguir a quien organiza y reseñar») pasaría
+   por debajo del botón. Reservado en los dos lados, no puede tocarlo. */
+.va__ficha--centrada .va__ficha-cabecera::before {
+  content: '';
+  flex: none;
+  width: 32px;
+}
+
+.va__ficha--centrada .va__ficha-cabecera > div {
+  flex: 1;
+  /* Sin esto un título largo no parte y estira la cabecera: un hijo flexible no
+     baja de su `min-content` mientras no se le diga. */
+  min-width: 0;
+  text-align: center;
+}
+
+/* El panel del punto lo pinta el mapa, y el mapa no sabe qué flota encima de
+   él: se lo dice quien lo coloca, igual que con `--_hueco-abajo`. Aquí el aviso
+   es que arriba están los mandos.
+
+   Sin esto el panel arranca en `top: 16px`, que es exactamente donde el
+   interruptor de tema se clava en la esquina, y como los dos comparten
+   `--ev-z-map-overlay` gana el que va después en el DOM —los controles—: el
+   botón de cerrar del panel queda debajo y no se puede pulsar. Medido con
+   `elementFromPoint`, pasaba en todos los anchos de escritorio.
+
+   Se aparta en vez de subirle el `z-index` porque ganar la carrera de capas
+   solo cambiaría de víctima: entonces el panel taparía el interruptor.
+
+   721 px y no 760: el modo hoja del panel es `max-width: 720px` en `mapa.css`,
+   así que desde 721 ya está en la esquina. Con 760 quedaría una franja de 40 px
+   con el problema intacto.
+
+   Acotado a `.va` porque la galería también monta un mapa, y allí va dentro de
+   una sección y no hay mandos flotantes que esquivar. */
+@media (min-width: 721px) {
+  .va .mapa-panel {
+    top: var(--_top-paneles);
+  }
+}
+
+/* Con la pantalla ancha caben dos columnas de tarjetas en el panel. */
+@media (min-width: 1100px) {
+  .va__hoja {
+    width: 420px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .va__hoja,
+  .va__menu,
+  .va__velo {
+    transition-duration: 1ms;
+  }
+
+  .va__ficha {
+    animation: none;
+  }
+}
+
+/* =========================================================================
+   La tira de guardados
+   -------------------------------------------------------------------------
+   Baja y pegada al borde inferior, ocupando el ancho: es lo contrario de la
+   hoja de eventos a propósito. Estos ya los elegiste tú y lo que falta por
+   decidir es a cuál vas, y eso se decide mirando el mapa — así que la tira
+   deja el mapa a la vista en vez de comérselo.
+   ========================================================================= */
+
+.va__guardados {
+  position: absolute;
+  left: var(--ev-space-3);
+  right: var(--ev-space-3);
+  bottom: var(--ev-space-3);
+  z-index: calc(var(--ev-z-map-overlay) + 1);
+  display: flex;
+  flex-direction: column;
+  max-height: 60%;
+  overflow: hidden;
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-lg);
+  background: var(--ev-surface);
+  box-shadow: var(--ev-shadow-lg);
+  animation: va-ficha-entra var(--ev-dur) var(--ev-ease);
+}
+
+@media (min-width: 760px) {
+  /* En pantalla ancha no ocupa todo el borde: se queda centrada y con un ancho
+     máximo, porque estirar cinco tarjetas a 1400 px las dejaría perdidas. */
+  .va__guardados {
+    left: 50%;
+    right: auto;
+    bottom: var(--ev-space-4);
+    width: min(880px, calc(100% - var(--ev-space-8)));
+    transform: translateX(-50%);
+  }
+
+}
+
+/* Aquí la tira se centra con `transform`, así que la animación de salida —que
+   también usa `transform`— se lo llevaría por delante y la tarjeta saltaría
+   media anchura a la derecha justo al irse. Se repite el centrado dentro de la
+   propia animación.
+
+   Va condicionada a `no-preference` **a propósito**: esta regla está más abajo
+   en el archivo que la de movimiento reducido, así que sin la condición le
+   ganaría por orden y devolvería el deslizamiento a quien pidió que no lo
+   hubiera. Con la condición, ahí no llega a aplicarse y queda el desvanecido,
+   que no toca `transform` y por eso no descentra nada. */
+@media (min-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .va__guardados.va__guardados--saliendo {
+    animation-name: va-guardados-sale-centrada;
+  }
+
+  @keyframes va-guardados-sale-centrada {
+    from {
+      transform: translate(-50%, 0);
+    }
+    to {
+      opacity: 0;
+      transform: translate(-50%, 16px);
+    }
+  }
+}
+
+/* Los tres campos del cambio de contraseña. */
+.va__clave {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+}
+
+.va__clave label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text-muted);
+}
+
+.va__clave input {
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-control-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-raised);
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+}
+
+.va__clave input:focus-visible {
+  outline: none;
+  border-color: var(--ev-brand);
+  box-shadow: var(--ev-shadow-focus);
+}
+
+/* ==========================================================================
+   Dónde publicar
+   ==========================================================================
+   Geometría de **tira** y no de ficha. Es la misma decisión que ya se tomó para
+   los guardados y por el mismo motivo: lo que hay que decidir aquí se decide
+   mirando el mapa, así que la tarjeta se pega abajo, ocupa el ancho y deja el
+   mapa entero por encima. Una ficha lateral de 360 px taparía la mitad de la
+   ciudad sobre la que se está opinando.
+
+   En escritorio se limita el ancho y se centra: a 1900 px una tira de borde a
+   borde deja las barras de la puntuación de un metro de largo y no se leen mejor
+   por ser más largas.
+   ========================================================================== */
+.va__spots {
+  position: absolute;
+  left: var(--ev-space-3);
+  right: var(--ev-space-3);
+  bottom: var(--ev-space-3);
+  z-index: calc(var(--ev-z-map-overlay) + 1);
+  display: flex;
+  flex-direction: column;
+  max-height: 62%;
+  overflow: hidden;
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-lg);
+  background: var(--ev-surface);
+  box-shadow: var(--ev-shadow-lg);
+  animation: va-ficha-entra var(--ev-dur) var(--ev-ease);
+}
+
+@media (min-width: 900px) {
+  .va__spots {
+    left: 50%;
+    right: auto;
+    width: min(720px, calc(100% - var(--ev-space-3) * 2));
+    transform: translateX(-50%);
+  }
+}
+
+.va__spots.va__spots--saliendo {
+  animation: va-ficha-sale var(--ev-dur) var(--ev-ease) forwards;
+  pointer-events: none;
+}
+
+/* En escritorio la tira va centrada con un `translateX`, así que la animación de
+   salida no puede usar `transform` sin pisarlo: se va solo con opacidad, la
+   misma cura que necesitó la hoja. */
+@media (min-width: 900px) {
+  .va__spots.va__spots--saliendo {
+    animation-name: va-hoja-sale;
+  }
+}
+
+/* ==========================================================================
+   El hueco de «no hay nada cerca»
+   ==========================================================================
+   La lista vacía era un callejón sin salida: la cabecera decía «0 eventos
+   cerca» y ahí se acababa la pantalla. Es además la superficie publicitaria más
+   sana que tiene Eventus, porque no desplaza a nadie: no había nada que
+   desplazar, y lo que se ofrece es exactamente lo que la persona estaba
+   buscando. La distancia va escrita porque es lo que le permite decidir.
+   ========================================================================== */
+.va__nada-cerca {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+.va__nada-cerca-titulo {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.va__nada-cerca-ayuda {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* ==========================================================================
+   Promocionar
+   ========================================================================== */
+.va__promo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+.va__promo-nota {
+  margin: 0 0 var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-left: 2px solid var(--ev-border);
+  background: var(--ev-surface-sunken);
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.va__promo-fila {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-2) 0;
+  border-bottom: 1px solid var(--ev-border);
+  cursor: pointer;
+}
+
+.va__promo-fila:last-child {
+  border-bottom: 0;
+}
+
+.va__promo-fila > span {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--ev-text-sm);
+}
+
+.va__promo-cuando {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* El anuncio que escribe el organizador. Solo aparece con la promoción puesta:
+   enseñar los campos apagados sería poner controles que no responden. */
+.va__promo-bloque {
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.va__promo-bloque:last-child {
+  border-bottom: 0;
+}
+
+.va__promo-bloque .va__promo-fila {
+  border-bottom: 0;
+}
+
+.va__promo-anuncio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin: 0 0 var(--ev-space-3) calc(var(--ev-space-3) + 1rem);
+  padding-left: var(--ev-space-3);
+  border-left: 2px solid var(--ev-accent);
+}
+
+.va__promo-anuncio textarea {
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: normal;
+  resize: vertical;
+}
+
+.va__promo-anuncio textarea:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 1px;
+}
+
+.va__promo-etiqueta {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text-muted);
+}
+
+.va__promo-ayuda {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  line-height: 1.4;
+  color: var(--ev-text-muted);
+}
+
+.va__promo-fotos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+}
+
+/* Elegir imagen es elegir entre cosas que se ven, así que se enseñan: una lista
+   de nombres de archivo no es una elección de imagen. */
+.va__promo-foto {
+  width: 68px;
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.va__promo-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0.6;
+  transition: opacity var(--ev-dur-fast) var(--ev-ease);
+}
+
+/* La elegida se marca con el acento y a plena opacidad: las otras atenuadas es
+   lo que hace que se vea cuál está puesta sin leer nada. */
+.va__promo-foto--puesta {
+  border-color: var(--ev-accent);
+}
+
+.va__promo-foto--puesta img,
+.va__promo-foto:hover img {
+  opacity: 1;
+}
+
+/* La nota de dónde acaba el prototipo, aparte del texto principal: la regla de
+   producto —el plazo de revisión— y el límite del prototipo son dos cosas
+   distintas, y juntas en un párrafo se leerían como una sola. */
+.va__salida-texto--nota {
+  margin-top: var(--ev-space-3);
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}

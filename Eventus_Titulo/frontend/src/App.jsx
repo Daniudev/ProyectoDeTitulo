@@ -49,10 +49,11 @@ import './App.css'
 
 // Componentes
 import SearchBar from './components/SearchBar'
-import SideMenu from './components/SideMenu'
 import MapComponent from './components/MapComponent'
 import MapaPortado from './mapa/MapaPortado'
 import { Guardados } from './eventos'
+import { MenuLateral } from './carcasa'
+import ConfirmModal from './components/ConfirmModal'
 import { paraElMapa } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
 import EventCard from './components/EventCard'
@@ -73,7 +74,7 @@ import { Cargando, Logo } from './marca'
 
 function App() {
   // Contexto de autenticación
-  const { user, isAuthenticated, sesionCaducada, limpiarSesionCaducada } = useAuth()
+  const { user, isAuthenticated, sesionCaducada, limpiarSesionCaducada, logout, authenticatedFetch } = useAuth()
   // Contexto de tema
   const { theme, toggleTheme } = useTheme()
 
@@ -148,6 +149,7 @@ function App() {
   const [ventanaDias, setVentanaDias] = useState(14)
   // Los guardados, para la tira del pie del mapa.
   const [guardados, setGuardados] = useState([])
+  const [confirmandoSalida, setConfirmandoSalida] = useState(false)
   // A qué evento enfocar el mapa cuando se pulsa «ver en el mapa» de la tira.
   const [enfoqueMapa, setEnfoqueMapa] = useState(null)
 
@@ -306,18 +308,53 @@ function App() {
       </button>
 
       {/* Menú lateral */}
-      <SideMenu
-        isOpen={activeOverlay === 'sideMenu'}
-        onClose={closeOverlay}
-        onShowLogin={() => openOverlay('login')}
-        onShowRegister={() => openOverlay('register')}
-        onOpenSavedEvents={() => openOverlay('savedEvents')}
-        onOpenProfile={() => openOverlay('profile')}
-        onOpenCreateEvent={() => openOverlay('createEvent')}
-        onOpenMyEvents={() => openOverlay('myEvents')}
-        onOpenReportIncident={() => openOverlay('reportIncident')}
-        onOpenAdminPanel={() => openOverlay('adminPanel')}
+      {/*
+        El menú lateral del prototipo, con sus tamaños y posiciones.
+
+        Sustituye a `SideMenu.jsx`, que era el de la app vieja con los botones
+        del sistema de diseño puestos encima — y por eso «iba a medias»: el menú
+        del prototipo no estaba en `ui/` ni en `eventos/`, vivía dentro de su
+        carcasa (`prototipo/VistaApp.jsx`).
+
+        Los tres estados de la cuenta que distingue son exactamente los de
+        nuestro guard de acreditación. Ver la nota de `MenuLateral`.
+      */}
+      <MenuLateral
+        abierto={activeOverlay === 'sideMenu'}
+        onCerrar={closeOverlay}
+        usuario={user}
+        registrado={isAuthenticated}
+        esOrganizador={Boolean(user?.is_organizer && user?.documents_verified)}
+        enRevision={Boolean(user?.is_organizer && !user?.documents_verified)}
+        esAdmin={Boolean(user?.is_admin)}
+        onPerfil={() => openOverlay('profile')}
+        onGuardados={() => openOverlay('savedEvents')}
+        onSoporte={() => openOverlay('reportIncident')}
+        onCrearEvento={() => openOverlay('createEvent')}
+        onMisEventos={() => openOverlay('myEvents')}
+        onPanelAdmin={() => openOverlay('adminPanel')}
+        onEntrar={() => openOverlay('login')}
+        onRegistrarse={() => openOverlay('register')}
+        onQuieroOrganizar={() => openOverlay('profile')}
+        onSalir={() => setConfirmandoSalida(true)}
       />
+
+      {/* La confirmación de salir sube aquí desde el menú: el menú del prototipo
+          solo avisa (`setConfirmandoSalida`), y quien monta decide qué preguntar.
+          Es la misma división que usa para el mapa con `onFondo`. */}
+      {confirmandoSalida && (
+        <ConfirmModal
+          message="¿Cerrar tu sesión? Tendrás que volver a iniciarla para guardar eventos o comentar."
+          confirmText="Cerrar sesión"
+          variant="danger"
+          onConfirm={() => {
+            setConfirmandoSalida(false)
+            closeOverlay()
+            logout()
+          }}
+          onCancel={() => setConfirmandoSalida(false)}
+        />
+      )}
 
       {/* Aviso de sesión caducada.
           Un 401 en cualquier petición cierra la sesión (ver `AuthContext`), y sin
