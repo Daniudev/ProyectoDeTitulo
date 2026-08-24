@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
-import { Cargando } from '../marca'
+import Modal from '../ui/Modal'
+import Button from '../ui/Button'
+import Field from '../ui/Field'
 
 const INCIDENT_TYPES = [
   { value: 'fraude',       label: 'Evento fraudulento o engañoso' },
@@ -71,98 +73,96 @@ const ReportIncidentModal = ({ isOpen, onClose, eventName = '' }) => {
   if (!shouldRender) return null
 
   return (
-    <div
-      className={`modal d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2100 }}
+    <Modal
+      title="Reportar un incidente"
+      size="sm"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
     >
-      <div className="modal-dialog modal-dialog-centered" style={{ maxWidth: 520 }}>
-        <div className="modal-content">
-          <div className="modal-header">
-            <h5 className="modal-title">
-              <i className="bi bi-flag me-2"></i>Reportar un incidente
-            </h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
-          </div>
-
-          <div className="modal-body">
-            {!isAuthenticated ? (
-              <div className="alert alert-warning mb-0">
-                <i className="bi bi-exclamation-triangle me-2"></i>
-                Debes iniciar sesión para reportar un incidente.
-              </div>
-            ) : success ? (
-              <div className="text-center py-4">
-                <i className="bi bi-check-circle-fill text-success d-block mb-3" style={{ fontSize: '3rem' }}></i>
-                <h6 className="mb-1">¡Reporte enviado!</h6>
-                <p className="text-muted small mb-3">Nuestro equipo revisará tu reporte a la brevedad.</p>
-                <button className="btn btn-primary btn-sm" onClick={onClose}>Cerrar</button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit}>
-                {error && (
-                  <div className="alert alert-danger py-2 small">
-                    <i className="bi bi-exclamation-triangle me-1"></i>{error}
-                  </div>
-                )}
-
-                <div className="mb-3">
-                  <label className="form-label fw-semibold">
-                    Tipo de incidente <span className="text-danger">*</span>
-                  </label>
-                  <select
-                    className="form-select form-select-sm" name="ticket_type"
-                    value={formData.ticket_type} onChange={handleChange} required
-                  >
-                    {INCIDENT_TYPES.map(t => (
-                      <option key={t.value} value={t.value}>{t.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label fw-semibold">
-                    Asunto <span className="text-danger">*</span>
-                  </label>
-                  <input
-                    type="text" className="form-control form-control-sm" name="subject"
-                    value={formData.subject} onChange={handleChange}
-                    minLength={5} maxLength={200} required
-                    placeholder='Ej: El evento "Festival X" parece fraudulento'
-                  />
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label fw-semibold">
-                    Descripción <span className="text-danger">*</span>
-                  </label>
-                  <textarea
-                    className="form-control form-control-sm" name="description" rows={4}
-                    value={formData.description} onChange={handleChange}
-                    minLength={10} required
-                    placeholder="Describe con detalle qué ocurrió o qué encontraste..."
-                  />
-                  <div className={`form-text ${formData.description.length > 0 && formData.description.length < 10 ? 'text-danger' : 'text-muted'}`}>
-                    {formData.description.length}/10 mínimo
-                  </div>
-                </div>
-
-                <div className="d-flex gap-2 justify-content-end">
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} disabled={loading}>
-                    Cancelar
-                  </button>
-                  <button type="submit" className="btn btn-danger btn-sm" disabled={loading}>
-                    {loading
-                      ? <><Cargando size="1.15em" className="me-1" />Enviando...</>
-                      : <><i className="bi bi-flag me-1"></i>Enviar reporte</>
-                    }
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
+      {!isAuthenticated ? (
+        <div className="alert alert-warning mb-0">
+          <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
+          Debes iniciar sesión para reportar un incidente.
         </div>
-      </div>
-    </div>
+      ) : success ? (
+        <div className="text-center py-4">
+          <i
+            className="bi bi-check-circle-fill d-block mb-3"
+            style={{ fontSize: '3rem', color: 'var(--ev-success)' }}
+            aria-hidden="true"
+          />
+          <h6 className="mb-1">¡Reporte enviado!</h6>
+          <p className="text-muted small mb-3">Nuestro equipo revisará tu reporte a la brevedad.</p>
+          <Button size="sm" onClick={onClose}>Cerrar</Button>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit}>
+          {error && (
+            <div className="alert alert-danger py-2 small" role="alert">
+              <i className="bi bi-exclamation-triangle me-1" aria-hidden="true" />
+              {error}
+            </div>
+          )}
+
+          <Field
+            label="Tipo de incidente"
+            as="select"
+            name="ticket_type"
+            value={formData.ticket_type}
+            onChange={handleChange}
+            requerido
+          >
+            {INCIDENT_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>{t.label}</option>
+            ))}
+          </Field>
+
+          <Field
+            label="Asunto"
+            name="subject"
+            value={formData.subject}
+            onChange={handleChange}
+            minLength={5}
+            maxLength={200}
+            requerido
+            placeholder={'Ej: El evento "Festival X" parece fraudulento'}
+          />
+
+          {/*
+            El contador de mínimo pasa a `error` cuando falta, y a `ayuda`
+            cuando no. Antes era un `form-text` que se pintaba de rojo y no
+            estaba asociado al campo, así que un lector de pantalla no lo
+            anunciaba: se veía el problema pero no se oía.
+          */}
+          <Field
+            label="Descripción"
+            as="textarea"
+            name="description"
+            rows={4}
+            value={formData.description}
+            onChange={handleChange}
+            minLength={10}
+            requerido
+            placeholder="Describe con detalle qué ocurrió o qué encontraste…"
+            error={
+              formData.description.length > 0 && formData.description.length < 10
+                ? `Faltan ${10 - formData.description.length} caracteres (mínimo 10)`
+                : undefined
+            }
+            ayuda={`${formData.description.length} caracteres`}
+          />
+
+          <div className="d-flex gap-2 justify-content-end mt-4">
+            <Button variant="ghost" size="sm" type="button" onClick={onClose} disabled={loading}>
+              Cancelar
+            </Button>
+            <Button variant="danger" size="sm" type="submit" icon="flag" loading={loading}>
+              {loading ? 'Enviando…' : 'Enviar reporte'}
+            </Button>
+          </div>
+        </form>
+      )}
+    </Modal>
   )
 }
 

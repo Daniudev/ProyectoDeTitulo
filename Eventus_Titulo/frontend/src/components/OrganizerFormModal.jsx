@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { Cargando } from '../marca'
+import Modal from '../ui/Modal'
+import Button from '../ui/Button'
+import Field from '../ui/Field'
 
 const ORGANIZATION_TYPES = [
   { value: 'empresa', label: 'Empresa' },
@@ -84,114 +86,101 @@ const OrganizerFormModal = ({ onClose, onSuccess, registrationData = null }) => 
   }
 
   return (
-    <div className="modal d-block overlay-anim-enter" style={{ backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 2100 }}>
-      <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" style={{ maxWidth: 520 }}>
-        <div className="modal-content">
-
-          <div className="modal-header bg-primary text-white py-2">
-            <h6 className="modal-title mb-0">
-              <i className="bi bi-star me-2"></i>Convertirme en Organizador
-            </h6>
-            <button type="button" className="btn-close btn-close-white" onClick={onClose}></button>
+    <Modal
+      title="Convertirme en organizador"
+      size="sm"
+      onClose={onClose}
+      className="overlay-anim-enter"
+      footer={
+        <>
+          <Button variant="ghost" size="sm" type="button" onClick={onClose} disabled={loading}>
+            {registrationData ? 'Omitir por ahora' : 'Cancelar'}
+          </Button>
+          <Button size="sm" type="submit" form="form-organizador" icon="star" loading={loading}>
+            {loading ? 'Procesando…' : 'Confirmar'}
+          </Button>
+        </>
+      }
+    >
+      <form id="form-organizador" onSubmit={handleSubmit}>
+        {error && (
+          <div className="alert alert-danger py-2 small" role="alert">
+            <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
+            {error}
           </div>
+        )}
 
-          <form onSubmit={handleSubmit}>
-            <div className="modal-body py-3">
-              {error && (
-                <div className="alert alert-danger py-2 small">
-                  <i className="bi bi-exclamation-triangle me-2"></i>{error}
-                </div>
-              )}
+        <Field
+          label="Nombre de la organización"
+          name="organization_name"
+          value={formData.organization_name}
+          onChange={handleChange}
+          placeholder="Ej: Festival Santiago, Colectivo Artes Vivas…"
+          minLength={3}
+          requerido
+        />
 
-              <div className="mb-2">
-                <label className="form-label form-label-sm fw-semibold mb-1">
-                  Nombre de la organización <span className="text-danger">*</span>
-                </label>
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  name="organization_name"
-                  value={formData.organization_name}
-                  onChange={handleChange}
-                  placeholder="Ej: Festival Santiago, Colectivo Artes Vivas..."
-                  required
-                  minLength={3}
-                />
-              </div>
+        <Field
+          label="Tipo de organización"
+          as="select"
+          name="organization_type"
+          value={formData.organization_type}
+          onChange={handleChange}
+          requerido
+        >
+          <option value="">Selecciona un tipo…</option>
+          {ORGANIZATION_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </Field>
 
-              <div className="mb-2">
-                <label className="form-label form-label-sm fw-semibold mb-1">
-                  Tipo de organización <span className="text-danger">*</span>
-                </label>
-                <select
-                  className="form-select form-select-sm"
-                  name="organization_type"
-                  value={formData.organization_type}
-                  onChange={handleChange}
-                  required
-                >
-                  <option value="">Selecciona un tipo...</option>
-                  {ORGANIZATION_TYPES.map(t => (
-                    <option key={t.value} value={t.value}>{t.label}</option>
-                  ))}
-                </select>
-              </div>
+        <Field
+          label="Descripción"
+          as="textarea"
+          name="organization_description"
+          value={formData.organization_description}
+          onChange={handleChange}
+          rows={3}
+          placeholder="Qué tipo de eventos organizas, tu experiencia…"
+          minLength={20}
+          requerido
+          error={
+            formData.organization_description.length > 0 && formData.organization_description.length < 20
+              ? `Faltan ${20 - formData.organization_description.length} caracteres (mínimo 20)`
+              : undefined
+          }
+          ayuda={`${formData.organization_description.length} caracteres`}
+        />
 
-              <div className="mb-2">
-                <label className="form-label form-label-sm fw-semibold mb-1">
-                  Descripción <span className="text-danger">*</span>
-                </label>
-                <textarea
-                  className="form-control form-control-sm"
-                  name="organization_description"
-                  value={formData.organization_description}
-                  onChange={handleChange}
-                  rows={3}
-                  placeholder="Qué tipo de eventos organizas, tu experiencia..."
-                  required
-                  minLength={20}
-                />
-                <div className={`form-text ${formData.organization_description.length < 20 && formData.organization_description.length > 0 ? 'text-danger' : 'text-muted'}`} style={{ fontSize: '0.75rem' }}>
-                  {formData.organization_description.length}/20 mínimo
-                </div>
-              </div>
+        <Field
+          label="Sitio web o red social"
+          type="url"
+          name="organization_website"
+          value={formData.organization_website}
+          onChange={handleChange}
+          placeholder="https://tusitio.cl"
+          ayuda="Opcional, pero ayuda a que te acrediten antes"
+        />
 
-              <div className="mb-2">
-                <label className="form-label form-label-sm fw-semibold mb-1">
-                  Sitio web o red social <span className="text-muted fw-normal">(opcional)</span>
-                </label>
-                <input
-                  type="url"
-                  className="form-control form-control-sm"
-                  name="organization_website"
-                  value={formData.organization_website}
-                  onChange={handleChange}
-                  placeholder="https://tusitio.cl"
-                />
-              </div>
+        {/*
+          Este texto decía «Podrás crear, editar y eliminar tus propios eventos
+          una vez confirmado», y desde el 23 de agosto de 2026 **es falso**:
+          rellenar este formulario ya no da permiso para publicar, porque
+          `require_organizador_acreditado` exige además que un administrador
+          acredite la cuenta.
 
-              <div className="alert alert-info py-2 mb-0 small">
-                <i className="bi bi-info-circle me-1"></i>
-                Podrás <strong>crear, editar y eliminar tus propios eventos</strong> una vez confirmado.
-              </div>
-            </div>
-
-            <div className="modal-footer py-2">
-              <button type="button" className="btn btn-sm btn-secondary" onClick={onClose} disabled={loading}>
-                {registrationData ? 'Omitir por ahora' : 'Cancelar'}
-              </button>
-              <button type="submit" className="btn btn-sm btn-primary" disabled={loading}>
-                {loading
-                  ? <><Cargando size="1.15em" className="me-2" />Procesando...</>
-                  : <><i className="bi bi-star me-2"></i>Confirmar</>
-                }
-              </button>
-            </div>
-          </form>
-
+          Prometer un permiso que no se va a dar es peor que no prometer nada:
+          quien lo lea va a intentar publicar, va a recibir un 403, y va a creer
+          que la aplicación está rota.
+        */}
+        <div className="alert alert-info py-2 mb-0 small">
+          <i className="bi bi-info-circle me-1" aria-hidden="true" />
+          Al enviarlo, tu cuenta queda <strong>pendiente de acreditación</strong>. Cuando
+          revisemos los datos de tu organización podrás <strong>publicar tus propios
+          eventos</strong>.
         </div>
-      </div>
-    </div>
+      </form>
+    </Modal>
   )
 }
 
