@@ -12,7 +12,10 @@ import uvicorn
 
 from app.core.config import settings
 from app.core.database import engine, Base
-from app.models import user, category, event, comment, like, saved_event, support_ticket  # Importar para que SQLAlchemy lo reconozca
+from app.models import (  # Importar para que SQLAlchemy lo reconozca
+    user, category, event, comment, like, saved_event, support_ticket,
+    attendance, review,
+)
 from app.routes import users, categories, events, comments, likes, saved_events, support_tickets
 
 
