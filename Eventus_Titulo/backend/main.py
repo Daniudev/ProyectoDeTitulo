@@ -16,7 +16,10 @@ from app.models import (  # Importar para que SQLAlchemy lo reconozca
     user, category, event, comment, like, saved_event, support_ticket,
     attendance, review,
 )
-from app.routes import users, categories, events, comments, likes, saved_events, support_tickets
+from app.routes import (
+    users, categories, events, comments, likes, saved_events, support_tickets,
+    attendance as rutas_attendance,
+)
 
 
 @asynccontextmanager
@@ -60,6 +63,7 @@ app.include_router(comments.router)
 app.include_router(likes.router)
 app.include_router(saved_events.router)
 app.include_router(support_tickets.router)
+app.include_router(rutas_attendance.router)
 
 
 # Endpoint de prueba - Tu primer endpoint! 🎉
