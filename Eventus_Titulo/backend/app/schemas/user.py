@@ -2,7 +2,7 @@
 Esquemas Pydantic para Usuario
 Definen la estructura de datos para requests y responses
 """
-from pydantic import BaseModel, EmailStr, validator
+from pydantic import AliasChoices, BaseModel, EmailStr, Field, validator
 from typing import Optional
 from datetime import datetime
 import re
@@ -81,6 +81,67 @@ class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
 
 # Esquema de respuesta (lo que devuelve la API)
+class UsuarioPublico(BaseModel):
+    """
+    Lo que un desconocido puede saber de una persona.
+
+    ------------------------------------------------------------------------
+    Por qué existe: una fuga de datos personales, encontrada el 24 ago 2026
+    ------------------------------------------------------------------------
+    `UserResponse` iba anidado en las respuestas de eventos, comentarios y me
+    gusta, y esas rutas son **públicas**. Comprobado sin token:
+
+        GET /api/events/{id}          → email, teléfono, RUT y is_admin
+                                        del organizador
+        GET /api/comments/event/{id}  → email y RUT de **cada persona**
+                                        que comentó
+
+    O sea que cualquiera podía recolectar los RUT de los usuarios de la
+    plataforma recorriendo los comentarios. Un RUT es un identificador nacional,
+    y esto es la peor de las cosas encontradas en la auditoría: la clave
+    commiteada era explotable, esto era una fuga pasiva y continua.
+
+    `is_admin` público es su propio problema: le dice a quien mire qué cuentas
+    vale la pena atacar.
+
+    ------------------------------------------------------------------------
+    Qué entra aquí, y el criterio
+    ------------------------------------------------------------------------
+    Solo lo que la persona **eligió** hacer público al usar la plataforma: su
+    nombre de usuario, su nombre, y —si es organizador— los datos de la
+    organización, que existen justamente para que el público los vea.
+
+    Fuera: email, teléfono, RUT, `is_admin`, `is_active`, `email_verified` y el
+    plan comercial. Nada de eso le sirve a quien mira un evento, y todo eso le
+    sirve a quien quiere hacer daño.
+
+    `verificado` sí entra: es el sello de acreditación, y su función **es** ser
+    público — quien decide si le confía su sábado a un organizador necesita
+    saberlo.
+    """
+    id: int
+    username: str
+    first_name: str
+    last_name: str
+    full_name: Optional[str] = None
+
+    # Solo tienen valor en un organizador; en el resto van nulos.
+    is_organizer: bool = False
+    organization_name: Optional[str] = None
+    organization_type: Optional[str] = None
+    organization_description: Optional[str] = None
+    organization_website: Optional[str] = None
+    verificado: bool = Field(
+        False,
+        validation_alias=AliasChoices("verificado", "documents_verified"),
+        description="Si la plataforma acreditó los datos de la organización",
+    )
+
+    class Config:
+        from_attributes = True
+        populate_by_name = True
+
+
 class UserResponse(UserBase):
     id: int
     is_active: bool

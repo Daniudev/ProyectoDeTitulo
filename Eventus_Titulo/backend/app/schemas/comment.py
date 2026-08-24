@@ -5,7 +5,7 @@ Validación para sistema de comentarios en eventos
 from pydantic import BaseModel, validator, Field
 from typing import Optional
 from datetime import datetime
-from app.schemas.user import UserResponse
+from app.schemas.user import UsuarioPublico
 
 # Esquema base
 class CommentBase(BaseModel):
@@ -43,7 +43,9 @@ class CommentResponse(CommentBase):
     updated_at: Optional[datetime]
     
     # Información del usuario (opcional)
-    user: Optional[UserResponse] = None
+    # Pública: `GET /api/comments/event/{id}` no pide token, así que aquí iba
+    # el email y el RUT de cada persona que comentó.
+    user: Optional[UsuarioPublico] = None
     
     class Config:
         from_attributes = True

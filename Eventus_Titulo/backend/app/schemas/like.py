@@ -5,7 +5,7 @@ Sistema simple de toggle de likes
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
-from app.schemas.user import UserResponse
+from app.schemas.user import UsuarioPublico
 
 # Esquema para toggle like (dar o quitar like)
 class LikeToggle(BaseModel):
@@ -19,7 +19,8 @@ class LikeResponse(BaseModel):
     created_at: datetime
     
     # Información del usuario (opcional)
-    user: Optional[UserResponse] = None
+    # `GET /api/likes/event/{id}/users` es pública.
+    user: Optional[UsuarioPublico] = None
     
     class Config:
         from_attributes = True

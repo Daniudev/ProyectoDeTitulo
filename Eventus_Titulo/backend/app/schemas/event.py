@@ -2,7 +2,7 @@ from pydantic import BaseModel, validator, Field
 from typing import Optional
 from datetime import datetime, timezone
 from app.schemas.category import CategoryResponse
-from app.schemas.user import UserResponse
+from app.schemas.user import UsuarioPublico
 
 
 class EventBase(BaseModel):
@@ -99,7 +99,10 @@ class EventResponse(EventBase):
     destacado: bool = False
     is_past: bool
     category: Optional[CategoryResponse] = None
-    organizer: Optional[UserResponse] = None
+    # `UsuarioPublico` y no `UserResponse`: esta respuesta es pública y la
+    # segunda incluía el email, el teléfono y el RUT del organizador. Ver la
+    # nota de `UsuarioPublico` en `schemas/user.py`.
+    organizer: Optional[UsuarioPublico] = None
 
     class Config:
         from_attributes = True

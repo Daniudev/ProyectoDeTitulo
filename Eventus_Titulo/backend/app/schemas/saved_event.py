@@ -5,7 +5,6 @@ Sistema de favoritos/eventos guardados
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
-from app.schemas.user import UserResponse
 from app.schemas.event import EventResponse
 
 # Esquema para guardar evento
