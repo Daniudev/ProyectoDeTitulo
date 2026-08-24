@@ -5,10 +5,12 @@ import { API_BASE } from '../config'
 import { Logo } from '../marca'
 import Button from '../ui/Button'
 import Badge from '../ui/Badge'
+import ConfirmModal from './ConfirmModal'
 
 const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEvents, onOpenProfile, onOpenCreateEvent, onOpenMyEvents, onOpenReportIncident, onOpenAdminPanel }) => {
   const { user, logout, isAuthenticated, authenticatedFetch } = useAuth()
   const [savedEventsCount, setSavedEventsCount] = useState(0)
+  const [confirmarSalida, setConfirmarSalida] = useState(false)
   const shouldRender = useMountTransition(isOpen, 200)
 
   // Cargar contador de eventos guardados al abrir el menú
@@ -35,7 +37,21 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
     }
   }
 
+  /*
+   * Cerrar sesión pide confirmación.
+   *
+   * No es paranoia: el botón está en una lista de acciones donde todos los demás
+   * son navegación, así que pulsarlo por error es fácil — y el coste es perder lo
+   * que estuvieras haciendo y tener que volver a escribir la contraseña.
+   *
+   * Es la misma clase de acción que borrar un evento, y esa ya preguntaba.
+   */
   const handleLogout = () => {
+    setConfirmarSalida(true)
+  }
+
+  const salir = () => {
+    setConfirmarSalida(false)
     logout()
     onClose()
   }
@@ -167,6 +183,17 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
         )}
         </div>{/* fin scroll */}
         </div>
+
+      {/* Hermano del panel, no hijo: dentro quedaría recortado por su scroll. */}
+      {confirmarSalida && (
+        <ConfirmModal
+          message="¿Cerrar tu sesión? Tendrás que volver a iniciarla para guardar eventos o comentar."
+          confirmText="Cerrar sesión"
+          variant="danger"
+          onConfirm={salir}
+          onCancel={() => setConfirmarSalida(false)}
+        />
+      )}
     </>
   )
 }

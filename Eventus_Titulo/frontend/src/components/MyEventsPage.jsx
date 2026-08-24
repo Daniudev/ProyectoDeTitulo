@@ -7,6 +7,7 @@ import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
 import Badge from '../ui/Badge'
+import Card, { CardMedia, CardBody, CardTitle, CardText, CardMeta } from '../ui/Card'
 import Modal from '../ui/Modal'
 
 const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
@@ -118,33 +119,37 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
               <div className="row g-3">
                 {events.map(event => (
                   <div key={event.id} className="col-md-6 col-lg-4">
-                    <div className="card h-100">
-                      <img
-                        src={event.image_url || '/placeholder-event.svg'}
-                        className="card-img-top"
+                    <Card className="h-100">
+                      {/*
+                        `CardMedia` va por `Carrusel`, así que con una imagen no
+                        dibuja controles y con varias los dibuja: un solo camino
+                        que mantener el día que un evento tenga galería.
+
+                        El respaldo cuando la imagen falla lo hace el propio
+                        componente; antes era un `onError` a mano en cada tarjeta.
+
+                        La esquina lleva «Destacado» cuando el evento se pagó, que
+                        es lo que compra el plan y hasta ahora no se veía en
+                        ninguna lista.
+                      */}
+                      <CardMedia
+                        src={event.image_url || undefined}
                         alt={event.name}
-                        style={{ height: 160, objectFit: 'cover' }}
-                        onError={(e) => { e.target.onerror = null; e.target.src = '/placeholder-event.svg' }}
+                        esquina={event.destacado ? <Badge variant="accent">Destacado</Badge> : undefined}
+                        badges={event.is_past ? <Badge>Pasado</Badge> : undefined}
                       />
-                      <div className="card-body d-flex flex-column">
-                        <h6 className="card-title">{event.name}</h6>
-                        <p className="card-text text-muted small flex-grow-1">
+                      <CardBody className="d-flex flex-column">
+                        <CardTitle as="h6">{event.name}</CardTitle>
+                        <CardText>
                           {event.description.length > 80
-                            ? event.description.slice(0, 80) + '...'
+                            ? event.description.slice(0, 80) + '…'
                             : event.description}
-                        </p>
+                        </CardText>
                         <div className="mb-2">
-                          <small className="text-muted d-block">
-                            <i className="bi bi-calendar me-1"></i>{formatDate(event.date)}
-                          </small>
-                          <small className="text-muted d-block">
-                            <i className="bi bi-geo-alt me-1"></i>{event.location}
-                          </small>
+                          <CardMeta icon="calendar-event">{formatDate(event.date)}</CardMeta>
+                          <CardMeta icon="geo-alt">{event.location}</CardMeta>
                         </div>
                         <div className="d-flex gap-2 mt-auto">
-                          {event.is_past && (
-                            <Badge className="align-self-center">Pasado</Badge>
-                          )}
                           <Button size="sm" variant="outline" icon="pencil" className="flex-fill" onClick={() => setEditingEvent(event)}>
                             Editar
                           </Button>
@@ -159,8 +164,8 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
                             Eliminar
                           </Button>
                         </div>
-                      </div>
-                    </div>
+                      </CardBody>
+                    </Card>
                   </div>
                 ))}
               </div>

@@ -4,6 +4,7 @@ import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
+import Card, { CardBody } from '../ui/Card'
 import Modal from '../ui/Modal'
 
 const TYPE_LABELS = {
@@ -123,12 +124,12 @@ const AdminPanel = ({ isOpen, onClose }) => {
                     { label: 'Resueltos', value: resolvedCount, color: 'success' },
                   ].map(s => (
                     <div className="col-4" key={s.label}>
-                      <div className={`card text-center border-${s.color}`}>
-                        <div className="card-body py-2">
-                          <div className={`fw-bold fs-4 text-${s.color}`}>{s.value}</div>
+                      <Card className="text-center">
+                        <CardBody className="py-2">
+                          <div className="fw-bold fs-4">{s.value}</div>
                           <small className="text-muted">{s.label}</small>
-                        </div>
-                      </div>
+                        </CardBody>
+                      </Card>
                     </div>
                   ))}
                 </div>

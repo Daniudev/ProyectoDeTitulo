@@ -1,13 +1,57 @@
 import { useEffect, useRef } from 'react'
 
+/*
+ * Las ventanas que se ofrecen. 14 días es la de por defecto de la API, así que
+ * al abrir la app la opción marcada coincide con lo que se está viendo — si no,
+ * la pantalla diría que no hay filtro mientras sí lo hay.
+ */
+const VENTANAS = [
+  { dias: 7, etiqueta: 'Esta semana' },
+  { dias: 14, etiqueta: 'Dos semanas' },
+  { dias: 30, etiqueta: 'Este mes' },
+  { dias: 0, etiqueta: 'Todo' },
+]
+
 const SearchBar = ({
   searchQuery,
   setSearchQuery,
   selectedCategory,
+  ventanaDias,
   setSelectedCategory,
   categories,
-  onSearch
+  onSearch,
+  onVentana
 }) => {
+  /*
+   * Publica el alto real de la barra en `--eventus-barra-alto`.
+   *
+   * Los botones flotantes del mapa se apartaban de la barra con un `top: 130px`
+   * escrito a mano, calculado para **una** fila de chips. Al añadir la segunda
+   * —el filtro de ventana— ese número dejó de servir en silencio.
+   *
+   * Se mide en vez de estimarse porque estimarlo ya falló: cualquier cambio de
+   * tipografía, de padding o una fila más lo vuelve a romper, y el síntoma
+   * —botones encima de los chips en un teléfono— no aparece en ninguna prueba
+   * automática. `ResizeObserver` lo mantiene al día incluso al girar el
+   * teléfono o al desbordarse los chips en dos líneas.
+   */
+  const panelRef = useRef(null)
+
+  useEffect(() => {
+    const nodo = panelRef.current
+    if (!nodo || typeof ResizeObserver === 'undefined') return
+    const publicar = () => {
+      document.documentElement.style.setProperty(
+        '--eventus-barra-alto',
+        `${Math.round(nodo.getBoundingClientRect().height)}px`,
+      )
+    }
+    publicar()
+    const observador = new ResizeObserver(publicar)
+    observador.observe(nodo)
+    return () => observador.disconnect()
+  }, [])
+
   const tagsRef = useRef(null)
   const dragState = useRef({ isDown: false, moved: false })
 
@@ -95,7 +139,7 @@ const SearchBar = ({
   }
 
   return (
-    <div className="search-panel position-absolute" style={{
+    <div ref={panelRef} className="search-panel position-absolute" style={{
       top: '20px',
       left: '16px',
       right: '16px',
@@ -143,6 +187,34 @@ const SearchBar = ({
             onClick={(e) => handleTagClick(e, category.id)}
           >
             {category.name}
+          </button>
+        ))}
+      </div>
+
+      {/*
+        El filtro de fecha, y son ventanas y no dos selectores de fecha.
+
+        Dos campos de fecha encima del mapa son incómodos en un teléfono y
+        obligan a pensar en números cuando la pregunta real es «¿qué puedo hacer
+        este fin de semana?». Estas cuatro opciones responden esa pregunta.
+
+        Y no son una invención de la pantalla: son el parámetro `ventana_dias`
+        que la API expone desde hoy, que es el mismo que decide cuándo un evento
+        entra al mapa. O sea que el filtro **es** el producto, no un formulario
+        encima de él.
+
+        «Todo» pone la ventana en 0, que en la API significa el histórico
+        completo: es la única forma de ver los eventos pasados desde la pantalla.
+      */}
+      <div className="category-tags" role="group" aria-label="Filtrar por fecha">
+        {VENTANAS.map(({ dias, etiqueta }) => (
+          <button
+            type="button"
+            key={dias}
+            className={`category-tag ${ventanaDias === dias ? 'active' : ''}`}
+            onClick={() => onVentana?.(dias)}
+          >
+            {etiqueta}
           </button>
         ))}
       </div>

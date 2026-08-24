@@ -381,22 +381,46 @@ html[data-bs-theme="dark"] {
 }
 
 /* Responsive design */
+/*
+ * El alto de la barra de búsqueda lo publica `SearchBar` **midiéndolo**, no
+ * estimándolo, en `--eventus-barra-alto`.
+ *
+ * El desplazamiento de los botones flotantes estaba escrito a mano en `130px`,
+ * calculado para **una** fila de chips. El 24 de agosto de 2026 se añadió una
+ * segunda —el filtro de ventana temporal— y ese número dejó de servir en
+ * silencio: en un teléfono los botones se solapan con los chips nuevos y nada
+ * en el código dice por qué.
+ *
+ * Intenté sustituirlo por un cálculo con el alto de fila estimado y me salía
+ * justo 130px para dos filas, o sea el mismo número que estaba puesto para una:
+ * señal de que estaba adivinando píxeles. Así que se mide con un
+ * `ResizeObserver` sobre la barra, que además se mantiene al día al girar el
+ * teléfono o cuando los chips se desbordan a dos líneas.
+ *
+ * El valor de reserva cubre el primer pintado, antes de que el observador
+ * publique la medida.
+ */
+:root {
+  --eventus-barra-alto: 130px;
+}
+
 @media (max-width: 768px) {
-  /* La barra ahora incluye la fila de tags debajo, así que en mobile
-     (donde ocupa casi todo el ancho) el menú y el tema se bajan para no
-     pisar los tags. */
-  .menu-button {
-    top: 130px;
-    left: 10px;
+  /* En un teléfono la barra ocupa casi todo el ancho, así que el menú y el
+     tema se bajan por debajo de ella en vez de quedar a los lados.
+     Los 12px son el hueco entre la barra y los botones. */
+  .menu-button,
+  .theme-toggle-button {
+    top: calc(var(--eventus-barra-alto) + 12px);
     width: 45px;
     height: 45px;
   }
 
+  .menu-button {
+    left: 10px;
+  }
+
   .theme-toggle-button {
-    top: 130px;
     right: 10px;
-    width: 45px;
-    height: 45px;
   }
 }
 

@@ -6,6 +6,8 @@ import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
+import Badge from '../ui/Badge'
+import Card, { CardMedia, CardBody, CardTitle, CardText, CardMeta } from '../ui/Card'
 import Modal from '../ui/Modal'
 
 const SavedEvents = ({ isOpen, onClose }) => {
@@ -160,40 +162,36 @@ const SavedEvents = ({ isOpen, onClose }) => {
               <div className="row">
                 {filteredEvents.map(savedEvent => (
                   <div key={savedEvent.id} className="col-md-6 col-lg-4 mb-4">
-                    <div className="card h-100">
-                      <img
-                        src={savedEvent.event.image_url || '/assets/img/default-event.jpg'}
-                        className="card-img-top"
+                    <Card className="h-100">
+                      {/*
+                        La ruta de respaldo era `/assets/img/default-event.jpg`,
+                        que **no existe** en `public/`: la imagen fallaba y solo
+                        se recuperaba por el `onError`. `CardMedia` usa
+                        `/placeholder-event.svg`, que sí está, así que ya no hay
+                        una petición condenada a 404 en cada tarjeta.
+                      */}
+                      <CardMedia
+                        src={savedEvent.event.image_url || undefined}
                         alt={savedEvent.event.name}
-                        style={{height: '200px', objectFit: 'cover'}}
-                        onError={(e) => { e.target.onerror = null; e.target.src = '/placeholder-event.svg' }}
+                        esquina={savedEvent.event.destacado ? <Badge variant="accent">Destacado</Badge> : undefined}
                       />
-                      <div className="card-body d-flex flex-column">
-                        <h6 className="card-title">{savedEvent.event.name}</h6>
-                        <p className="card-text text-muted small flex-grow-1">
-                          {savedEvent.event.description.length > 100 
-                            ? savedEvent.event.description.substring(0, 100) + '...'
-                            : savedEvent.event.description
-                          }
-                        </p>
-                        
+                      <CardBody className="d-flex flex-column">
+                        <CardTitle as="h6">{savedEvent.event.name}</CardTitle>
+                        <CardText>
+                          {savedEvent.event.description.length > 100
+                            ? savedEvent.event.description.substring(0, 100) + '…'
+                            : savedEvent.event.description}
+                        </CardText>
+
                         <div className="mb-2">
-                          <small className="text-muted">
-                            <i className="bi bi-calendar-event me-1"></i>
-                            {formatDate(savedEvent.event.date)}
-                          </small><br/>
-                          <small className="text-muted">
-                            <i className="bi bi-clock me-1"></i>
-                            {formatTime(savedEvent.event.date)}
-                          </small><br/>
-                          <small className="text-muted">
-                            <i className="bi bi-geo-alt me-1"></i>
-                            {savedEvent.event.location}
-                          </small>
+                          <CardMeta icon="calendar-event">
+                            {formatDate(savedEvent.event.date)} · {formatTime(savedEvent.event.date)}
+                          </CardMeta>
+                          <CardMeta icon="geo-alt">{savedEvent.event.location}</CardMeta>
                         </div>
 
                         <div className="d-flex justify-content-between align-items-center mt-auto">
-                          <span className="badge bg-secondary">{savedEvent.event.category?.name}</span>
+                          <Badge>{savedEvent.event.category?.name}</Badge>
                           <div>
                             <small className="text-muted me-2">
                               Guardado: {new Date(savedEvent.saved_at).toLocaleDateString('es-ES')}
@@ -208,8 +206,8 @@ const SavedEvents = ({ isOpen, onClose }) => {
                             />
                           </div>
                         </div>
-                      </div>
-                    </div>
+                      </CardBody>
+                    </Card>
                   </div>
                 ))}
               </div>

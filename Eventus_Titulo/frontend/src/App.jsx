@@ -104,6 +104,16 @@ function App() {
   // Estados de búsqueda
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
+  /*
+   * La ventana temporal del mapa, en días.
+   *
+   * Arranca en 14 porque es el valor por defecto de la API
+   * (`routes/events.py`): si aquí pusiera otro, la primera carga —que no manda
+   * el parámetro— enseñaría una cosa y el chip marcado diría otra.
+   *
+   * 0 significa sin ventana, o sea el histórico completo.
+   */
+  const [ventanaDias, setVentanaDias] = useState(14)
 
   // Overlay activo: solo uno puede estar abierto a la vez (menú, tarjeta de
   // evento o cualquiera de los modales). Abrir uno cierra automáticamente
@@ -139,18 +149,34 @@ function App() {
   }
 
   // Buscar eventos
-  const handleSearch = async (query = searchQuery, categoryId = selectedCategory) => {
+  const handleSearch = async (
+    query = searchQuery,
+    categoryId = selectedCategory,
+    dias = ventanaDias,
+  ) => {
     try {
       const params = new URLSearchParams()
       if (query) params.append('search', query)
       if (categoryId) params.append('category_id', categoryId)
-      
+      // Siempre explícito, incluido el 0: sin el parámetro la API aplicaría su
+      // ventana por defecto, así que «Todo» no traería el histórico.
+      params.append('ventana_dias', String(dias))
+      // Sin ventana pueden ser cientos de eventos; con ella son decenas. El
+      // techo de la API es 500.
+      params.append('limit', dias === 0 ? '500' : '100')
+
       const response = await axios.get(`${API_BASE}/events/?${params}`)
       setEvents(response.data)
-      
     } catch (error) {
       console.error('❌ Error en búsqueda:', error)
     }
+  }
+
+  // Cambiar la ventana rebusca inmediatamente: es un filtro, no un formulario
+  // que haya que enviar.
+  const cambiarVentana = (dias) => {
+    setVentanaDias(dias)
+    handleSearch(searchQuery, selectedCategory, dias)
   }
 
   // Manejar selección de evento en el mapa
@@ -186,6 +212,8 @@ function App() {
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         selectedCategory={selectedCategory}
+        ventanaDias={ventanaDias}
+        onVentana={cambiarVentana}
         setSelectedCategory={setSelectedCategory}
         categories={categories}
         onSearch={handleSearch}

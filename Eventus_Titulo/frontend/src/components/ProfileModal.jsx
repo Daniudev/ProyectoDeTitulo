@@ -4,6 +4,7 @@ import OrganizerFormModal from './OrganizerFormModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import Modal from '../ui/Modal'
 import Button from '../ui/Button'
+import Card, { CardBody, CardTitle } from '../ui/Card'
 
 const ORGANIZATION_TYPE_LABELS = {
   empresa: 'Empresa',
@@ -102,11 +103,9 @@ const ProfileModal = ({ isOpen, onClose }) => {
 
             {/* Info de organización (si es organizador) */}
             {(user?.is_organizer || becameOrganizer) && user?.organization_name && (
-              <div className="card bg-body-tertiary border-0 mb-3">
-                <div className="card-body">
-                  <h6 className="card-title text-primary">
-                    <i className="bi bi-building me-2"></i>Información de Organización
-                  </h6>
+              <Card className="mb-3">
+                <CardBody>
+                  <CardTitle as="h6">Información de la organización</CardTitle>
                   <p className="mb-1"><strong>{user.organization_name}</strong></p>
                   {user.organization_type && (
                     <p className="mb-1 text-muted small">
@@ -121,18 +120,21 @@ const ProfileModal = ({ isOpen, onClose }) => {
                       <i className="bi bi-globe me-1"></i>{user.organization_website}
                     </a>
                   )}
-                </div>
-              </div>
+                </CardBody>
+              </Card>
             )}
 
             {/* Botón para convertirse en organizador */}
             {!user?.is_organizer && !becameOrganizer && (
-              <div className="card border-primary">
-                <div className="card-body text-center">
+              <Card>
+                <CardBody className="text-center">
                   <i className="bi bi-calendar-plus text-primary" style={{ fontSize: 32 }}></i>
                   <h6 className="mt-2">¿Necesitas organizar un evento?</h6>
                   <p className="text-muted small mb-3">
-                    Conviértete en organizador y empieza a crear y gestionar tus propios eventos.
+                    {/* No promete publicar: eso depende de la acreditación. Es
+                        el mismo texto que ya se corrigió en los otros tres sitios. */}
+                    Registra tu organización para poder publicar eventos. Revisamos
+                    los datos antes de acreditarte.
                   </p>
                   <button
                     className="btn btn-primary"
@@ -140,8 +142,8 @@ const ProfileModal = ({ isOpen, onClose }) => {
                   >
                     <i className="bi bi-star me-2"></i>Quiero ser organizador
                   </button>
-                </div>
-              </div>
+                </CardBody>
+              </Card>
             )}
       </div>
     </Modal>
