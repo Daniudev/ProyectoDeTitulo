@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import AddressSearch from './AddressSearch'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
+import { Cargando } from '../marca'
 
 const EMPTY_FORM = {
   name: '',
@@ -215,7 +216,7 @@ const CreateEventModal = ({ isOpen, onClose, onEventCreated, categories }) => {
               </button>
               <button type="submit" className="btn btn-primary" disabled={loading}>
                 {loading
-                  ? <><span className="spinner-border spinner-border-sm me-2"></span>Creando...</>
+                  ? <><Cargando size="1.15em" className="me-2" />Creando...</>
                   : <><i className="bi bi-plus-circle me-2"></i>Crear Evento</>
                 }
               </button>

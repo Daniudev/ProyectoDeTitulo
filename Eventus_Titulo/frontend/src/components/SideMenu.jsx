@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
+import { Logo } from '../marca'
 
 const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEvents, onOpenProfile, onOpenCreateEvent, onOpenMyEvents, onOpenReportIncident, onOpenAdminPanel }) => {
   const { user, logout, isAuthenticated, authenticatedFetch } = useAuth()
@@ -17,12 +18,9 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
 
   const loadSavedEventsCount = async () => {
     try {
-      console.log('🔍 Cargando contador de eventos guardados...')
       const response = await authenticatedFetch(`${API_BASE}/saved/my/count`)
-      console.log('📡 Respuesta contador:', response.status, response.statusText)
       if (response.ok) {
         const data = await response.json()
-        console.log('✅ Contador recibido:', data)
         setSavedEventsCount(data.total_saved)
       } else {
         console.error('❌ Error en contador:', response.status)
@@ -170,7 +168,7 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
           <div>
             <div className="text-center mb-4">
               <i className="bi bi-person-circle fs-1 text-muted"></i>
-              <h6 className="mt-2">¡Bienvenido a Eventus!</h6>
+              <Logo variante="horizontal" size={22} className="mt-2" />
               <p className="text-muted small">
                 Inicia sesión para guardar eventos, dar likes y comentar
               </p>

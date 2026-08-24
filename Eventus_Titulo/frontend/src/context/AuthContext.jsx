@@ -120,6 +120,9 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('user')
   }
 
+  // Si el token dejó de valer. Lo consume `App.jsx` para enseñar el aviso.
+  const [sesionCaducada, setSesionCaducada] = useState(false)
+
   // Función para hacer peticiones autenticadas
   const authenticatedFetch = async (url, options = {}) => {
     if (!token) {
@@ -132,16 +135,46 @@ export const AuthProvider = ({ children }) => {
       ...options.headers
     }
 
-    return fetch(url, {
+    const respuesta = await fetch(url, {
       ...options,
       headers
     })
+
+    /*
+     * Un 401 aquí significa que el token dejó de valer, y hay que cerrar sesión.
+     *
+     * Antes se devolvía tal cual, así que un token expirado dejaba la app en un
+     * estado imposible: `user` seguía puesto, la interfaz seguía enseñando el
+     * menú de una persona identificada, y **cada acción fallaba en silencio**.
+     * Quien lo viviera no tenía forma de saber que había que volver a entrar.
+     *
+     * Desde el 24 de agosto de 2026 el backend además invalida los tokens al
+     * cambiar la contraseña, así que este caso dejó de ser solo «se me caducó»:
+     * también es «cambié la contraseña en otro dispositivo». Con más razón hay
+     * que atenderlo.
+     *
+     * Se cierra sesión y se avisa. La petición se devuelve igual para que quien
+     * llamó pueda decidir qué hacer con su pantalla; lo que no puede pasar es
+     * que nadie se entere.
+     */
+    if (respuesta.status === 401) {
+      logout()
+      // `window.location.reload()` sería más simple y es peor: perdería lo que
+      // la persona estuviera escribiendo. Se avisa y se deja la app en pie con
+      // la sesión cerrada, que es un estado coherente.
+      setSesionCaducada(true)
+    }
+
+    return respuesta
   }
 
   const value = {
     user,
     token,
     loading,
+    sesionCaducada,
+    // Para que la pantalla pueda descartar el aviso cuando se vuelve a entrar.
+    limpiarSesionCaducada: () => setSesionCaducada(false),
     login,
     register,
     logout,

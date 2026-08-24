@@ -1,15 +1,12 @@
 /**
- * Punto de entrada diferido del port.
+ * Punto de entrada diferido del mapa portado.
  *
- * Junta el CSS del sistema de diseño con el componente, para que **todo** el
- * port entre en la página en el mismo momento: al pulsar el interruptor, y no
- * antes. Si estos `import` de CSS vivieran en `App.jsx`, se cargarían siempre y
- * el aislamiento del interruptor sería una ilusión.
+ * Mantiene el componente fuera del bundle principal: `MapaEventos` y sus 741
+ * líneas de `mapa.css` entran en la página al pulsar el interruptor, no antes.
  *
- * El orden importa: los tokens primero, porque `ui.css` y `mapa.css` los usan.
+ * El CSS del sistema de diseño **ya no viaja aquí**. Vivía en este archivo
+ * mientras el port estaba en evaluación, para que no pudiera afectar a las
+ * pantallas existentes; desde que el punto de control salió en positivo (24 ago)
+ * los tokens son globales y se cargan en `App.jsx`.
  */
-import '../styles/tokens.css'
-import '../ui/ui.css'
-import '../marca/marca.css'
-
 export { default } from './MapaEventos'

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
+import { Cargando } from '../marca'
 
 const INCIDENT_TYPES = [
   { value: 'fraude',       label: 'Evento fraudulento o engañoso' },
@@ -151,7 +152,7 @@ const ReportIncidentModal = ({ isOpen, onClose, eventName = '' }) => {
                   </button>
                   <button type="submit" className="btn btn-danger btn-sm" disabled={loading}>
                     {loading
-                      ? <><span className="spinner-border spinner-border-sm me-1"></span>Enviando...</>
+                      ? <><Cargando size="1.15em" className="me-1" />Enviando...</>
                       : <><i className="bi bi-flag me-1"></i>Enviar reporte</>
                     }
                   </button>

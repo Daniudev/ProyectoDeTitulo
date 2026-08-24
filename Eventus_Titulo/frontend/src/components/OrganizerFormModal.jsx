@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { Cargando } from '../marca'
 
 const ORGANIZATION_TYPES = [
   { value: 'empresa', label: 'Empresa' },
@@ -181,7 +182,7 @@ const OrganizerFormModal = ({ onClose, onSuccess, registrationData = null }) => 
               </button>
               <button type="submit" className="btn btn-sm btn-primary" disabled={loading}>
                 {loading
-                  ? <><span className="spinner-border spinner-border-sm me-2"></span>Procesando...</>
+                  ? <><Cargando size="1.15em" className="me-2" />Procesando...</>
                   : <><i className="bi bi-star me-2"></i>Confirmar</>
                 }
               </button>

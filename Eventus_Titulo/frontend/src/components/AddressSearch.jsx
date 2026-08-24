@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { Cargando } from '../marca'
 
 /**
  * Busca direcciones con Nominatim (OpenStreetMap) y rellena lat/lng automáticamente.
@@ -82,7 +83,7 @@ const AddressSearch = ({ value, onChange, placeholder = 'Busca el lugar del even
         />
         {loading && (
           <span className="input-group-text">
-            <span className="spinner-border spinner-border-sm text-secondary"></span>
+            <Cargando size="1.15em" etiqueta="Buscando direcciones" />
           </span>
         )}
       </div>

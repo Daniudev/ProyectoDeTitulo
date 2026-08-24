@@ -4,6 +4,7 @@ import EditEventModal from './EditEventModal'
 import { API_BASE } from '../config'
 import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
+import { Cargando } from '../marca'
 
 const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
   const { authenticatedFetch } = useAuth()
@@ -103,7 +104,7 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
           <div className="modal-body">
             {loading ? (
               <div className="text-center py-5">
-                <div className="spinner-border text-primary"></div>
+                <Cargando size={40} etiqueta="Cargando tus eventos" />
                 <p className="mt-2 text-muted">Cargando tus eventos...</p>
               </div>
             ) : events.length === 0 ? (
@@ -155,7 +156,7 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
                             disabled={deletingId === event.id}
                           >
                             {deletingId === event.id
-                              ? <span className="spinner-border spinner-border-sm"></span>
+                              ? <Cargando size="1.15em" />
                               : <><i className="bi bi-trash me-1"></i>Eliminar</>
                             }
                           </button>

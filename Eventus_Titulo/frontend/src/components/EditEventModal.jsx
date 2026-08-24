@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import AddressSearch from './AddressSearch'
 import { API_BASE } from '../config'
+import { Cargando } from '../marca'
 
 // Convierte un datetime ISO a formato datetime-local (YYYY-MM-DDTHH:MM)
 const toDatetimeLocal = (isoString) => {
@@ -175,7 +176,7 @@ const EditEventModal = ({ event, onClose, onEventUpdated, categories }) => {
               </button>
               <button type="submit" className="btn btn-primary" disabled={loading}>
                 {loading
-                  ? <><span className="spinner-border spinner-border-sm me-2"></span>Guardando...</>
+                  ? <><Cargando size="1.15em" className="me-2" />Guardando...</>
                   : <><i className="bi bi-check-lg me-2"></i>Guardar cambios</>
                 }
               </button>

@@ -4,6 +4,7 @@ import { API_BASE } from '../config'
 import ToastNotification from './ToastNotification'
 import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
+import { Cargando } from '../marca'
 
 const SavedEvents = ({ isOpen, onClose }) => {
   const { authenticatedFetch, isAuthenticated, user } = useAuth()
@@ -24,26 +25,18 @@ const SavedEvents = ({ isOpen, onClose }) => {
   const loadSavedEvents = async () => {
     try {
       setLoading(true)
-      console.log('🔍 Intentando cargar eventos guardados...')
-      console.log('🔑 Usuario autenticado:', isAuthenticated)
-      console.log('👤 Usuario actual:', user)
       
       const response = await authenticatedFetch(`${API_BASE}/saved/my/events`)
-      console.log('📡 Respuesta del servidor:', response.status, response.statusText)
       
       if (response.ok) {
         const data = await response.json()
-        console.log('✅ Datos recibidos completos:', JSON.stringify(data, null, 2))
-        console.log('📋 Estructura primer elemento:', data[0])
         if (data && data.length > 0) {
-          console.log('🎯 Evento anidado:', data[0].event)
         }
         setSavedEvents(data)
         
         // Extraer categorías únicas - Los eventos están en item.event
         if (data && Array.isArray(data)) {
           const uniqueCategories = [...new Set(data.map(item => item.event?.category?.name).filter(Boolean))]
-          console.log('🏷️ Categorías extraídas:', uniqueCategories)
           setCategories(uniqueCategories)
         }
       } else {
@@ -101,13 +94,6 @@ const SavedEvents = ({ isOpen, onClose }) => {
     ? savedEvents 
     : savedEvents.filter(item => item.event?.category?.name === selectedCategory)
 
-  // Debug para ver qué categorías tenemos  
-  console.log('📊 Debug SavedEvents COMPLETO:', { 
-    savedEvents: savedEvents.length,
-    categories: categories,
-    filteredEvents: filteredEvents.length,
-    selectedCategory: selectedCategory
-  })
 
   if (!shouldRender) return null
 
@@ -125,7 +111,7 @@ const SavedEvents = ({ isOpen, onClose }) => {
               <button type="button" className="btn-close" onClick={onClose}></button>
             </div>
             <div className="modal-body text-center">
-              <i className="fas fa-lock fa-3x text-muted mb-3"></i>
+              <i className="bi bi-lock text-muted mb-3"></i>
               <h6>Inicia sesión para ver tus eventos guardados</h6>
             </div>
           </div>
@@ -144,7 +130,7 @@ const SavedEvents = ({ isOpen, onClose }) => {
         <div className="modal-content">
           <div className="modal-header">
             <h5 className="modal-title">
-              <i className="fas fa-bookmark me-2"></i>
+              <i className="bi bi-bookmark-fill me-2"></i>
               Mis Eventos Guardados ({filteredEvents.length})
             </h5>
             <button type="button" className="btn-close" onClick={onClose}></button>
@@ -178,10 +164,7 @@ const SavedEvents = ({ isOpen, onClose }) => {
             {/* Lista de eventos guardados */}
             {loading ? (
               <div className="text-center py-5">
-                <div className="spinner-border" role="status">
-                  <span className="visually-hidden">Cargando...</span>
-                </div>
-                <p className="mt-2">Cargando tus eventos guardados...</p>
+                <Cargando size={40} etiqueta="Cargando tus eventos guardados" />
               </div>
             ) : filteredEvents.length > 0 ? (
               <div className="row">
@@ -206,15 +189,15 @@ const SavedEvents = ({ isOpen, onClose }) => {
                         
                         <div className="mb-2">
                           <small className="text-muted">
-                            <i className="fas fa-calendar me-1"></i>
+                            <i className="bi bi-calendar-event me-1"></i>
                             {formatDate(savedEvent.event.date)}
                           </small><br/>
                           <small className="text-muted">
-                            <i className="fas fa-clock me-1"></i>
+                            <i className="bi bi-clock me-1"></i>
                             {formatTime(savedEvent.event.date)}
                           </small><br/>
                           <small className="text-muted">
-                            <i className="fas fa-map-marker-alt me-1"></i>
+                            <i className="bi bi-geo-alt me-1"></i>
                             {savedEvent.event.location}
                           </small>
                         </div>
@@ -230,7 +213,7 @@ const SavedEvents = ({ isOpen, onClose }) => {
                               onClick={() => handleUnsaveEvent(savedEvent.event.id)}
                               title="Quitar de guardados"
                             >
-                              <i className="fas fa-trash-alt"></i>
+                              <i className="bi bi-trash"></i>
                             </button>
                           </div>
                         </div>
@@ -241,7 +224,7 @@ const SavedEvents = ({ isOpen, onClose }) => {
               </div>
             ) : (
               <div className="text-center py-5">
-                <i className="fas fa-bookmark-o fa-3x text-muted mb-3"></i>
+                <i className="bi bi-bookmark text-muted mb-3" style={{ fontSize: '3rem' }}></i>
                 <h6>No tienes eventos guardados</h6>
                 <p className="text-muted">
                   {selectedCategory === 'all' 

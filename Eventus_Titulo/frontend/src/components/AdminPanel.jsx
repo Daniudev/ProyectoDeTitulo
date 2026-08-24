@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
+import { Cargando } from '../marca'
 
 const TYPE_LABELS = {
   fraude:      'Evento fraudulento',
@@ -140,7 +141,7 @@ const AdminPanel = ({ isOpen, onClose }) => {
                 {/* Tabla */}
                 {loading ? (
                   <div className="text-center py-5">
-                    <div className="spinner-border text-primary" role="status"></div>
+                    <Cargando size={40} etiqueta="Cargando incidentes" />
                   </div>
                 ) : tickets.length === 0 ? (
                   <div className="text-center py-5 text-muted">
@@ -201,7 +202,7 @@ const AdminPanel = ({ isOpen, onClose }) => {
                                   disabled={actionLoading === ticket.id}
                                 >
                                   {actionLoading === ticket.id
-                                    ? <span className="spinner-border spinner-border-sm"></span>
+                                    ? <Cargando size="1.15em" />
                                     : <><i className="bi bi-check-lg me-1"></i>Resolver</>
                                   }
                                 </button>

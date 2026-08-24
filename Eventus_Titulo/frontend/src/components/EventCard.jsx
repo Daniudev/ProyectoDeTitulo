@@ -5,6 +5,7 @@ import ToastNotification from './ToastNotification'
 import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
+import { Cargando } from '../marca'
 
 const EventCard = ({ isOpen, event, onClose }) => {
   const { authenticatedFetch, isAuthenticated, user } = useAuth()
@@ -222,14 +223,14 @@ const EventCard = ({ isOpen, event, onClose }) => {
                     className={`btn ${isLiked ? 'btn-danger' : 'btn-outline-danger'} flex-fill`}
                     onClick={handleLike}
                   >
-                    <i className="fas fa-heart me-1"></i>
+                    <i className={`bi ${isLiked ? 'bi-heart-fill' : 'bi-heart'} me-1`}></i>
                     {likes} Me gusta
                   </button>
                   <button
                     className={`btn ${isSaved ? 'btn-warning' : 'btn-outline-warning'} flex-fill`}
                     onClick={handleSave}
                   >
-                    <i className="fas fa-bookmark me-1"></i>
+                    <i className={`bi ${isSaved ? 'bi-bookmark-fill' : 'bi-bookmark'} me-1`}></i>
                     {isSaved ? 'Guardado' : 'Guardar'}
                   </button>
                 </div>
@@ -247,7 +248,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
               <div className="col-md-6">
                 <div className="mb-3">
                   <h6 className="text-primary">
-                    <i className="fas fa-info-circle me-2"></i>
+                    <i className="bi bi-info-circle me-2"></i>
                     Información del Evento
                   </h6>
                   <p className="mb-0">{eventDetail.description}</p>
@@ -255,7 +256,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
 
                 <div className="mb-3">
                   <h6 className="text-primary">
-                    <i className="fas fa-calendar me-2"></i>
+                    <i className="bi bi-calendar-event me-2"></i>
                     Fecha y Hora
                   </h6>
                   <p className="mb-1"><strong>Fecha:</strong> {formatDate(eventDetail.date)}</p>
@@ -264,7 +265,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
 
                 <div className="mb-3">
                   <h6 className="text-primary">
-                    <i className="fas fa-map-marker-alt me-2"></i>
+                    <i className="bi bi-geo-alt me-2"></i>
                     Ubicación
                   </h6>
                   <p className="mb-0">{eventDetail.location}</p>
@@ -272,7 +273,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
 
                 <div className="mb-3">
                   <h6 className="text-primary">
-                    <i className="fas fa-tag me-2"></i>
+                    <i className="bi bi-tag me-2"></i>
                     Categoría
                   </h6>
                   <span className="badge bg-secondary">
@@ -282,7 +283,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
 
                 <div className="mb-3">
                   <h6 className="text-primary">
-                    <i className="fas fa-user me-2"></i>
+                    <i className="bi bi-person me-2"></i>
                     Organizador
                   </h6>
                   <p className="mb-0">{organizerName}</p>
@@ -291,7 +292,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
                 {eventDetail.max_attendees && (
                   <div className="mb-3">
                     <h6 className="text-primary">
-                      <i className="fas fa-users me-2"></i>
+                      <i className="bi bi-people me-2"></i>
                       Capacidad
                     </h6>
                     <p className="mb-0">{eventDetail.max_attendees} personas</p>
@@ -303,7 +304,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
             {/* Comentarios */}
             <div className="mt-4">
               <h5 className="mb-3">
-                <i className="fas fa-comments me-2"></i>
+                <i className="bi bi-chat-dots me-2"></i>
                 Comentarios ({comments.length})
               </h5>
 
@@ -324,27 +325,23 @@ const EventCard = ({ isOpen, event, onClose }) => {
                       disabled={!newComment.trim() || submittingComment}
                     >
                       {submittingComment ? (
-                        <div className="spinner-border spinner-border-sm" role="status">
-                          <span className="visually-hidden">Enviando...</span>
-                        </div>
+                        <Cargando size="1.15em" etiqueta="Enviando" />
                       ) : (
-                        <i className="fas fa-paper-plane"></i>
+                        <i className="bi bi-send"></i>
                       )}
                     </button>
                   </div>
                 </form>
               ) : (
                 <div className="alert alert-info">
-                  <i className="fas fa-info-circle me-2"></i>
+                  <i className="bi bi-info-circle me-2"></i>
                   Inicia sesión para comentar
                 </div>
               )}
 
               {loadingComments ? (
                 <div className="text-center py-3">
-                  <div className="spinner-border" role="status">
-                    <span className="visually-hidden">Cargando comentarios...</span>
-                  </div>
+                  <Cargando size={32} etiqueta="Cargando comentarios" />
                 </div>
               ) : comments.length > 0 ? (
                 <div className="comments-list">
@@ -355,7 +352,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
                           <div className="flex-grow-1">
                             <div className="d-flex align-items-center mb-1">
                               <strong className="text-primary me-2">
-                                <i className="fas fa-user-circle me-1"></i>
+                                <i className="bi bi-person-circle me-1"></i>
                                 {comment.user?.full_name || comment.user?.username || 'Usuario'}
                               </strong>
                               <small className="text-muted">
@@ -370,7 +367,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
                               onClick={() => handleDeleteComment(comment.id)}
                               title="Eliminar comentario"
                             >
-                              <i className="fas fa-trash-alt"></i>
+                              <i className="bi bi-trash"></i>
                             </button>
                           )}
                         </div>
@@ -380,7 +377,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
                 </div>
               ) : (
                 <div className="text-center py-3 text-muted">
-                  <i className="fas fa-comment-slash me-2"></i>
+                  <i className="bi bi-chat-dots me-2"></i>
                   No hay comentarios aún. ¡Sé el primero en comentar!
                 </div>
               )}

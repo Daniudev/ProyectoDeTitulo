@@ -3,6 +3,18 @@ import axios from 'axios'
 import 'bootstrap/dist/css/bootstrap.min.css'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import 'maplibre-gl/dist/maplibre-gl.css'
+// Sistema de diseño portado del prototipo.
+//
+// Va DESPUÉS de Bootstrap y no antes: `tokens.css` redefine las variables de
+// Bootstrap (`--bs-body-bg: var(--ev-bg)`, etc.), y para pisar las suyas tiene
+// que cargarse después. Al revés, Bootstrap ganaría y los tokens no harían nada.
+//
+// Y va aquí, global, en vez de dentro del chunk del mapa portado, que es donde
+// estaba mientras el port se evaluaba: el aislamiento cumplió su función el 24
+// de agosto, cuando el punto de control salió en positivo.
+import './styles/tokens.css'
+import './ui/ui.css'
+import './marca/marca.css'
 import './App.css'
 
 // Componentes
@@ -25,10 +37,11 @@ import AdminPanel from './components/AdminPanel'
 import { useAuth } from './context/AuthContext'
 import { useTheme } from './context/ThemeContext'
 import { API_BASE } from './config'
+import { Cargando, Logo } from './marca'
 
 function App() {
   // Contexto de autenticación
-  const { user, isAuthenticated } = useAuth()
+  const { user, isAuthenticated, sesionCaducada, limpiarSesionCaducada } = useAuth()
   // Contexto de tema
   const { theme, toggleTheme } = useTheme()
 
@@ -117,10 +130,6 @@ function App() {
       setCategories(categoriesResponse.data)
       setEvents(eventsResponse.data)
       
-      console.log('✅ Datos iniciales cargados:', {
-        categories: categoriesResponse.data.length,
-        events: eventsResponse.data.length
-      })
       
     } catch (error) {
       console.error('❌ Error cargando datos iniciales:', error)
@@ -158,8 +167,13 @@ function App() {
   if (loading) {
     return (
       <div className="d-flex justify-content-center align-items-center vh-100">
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Cargando...</span>
+        <div className="text-center">
+          {/* El logo del prototipo. `apilado` pone el isotipo sobre la palabra,
+              que es la variante para un espacio vertical como esta pantalla. */}
+          <Logo variante="apilado" size={56} />
+          <div className="mt-4 d-flex justify-content-center">
+            <Cargando size={40} etiqueta="Cargando Eventus" />
+          </div>
         </div>
       </div>
     )
@@ -208,6 +222,21 @@ function App() {
         onOpenReportIncident={() => openOverlay('reportIncident')}
         onOpenAdminPanel={() => openOverlay('adminPanel')}
       />
+
+      {/* Aviso de sesión caducada.
+          Un 401 en cualquier petición cierra la sesión (ver `AuthContext`), y sin
+          este aviso la persona solo veía que de pronto no estaba identificada. */}
+      {sesionCaducada && (
+        <div
+          className="alert alert-warning d-flex align-items-center gap-2 shadow"
+          style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 3500, maxWidth: 460 }}
+          role="alert"
+        >
+          <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
+          <span className="flex-fill">Tu sesión caducó. Vuelve a iniciar sesión para continuar.</span>
+          <button type="button" className="btn-close" aria-label="Cerrar aviso" onClick={limpiarSesionCaducada} />
+        </div>
+      )}
 
       {/* Mapa principal. Ver la nota del interruptor arriba. */}
       {mapaPortado ? (
