@@ -11,6 +11,8 @@ from app.core.database import get_db
 from app.core.auth import create_access_token, verify_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.core.time import as_aware
 from app.services.user_service import UserService
+from app.services.recomendacion_service import RecomendacionService
+from app.schemas.recomendacion import MisIntereses
 from app.core.planes import PLANES
 from app.schemas.user import (
     UserCreate, UserResponse, UserLogin, UserUpdate, 
@@ -203,6 +205,30 @@ async def cambiar_mi_contrasena(
     return UserService.cambiar_contrasena(
         db, current_user.id, datos.contrasena_actual, datos.contrasena_nueva
     )
+
+
+@router.get("/me/intereses", response_model=MisIntereses)
+async def mis_intereses(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Mis intereses, deducidos de lo que he hecho.
+
+    **No hay tabla de intereses ni pantalla donde elegirlos**: son las categorías
+    de lo que esta persona ha dado me gusta, ha guardado o ha dicho que iría. La
+    razón entera está en `recomendacion_service`, y en resumen: un formulario de
+    categorías al registrarse lo salta la mayoría, esto no puede quedar
+    desactualizado, y es la misma señal que va a usar el modelo de las semanas
+    7-9.
+
+    Va bajo `/me/` y con sesión obligatoria porque son datos de comportamiento de
+    una persona concreta. Los intereses de alguien no son públicos: dicen qué le
+    gusta, y eso es exactamente la clase de dato que `UsuarioPublico` existe para
+    no filtrar.
+    """
+    intereses = RecomendacionService.intereses(db, current_user.id)
+    return MisIntereses(intereses=intereses, suficiente=len(intereses) > 0)
 
 
 @router.post("/become-organizer", response_model=UserResponse)

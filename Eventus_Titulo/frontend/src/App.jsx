@@ -49,9 +49,10 @@ import './App.css'
 
 // Componentes
 import MapaPortado from './mapa/MapaPortado'
-import { Guardados, haceCuanto } from './eventos'
+import { Guardados, haceCuanto, ParaTi, paraTi } from './eventos'
 import { ASOMO, BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
+import { useUbicacion } from './ui/useUbicacion'
 import Entrar from './cuenta/Entrar'
 import Soporte from './soporte/Soporte'
 import ConfirmModal from './components/ConfirmModal'
@@ -189,6 +190,7 @@ function App() {
    * los 200 ms que dura la transición y le pone la clase `--saliendo`.
    */
   const { valor: hojaVisible, saliendo: hojaSaliendo } = useSalida(listaAbierta)
+
   const { valor: fichaVisible, saliendo: fichaSaliendo } = useSalida(Boolean(enFicha))
 
   /**
@@ -307,6 +309,21 @@ function App() {
    * siga estando al volver del paso 2. Con el estado dentro, «volver a tus datos»
    * sería «rellenarlo otra vez».
    */
+  /*
+   * El recomendador de la apertura.
+   *
+   * `intereses` son las categorías de lo que esta persona ha dado me gusta,
+   * guardado o dicho que iría — las deduce el backend en
+   * `GET /api/users/me/intereses`, no hay ninguna pantalla donde elegirlas.
+   *
+   * `paraTiCerrado` es lo que hace que salga **una vez por sesión**: es una de
+   * las tres cosas que mantienen aceptable una tarjeta que es publicidad, junto
+   * con que no bloquee el mapa y que exija coincidir.
+   */
+  const [intereses, setIntereses] = useState([])
+  const [paraTiCerrado, setParaTiCerrado] = useState(false)
+  const { ubicacion, pedir: pedirUbicacion } = useUbicacion()
+
   // Los tickets de quien mira, para la segunda mitad de la pantalla de soporte.
   const [misTickets, setMisTickets] = useState([])
 
@@ -320,6 +337,35 @@ function App() {
   const [activeOverlay, setActiveOverlay] = useState(null)
   const openOverlay = (name) => setActiveOverlay(name)
   const closeOverlay = () => setActiveOverlay(null)
+  /*
+   * La tarjeta de sugerencias se va animada, como todas las del proyecto.
+   *
+   * Y con `animar: false` cuando la releva una capa —abrir un evento desde dentro
+   * de la propia tarjeta—, porque ahí no hay salida, hay **relevo**: dos
+   * contenidos distintos desvaneciéndose en los mismos píxeles es lo que se curó
+   * con la tira de guardados.
+   */
+  const paraTiPuesta =
+    isAuthenticated && !paraTiCerrado && !enFicha && !activeOverlay && !listaAbierta
+  const { valor: paraTiVisible, saliendo: paraTiSaliendo } = useSalida(paraTiPuesta, {
+    animar: !activeOverlay && !enFicha,
+  })
+
+  /*
+   * Este bloque va **aquí abajo** y no junto a `hojaVisible`, que es donde
+   * apetece ponerlo.
+   *
+   * `activeOverlay`, `paraTiCerrado` y `enFicha` se declaran en esta zona del
+   * componente, y leerlos antes revienta el árbol entero con un error de zona
+   * muerta temporal de un `const`. Lo intenté arriba y `comprobar-montaje.mjs` lo
+   * cazó: «Cannot access 'activeOverlay' before initialization».
+   *
+   * Es exactamente el fallo que dejó la página en blanco el 24 de agosto de 2026
+   * —un `useMemo` colocado unas líneas por encima del `useState` del que leía— y
+   * es la razón de existir de ese script. El prototipo tiene la misma nota en el
+   * mismo sitio por lo mismo: «va aquí abajo y no junto a `capaVisible`… leerlas
+   * antes revienta el componente entero. Ya pasó».
+   */
 
   // Cargar datos iniciales
   useEffect(() => {
@@ -648,6 +694,90 @@ function App() {
     }
   }
 
+  /*
+   * Los intereses y la ubicación, al entrar.
+   *
+   * La ubicación se pide aquí y no al montar la aplicación: el diálogo de permiso
+   * del navegador aparecido sin contexto se deniega casi siempre, y una vez
+   * denegado no se vuelve a preguntar. Con sesión ya hay algo que hacer con la
+   * respuesta.
+   */
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setIntereses([])
+      setParaTiCerrado(false)
+      return
+    }
+    let vivo = true
+    authenticatedFetch(`${API_BASE}/users/me/intereses`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (vivo && d) setIntereses(d.intereses ?? []) })
+      .catch((error) => console.error('Error cargando tus intereses:', error))
+    pedirUbicacion()
+    return () => { vivo = false }
+  }, [isAuthenticated])
+
+  /**
+   * Quién mira, con la forma que espera `recomendar.js`.
+   *
+   * `comuna` dice «ti» y no un nombre de comuna, y es a propósito: la ubicación
+   * del navegador da una coordenada, no un nombre. Traducirla a comuna necesita
+   * un geocodificador inverso, o sea una petición a un servicio externo por cada
+   * apertura, y para lo único que se usa ese nombre es para escribir el porqué.
+   * «Cerca de ti» dice exactamente lo que el dato sostiene; «Cerca de Ñuñoa»
+   * diría algo que no hemos comprobado.
+   */
+  const quienMira = useMemo(
+    () => ({
+      intereses: intereses.map((x) => x.category_id),
+      zona: ubicacion
+        ? {
+            centro: ubicacion,
+            /*
+             * 8 km. En Santiago es la distancia dentro de la que un evento sigue
+             * siendo «por aquí»: cruza dos o tres comunas y se hace en transporte
+             * público sin planificarlo. Con 3 km la mayoría de la ciudad queda
+             * fuera y la cercanía no aportaría nada; con 20 km entra media región
+             * y «cerca» deja de significar algo.
+             */
+            radioKm: 8,
+            comuna: 'ti',
+          }
+        : null,
+    }),
+    [intereses, ubicacion],
+  )
+
+  /*
+   * Lo que se ofrece al abrir. **Solo eventos pagados** —es el inventario
+   * publicitario de la apertura— y **exigiendo coincidir**: un evento
+   * promocionado que no encaja con los intereses ni la zona no entra, aunque no
+   * haya nada más. El dinero ordena entre los que coinciden; no mete a los que
+   * no. Si nada coincide, no hay tarjeta: no se rellena con orgánicos para que
+   * salga algo.
+   *
+   * Se calcula sobre `eventosParaMapa` y no sobre todo el catálogo, así que ya
+   * viene filtrado por la ventana temporal — algo del año que viene no es una
+   * sugerencia de esta semana.
+   */
+  const sugerencias = useMemo(() => {
+    if (!isAuthenticated) return []
+    return paraTi({
+      eventos: eventosParaMapa,
+      usuario: quienMira,
+      promocionados: eventosParaMapa.filter((e) => e.destacado).map((e) => e.id),
+      /*
+       * `anuncios` vacío: no hay backend donde el organizador escriba su gancho ni
+       * elija la imagen del anuncio. `paraTi` lo trata bien —sin gancho usa la
+       * descripción del evento, sin imagen la primera del evento— así que la
+       * tarjeta funciona; lo que falta es que el texto sea suyo.
+       *
+       * Es la banda `va__promo` del prototipo y es lo siguiente de esta pieza.
+       */
+      anuncios: {},
+    })
+  }, [isAuthenticated, eventosParaMapa, quienMira])
+
   /** Lo que esta persona ha reportado. */
   const cargarMisTickets = async () => {
     if (!isAuthenticated) { setMisTickets([]); return }
@@ -913,6 +1043,53 @@ function App() {
           <Logo variante="apilado" size={64} titulo="Eventus" />
           <Cargando size={28} etiqueta="Cargando el mapa" />
         </div>
+      )}
+
+      {/*
+        El recomendador de la apertura: la tarjeta estilo TikTok, con un evento a
+        la vez y no una lista.
+
+        La primera versión del prototipo era una lista de tres filas y fue un
+        error, porque **se veía igual que el resto de la aplicación** y no llamaba
+        la atención de nada. Una lista invita a repasar; esto tiene que invitar a
+        mirar *una* cosa. De ahí la imagen grande, el gancho y el paso con el dedo
+        —que lo hace el navegador con `scroll-snap`, así que la inercia es la del
+        sistema—.
+
+        Va centrada y **aun así no es un modal**: sin velo y sin bloquear, el mapa
+        se sigue moviendo detrás. Ésa es la línea que la separa de un
+        intersticial, que es el patrón más odiado de la web, y la que mantiene en
+        pie la regla de que en Eventus las cosas flotan sobre el mapa y no lo
+        tapan.
+
+        Aquí **solo entran eventos pagados**, así que la tarjeta es un anuncio y no
+        pasa la prueba de «si se quitara lo pagado, ¿quedaría algo útil?». Lo que
+        la mantiene aceptable es todo lo demás, y ninguna de estas cuatro cosas se
+        puede tocar sin volver a hablarlo: no bloquea, se descarta, sale una vez
+        por sesión, y **exige coincidir** — si nada pagado coincide con los
+        intereses o la zona, no hay tarjeta.
+
+        Sin sesión no aparece nunca: un invitado no tiene gustos con los que
+        coincidir, así que lo único que se le podría enseñar es publicidad a
+        ciegas, y ésa no puede ser la primera pantalla de Eventus.
+
+        Se retira cuando la releva cualquier capa —la ficha, el panel, una
+        pantalla del menú— porque ocupan el centro de la pantalla las dos.
+      */}
+      {paraTiVisible && (
+        <ParaTi
+          elegidos={sugerencias}
+          saliendo={paraTiSaliendo}
+          onAbrir={(e) => {
+            setParaTiCerrado(true)
+            abrirFicha(e)
+          }}
+          onCerrar={() => setParaTiCerrado(true)}
+          onVerTodo={() => {
+            setParaTiCerrado(true)
+            abrirLista()
+          }}
+        />
       )}
 
       {/*

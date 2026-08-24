@@ -48,7 +48,9 @@
  * esperado, y conviene dejarlo escrito para no volver a investigarlo:
  *
  *   - `cuando()` y `desglose()` ya leen `evento?.starts_at ?? evento?.date`, así
- *     que **nuestro `date` funciona tal cual**.
+ *     que para ellas **nuestro `date` funciona tal cual**. Pero no todo el código
+ *     portado es tan amable: `recomendar.js` y `Resenas.jsx` leen `starts_at` a
+ *     secas, así que el alias se pone abajo. Ver su nota.
  *   - `ends_at` no existe en nuestro modelo, y `formato.js` lo trata bien: sin
  *     hora de término enseña solo la de inicio. No hace falta inventarla.
  *   - `entrada()` sin precios devuelve «Valor no declarado» en vez de romperse.
@@ -112,6 +114,32 @@ function conFormaDelPrototipo(evento, categoria) {
     // Las fechas, con su zona puesta. Ver la nota de `enUtc`: sin esto la
     // tarjeta anuncia la hora equivocada sin dar ni un error.
     date: enUtc(evento.date),
+    /*
+     * `starts_at`, que es como se llama en el prototipo. Nuestro modelo tiene
+     * `date` y nada más.
+     *
+     * Aquí decía que no hacía falta traducirlo «porque `cuando()` y `desglose()`
+     * ya leen `starts_at ?? date`». Y era verdad de esas dos funciones, pero
+     * **no de todo el código portado**, y eso lo comprobé mal:
+     *
+     *   - `recomendar.js` ordena las sugerencias con `new Date(a.evento.starts_at)`
+     *     directamente. Sin el campo, la comparación es `NaN` y el orden no se
+     *     aplica: la regla de «lo que ocurre antes va primero» —que existe para
+     *     que el primer sitio lo decida el calendario y no quién pagó más—
+     *     simplemente no ocurría.
+     *   - `Resenas.jsx` escribe «Podrás reseñarlo cuando empiece, {haceCuanto(
+     *     evento.starts_at)}», y sin el campo la frase se queda cortada.
+     *
+     * Ninguno de los dos da un error. Es la misma clase de fallo que las fechas
+     * sin zona: código portado escrito a la defensiva que no rompe, solo hace
+     * algo distinto de lo que dice hacer.
+     *
+     * Así que se pone el alias, que arregla los dos y cualquier otro sitio que lo
+     * lea. `ends_at` sigue sin existir y eso está bien: `formato.js` trata su
+     * ausencia como «no se ha declarado hora de término» y enseña solo la de
+     * inicio, que es la verdad.
+     */
+    starts_at: enUtc(evento.starts_at ?? evento.date),
     created_at: enUtc(evento.created_at),
     updated_at: enUtc(evento.updated_at),
     // El prototipo espera una lista porque su tarjeta usa un carrusel. Nuestro
