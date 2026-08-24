@@ -1,0 +1,1113 @@
+/* ============================================================================
+   Eventus — capa de componentes
+   ----------------------------------------------------------------------------
+   Todo se expresa con los tokens de styles/tokens.css. Si aquí aparece un
+   color, un radio o un z-index literal, es un error: significa que falta un
+   token.
+   ========================================================================== */
+
+/* ==========================================================================
+   Botón
+   ========================================================================== */
+
+.ev-btn {
+  --_bg: transparent;
+  --_fg: var(--ev-text);
+  --_bd: transparent;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-4);
+  min-height: 40px;
+  border: 1px solid var(--_bd);
+  border-radius: var(--ev-radius-sm);
+  background: var(--_bg);
+  color: var(--_fg);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ev-dur-fast) var(--ev-ease),
+    border-color var(--ev-dur-fast) var(--ev-ease),
+    color var(--ev-dur-fast) var(--ev-ease),
+    transform var(--ev-dur-fast) var(--ev-ease),
+    box-shadow var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ev-btn:disabled,
+.ev-btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* --- Variantes --- */
+
+.ev-btn--primary {
+  --_bg: var(--ev-brand);
+  --_fg: var(--ev-brand-on);
+  --_bd: var(--ev-brand);
+}
+.ev-btn--primary:hover:not(:disabled) {
+  --_bg: var(--ev-brand-hover);
+  --_bd: var(--ev-brand-hover);
+}
+
+/* El lima es el color de acento: se reserva para la acción principal de la
+   pantalla. Si aparece en dos botones a la vez, deja de significar algo. */
+.ev-btn--accent {
+  --_bg: var(--ev-accent);
+  --_fg: var(--ev-accent-on);
+  --_bd: var(--ev-accent);
+}
+.ev-btn--accent:hover:not(:disabled) {
+  --_bg: var(--ev-accent-hover);
+  --_bd: var(--ev-accent-hover);
+}
+
+/* El borde es lo único que identifica este botón, así que usa el token de
+   control, que cumple el 3:1 de WCAG 1.4.11. */
+.ev-btn--outline {
+  --_bg: transparent;
+  --_fg: var(--ev-text);
+  --_bd: var(--ev-control-border);
+}
+.ev-btn--outline:hover:not(:disabled) {
+  --_bg: var(--ev-surface);
+  --_bd: var(--ev-brand);
+  --_fg: var(--ev-brand);
+}
+
+.ev-btn--ghost {
+  --_bg: transparent;
+  --_fg: var(--ev-text-muted);
+  --_bd: transparent;
+}
+.ev-btn--ghost:hover:not(:disabled) {
+  --_bg: var(--ev-surface);
+  --_fg: var(--ev-text);
+}
+
+.ev-btn--danger {
+  --_bg: var(--ev-danger);
+  --_fg: #fff;
+  --_bd: var(--ev-danger);
+}
+.ev-btn--danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* --- Tamaños --- */
+
+.ev-btn--sm {
+  min-height: 32px;
+  padding: var(--ev-space-1) var(--ev-space-3);
+  font-size: var(--ev-text-xs);
+}
+
+.ev-btn--lg {
+  min-height: 48px;
+  padding: var(--ev-space-3) var(--ev-space-6);
+  font-size: var(--ev-text-base);
+}
+
+/* Botón cuadrado para iconos sueltos. */
+.ev-btn--icon {
+  padding: 0;
+  width: 40px;
+  min-height: 40px;
+}
+.ev-btn--icon.ev-btn--sm {
+  width: 32px;
+  min-height: 32px;
+}
+
+.ev-btn--block {
+  width: 100%;
+}
+
+/* --- Estado de carga ---
+   El botón conserva su ancho mientras carga para que la interfaz no salte.
+   El indicador es el símbolo de la marca (`Cargando`, en src/marca/): aquí ya
+   no hay un círculo girando, que era el mismo de cualquier otra web. */
+
+/* ==========================================================================
+   Tarjeta
+   ========================================================================== */
+
+.ev-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--ev-surface-raised);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  box-shadow: var(--ev-shadow-sm);
+  overflow: hidden;
+  transition:
+    transform var(--ev-dur) var(--ev-ease),
+    box-shadow var(--ev-dur) var(--ev-ease),
+    border-color var(--ev-dur) var(--ev-ease);
+}
+
+.ev-card--interactive {
+  cursor: pointer;
+}
+
+.ev-card--interactive:hover,
+.ev-card--interactive:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: var(--ev-shadow-lg);
+  border-color: var(--ev-border-strong);
+}
+
+/* La proporción y el fondo los pone el carrusel que va dentro; aquí solo se
+   recorta y se crea el contexto para los badges superpuestos. */
+.ev-card__media {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Dentro de una tarjeta el contador estorba: se cruza con los badges de
+   categoría y aforo, y los puntos ya dicen en qué imagen vas. */
+.ev-card__media .ev-carrusel__contador {
+  display: none;
+}
+
+.ev-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform var(--ev-dur-slow) var(--ev-ease);
+}
+
+/* El acercamiento al pasar el ratón solo se aplica cuando hay una imagen. Con
+   varias, el transform pelea con el scroll-snap y la lámina tiembla. */
+.ev-card--interactive:hover .ev-carrusel--sola img {
+  transform: scale(1.04);
+}
+
+/* --- Carrusel ------------------------------------------------------------
+   El desplazamiento es del navegador (scroll-snap), no de JavaScript: así el
+   arrastre en móvil y la inercia son los del sistema. */
+
+.ev-carrusel {
+  position: relative;
+  aspect-ratio: var(--_aspecto, 16 / 9);
+  background: var(--ev-surface-sunken);
+  overflow: hidden;
+}
+
+.ev-carrusel__pista {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ev-carrusel__pista::-webkit-scrollbar {
+  display: none;
+}
+
+.ev-carrusel__pista:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: -3px;
+}
+
+.ev-carrusel__lamina {
+  flex: 0 0 100%;
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.ev-carrusel__lamina img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  user-select: none;
+}
+
+/* Las flechas se insinúan y solo aparecen del todo al acercarse o al enfocar
+   con el teclado: tapan la foto, que es lo que se quiere mirar. En pantallas
+   táctiles no hay hover, así que ahí se quedan visibles. */
+.ev-carrusel__flecha {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ev-bg) 88%, transparent);
+  color: var(--ev-text);
+  box-shadow: var(--ev-shadow-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--ev-dur-fast) var(--ev-ease),
+    background var(--ev-dur-fast) var(--ev-ease);
+  z-index: 2;
+}
+
+.ev-carrusel__flecha--izq {
+  left: var(--ev-space-2);
+}
+.ev-carrusel__flecha--der {
+  right: var(--ev-space-2);
+}
+
+.ev-carrusel:hover .ev-carrusel__flecha,
+.ev-carrusel__flecha:focus-visible {
+  opacity: 1;
+}
+
+.ev-carrusel__flecha:hover {
+  background: var(--ev-bg);
+}
+
+.ev-carrusel__flecha:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (hover: none) {
+  .ev-carrusel__flecha {
+    opacity: 1;
+  }
+  .ev-carrusel__flecha:disabled {
+    opacity: 0.35;
+  }
+}
+
+.ev-carrusel__puntos {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--ev-space-2);
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  z-index: 2;
+}
+
+.ev-carrusel__punto {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: 0 0 3px rgb(0 0 0 / 0.4);
+  cursor: pointer;
+  transition: width var(--ev-dur-fast) var(--ev-ease),
+    background var(--ev-dur-fast) var(--ev-ease);
+}
+
+/* El punto activo se alarga en vez de solo cambiar de color: se distingue sin
+   depender de percibir la diferencia de tono sobre una foto cualquiera. */
+.ev-carrusel__punto--activo {
+  width: 18px;
+  border-radius: var(--ev-radius-pill);
+  background: #fff;
+}
+
+.ev-carrusel__contador {
+  position: absolute;
+  top: var(--ev-space-2);
+  right: var(--ev-space-2);
+  padding: 1px 7px;
+  border-radius: var(--ev-radius-pill);
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: var(--ev-weight-semibold);
+  backdrop-filter: blur(4px);
+  z-index: 2;
+}
+
+/* Los badges sobre la imagen necesitan separarse del fondo, que es una foto
+   arbitraria. Un degradado corto resuelve la legibilidad sin oscurecerla toda. */
+.ev-card__media::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 42%;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.35), transparent);
+  pointer-events: none;
+}
+
+.ev-card__media-badges {
+  position: absolute;
+  top: var(--ev-space-3);
+  left: var(--ev-space-3);
+  right: var(--ev-space-3);
+  display: flex;
+  gap: var(--ev-space-2);
+  flex-wrap: wrap;
+  z-index: 1;
+}
+
+.ev-card__body {
+  padding: var(--ev-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  flex: 1;
+}
+
+.ev-card__title {
+  margin: 0;
+  font-size: var(--ev-text-lg);
+  font-weight: var(--ev-weight-semibold);
+  line-height: var(--ev-leading-tight);
+  color: var(--ev-text);
+}
+
+.ev-card__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ev-card__meta i {
+  color: var(--ev-text-subtle);
+}
+
+.ev-card__text {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ev-card__footer {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3) var(--ev-space-4);
+  border-top: 1px solid var(--ev-border);
+  background: var(--ev-surface);
+}
+
+/* ==========================================================================
+   Badge
+   ========================================================================== */
+
+.ev-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  padding: 3px var(--ev-space-2);
+  border-radius: var(--ev-radius-pill);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  line-height: 1.4;
+  white-space: nowrap;
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text-muted);
+}
+
+.ev-badge--brand {
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+}
+/* «Destacado» es el badge que más debe resaltar, así que va sólido y no en
+   tono suave como los demás. El lima es un color claro: sobre un fondo pálido
+   el texto tiene que oscurecerse tanto que deja de leerse como lima y el badge
+   acaba pareciendo gris. */
+.ev-badge--accent {
+  background: var(--ev-accent);
+  color: var(--ev-accent-on);
+}
+.ev-badge--success {
+  background: var(--ev-success-subtle);
+  color: var(--ev-success);
+}
+.ev-badge--warning {
+  background: var(--ev-warning-subtle);
+  color: var(--ev-warning);
+}
+.ev-badge--danger {
+  background: var(--ev-danger-subtle);
+  color: var(--ev-danger);
+}
+.ev-badge--info {
+  background: var(--ev-info-subtle);
+  color: var(--ev-info);
+}
+
+/* Sólido, para cuando va sobre una imagen y necesita opacidad. */
+.ev-badge--solid {
+  background: var(--ev-brand);
+  color: var(--ev-brand-on);
+}
+.ev-badge--sobre-imagen {
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  backdrop-filter: blur(4px);
+}
+
+/* Punto de color para categorías. */
+.ev-badge__punto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+  flex: none;
+}
+
+/* ==========================================================================
+   Campo de formulario
+   ========================================================================== */
+
+.ev-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+}
+
+.ev-field__label {
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-medium);
+  color: var(--ev-text);
+}
+
+.ev-field__requerido {
+  color: var(--ev-danger);
+  margin-left: 2px;
+}
+
+.ev-field__control {
+  width: 100%;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  min-height: 40px;
+  border: 1px solid var(--ev-control-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-bg);
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  transition:
+    border-color var(--ev-dur-fast) var(--ev-ease),
+    box-shadow var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-field__control::placeholder {
+  color: var(--ev-text-subtle);
+}
+
+.ev-field__control:focus {
+  outline: none;
+  border-color: var(--ev-brand);
+  box-shadow: var(--ev-shadow-focus);
+}
+
+.ev-field__control:disabled {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text-subtle);
+  cursor: not-allowed;
+}
+
+.ev-field--error .ev-field__control {
+  border-color: var(--ev-danger);
+}
+.ev-field--error .ev-field__control:focus {
+  box-shadow: 0 0 0 3px rgb(185 28 28 / 0.22);
+}
+
+.ev-field__ayuda {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-field__error {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-medium);
+  color: var(--ev-danger);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ev-field__error {
+    animation: ev-entrar-abajo var(--ev-dur) var(--ev-ease-out);
+  }
+}
+
+textarea.ev-field__control {
+  min-height: 90px;
+  resize: vertical;
+}
+
+/* ==========================================================================
+   Modal
+   ========================================================================== */
+
+.ev-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ev-z-modal-backdrop);
+  background: var(--ev-backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ev-space-4);
+  overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ev-modal-backdrop {
+    animation: ev-aparecer var(--ev-dur) var(--ev-ease-out);
+  }
+}
+
+.ev-modal {
+  position: relative;
+  z-index: var(--ev-z-modal);
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100vh - var(--ev-space-8));
+  display: flex;
+  flex-direction: column;
+  background: var(--ev-surface-raised);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-lg);
+  box-shadow: var(--ev-shadow-lg);
+  overflow: hidden;
+}
+
+.ev-modal--sm {
+  max-width: 400px;
+}
+.ev-modal--lg {
+  max-width: 720px;
+}
+.ev-modal--xl {
+  max-width: 960px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ev-modal {
+    animation: ev-entrar-modal var(--ev-dur-slow) var(--ev-ease-spring);
+  }
+}
+
+.ev-modal__header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-5) var(--ev-space-5) var(--ev-space-4);
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.ev-modal__title {
+  margin: 0;
+  flex: 1;
+  font-size: var(--ev-text-xl);
+  font-weight: var(--ev-weight-semibold);
+  line-height: var(--ev-leading-tight);
+  color: var(--ev-text);
+}
+
+.ev-modal__subtitle {
+  margin: var(--ev-space-1) 0 0;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-normal);
+  color: var(--ev-text-muted);
+}
+
+/* Ninguna zona con scroll propio dibuja su barra.
+   -------------------------------------------------------------------------
+   Decisión del 29-07-2026, y aplica a toda la capa `ev-*`, no solo aquí: la
+   barra del navegador es un elemento que no tenemos estilado, aparece y
+   desaparece según el sistema operativo y encima de un mapa canta. A cambio
+   hay que poner la señal de «hay más» a mano donde haga falta —un degradado en
+   el borde, una tarjeta que asoma—, porque quitar la barra sin sustituirla
+   deja contenido que nadie sabe que existe. */
+.ev-modal__body {
+  padding: var(--ev-space-5);
+  overflow-y: auto;
+  flex: 1;
+  scrollbar-width: none;
+}
+
+.ev-modal__body::-webkit-scrollbar {
+  display: none;
+}
+
+.ev-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-4) var(--ev-space-5);
+  border-top: 1px solid var(--ev-border);
+  background: var(--ev-surface);
+}
+
+/* ==========================================================================
+   Estado vacío
+   ========================================================================== */
+
+.ev-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-10) var(--ev-space-6);
+}
+
+/* El isotipo aquí es fondo, no protagonista: se apaga lo justo para seguir
+   reconociéndose sin robarle atención al título ni al botón. */
+.ev-empty__marca {
+  opacity: 0.28;
+  color: var(--ev-text-subtle);
+  margin-bottom: var(--ev-space-1);
+}
+
+.ev-empty__icono {
+  font-size: 2.5rem;
+  color: var(--ev-text-subtle);
+}
+
+.ev-empty__titulo {
+  margin: 0;
+  font-size: var(--ev-text-lg);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-empty__texto {
+  margin: 0;
+  max-width: 40ch;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ev-empty__acciones {
+  display: flex;
+  gap: var(--ev-space-2);
+  margin-top: var(--ev-space-2);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   Skeleton
+   ========================================================================== */
+
+.ev-skeleton {
+  background: var(--ev-surface-sunken);
+  border-radius: var(--ev-radius-xs);
+  position: relative;
+  overflow: hidden;
+}
+
+.ev-skeleton--text {
+  height: 0.85em;
+  margin: 0.2em 0;
+  border-radius: var(--ev-radius-pill);
+}
+
+.ev-skeleton--circle {
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ev-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--ev-text) 7%, transparent),
+      transparent
+    );
+    animation: ev-brillo 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes ev-brillo {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ==========================================================================
+   Conmutador de tema
+   ========================================================================== */
+
+.ev-theme-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--ev-surface-sunken);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-pill);
+}
+
+.ev-theme-toggle__opcion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ev-space-1);
+  width: 34px;
+  height: 28px;
+  border: none;
+  border-radius: var(--ev-radius-pill);
+  background: transparent;
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--ev-dur-fast) var(--ev-ease),
+    color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-theme-toggle__opcion:hover {
+  color: var(--ev-text);
+}
+
+.ev-theme-toggle__opcion[aria-checked='true'] {
+  background: var(--ev-surface-raised);
+  color: var(--ev-brand);
+  box-shadow: var(--ev-shadow-sm);
+}
+
+/* La variante de ciclo es un botón, no un grupo: se le devuelve el aspecto de
+   control redondo suelto en vez del de píldora segmentada. */
+.ev-theme-toggle--ciclo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  gap: 0;
+  background: var(--ev-surface-raised);
+  border: 1px solid var(--ev-border);
+  border-radius: 50%;
+  color: var(--ev-text);
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease),
+    color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-theme-toggle--ciclo:hover {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-brand);
+}
+
+/* ==========================================================================
+   Menú flotante
+   --------------------------------------------------------------------------
+   El de compartir y el de cómo llegar. Vive en los pies de la tarjeta y de la
+   ficha, que llevan las dos `overflow: hidden`, así que se despliega hacia
+   arriba: por abajo se recortaría entero.
+   ========================================================================== */
+
+.ev-menuf {
+  position: relative;
+  display: flex;
+  /* Es un envoltorio, no contenido: en un pie apretado no debe encoger con los
+     botones de al lado. */
+  flex: none;
+}
+
+/* Centrado sobre su botón y no anclado a un lado. Con `left: 0` la fila de
+   iconos se sale de la tarjeta por la derecha en el panel de tablet —306 px de
+   tarjeta— y `overflow: hidden` la corta por la mitad. */
+.ev-menuf__panel {
+  position: absolute;
+  bottom: calc(100% + var(--ev-space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--ev-z-dropdown);
+  display: flex;
+  flex-direction: column;
+  padding: var(--ev-space-1);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface);
+  box-shadow: var(--ev-shadow-lg);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ev-menuf__panel {
+    animation: ev-aparecer var(--ev-dur-fast) var(--ev-ease);
+  }
+}
+
+/* --- Fila de iconos ------------------------------------------------------ */
+
+/* Compartir: solo iconos, en horizontal. Sin nombres al lado, así que cada uno
+   carga con su `aria-label` y su `title`.
+
+   La fila es una pieza dentro del panel y no el panel entero, para que el acuse
+   de «copiado» pueda ponerse debajo sin meterse en la hilera. */
+.ev-menuf__fila {
+  display: flex;
+  gap: var(--ev-space-1);
+}
+
+.ev-menuf__icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text);
+  font-size: 1.2rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease),
+    color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-menuf__icono:hover,
+.ev-menuf__icono:focus-visible {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-brand);
+}
+
+.ev-menuf__icono:focus-visible {
+  outline: none;
+  box-shadow: var(--ev-shadow-focus);
+}
+
+/* El despliegue escalonado. Va en cada icono y no en el panel a propósito: el
+   panel gasta su `transform` en el `translateX(-50%)` que lo centra, y animarlo
+   ahí obligaría a repetir el centrado dentro de cada fotograma. `backwards`
+   para que el icono espere invisible su turno en vez de parpadear. */
+@media (prefers-reduced-motion: no-preference) {
+  .ev-menuf__icono {
+    animation: ev-entrar-icono 240ms var(--ev-ease-spring) backwards;
+    animation-delay: calc(var(--_i, 0) * 45ms);
+  }
+}
+
+@keyframes ev-entrar-icono {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.85);
+  }
+}
+
+/* --- Filas con nombre ---------------------------------------------------- */
+
+/* Cómo llegar: con nombre y no solo icono, porque `bootstrap-icons` no trae
+   logotipo de Waze y uno genérico al lado del de Google se lee como un fallo. */
+.ev-menuf__opcion {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text);
+  font-size: var(--ev-text-sm);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-menuf__opcion:hover,
+.ev-menuf__opcion:focus-visible {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text);
+}
+
+.ev-menuf__opcion:focus-visible {
+  outline: none;
+  box-shadow: var(--ev-shadow-focus);
+}
+
+.ev-menuf__opcion i {
+  font-size: 1.1em;
+  color: var(--ev-text-muted);
+}
+
+/* El acuse de «copiado», debajo de la hilera y no en lugar de ella: los iconos
+   no se mueven de sitio al aparecer. Con un ancho máximo para que la frase
+   parta en dos líneas en vez de estirar el panel más que la propia tarjeta. */
+.ev-menuf__acuse {
+  max-width: 180px;
+  margin: var(--ev-space-1) auto 0;
+  padding: 0 var(--ev-space-2);
+  font-size: var(--ev-text-xs);
+  color: var(--ev-success);
+  text-align: center;
+  white-space: normal;
+}
+
+/* ==========================================================================
+   Animaciones compartidas
+   ========================================================================== */
+
+@keyframes ev-aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ev-entrar-modal {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+
+@keyframes ev-entrar-abajo {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Entrada escalonada de listas. El retraso lo pone el consumidor con la
+   variable --i, para que las tarjetas no aparezcan todas de golpe. */
+@media (prefers-reduced-motion: no-preference) {
+  .ev-entrada-escalonada > * {
+    animation: ev-entrar-arriba var(--ev-dur-slow) var(--ev-ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * 45ms);
+  }
+}
+
+@keyframes ev-entrar-arriba {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Solo para lectores de pantalla. */
+.ev-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   La esquina de la imagen
+
+   Arriba a la derecha, en el extremo opuesto a los badges. Cuando hay esquina,
+   los badges dejan sitio: con tres etiquetas la fila llega hasta el borde
+   derecho y se meterían debajo de la medalla.
+   -------------------------------------------------------------------------- */
+.ev-card__media-esquina {
+  position: absolute;
+  top: var(--ev-space-3);
+  right: var(--ev-space-3);
+  z-index: 2;
+}
+
+.ev-card__media:has(.ev-card__media-esquina) .ev-card__media-badges {
+  padding-right: 44px;
+}
+
+/* --------------------------------------------------------------------------
+   La medalla del evento promocionado
+
+   Un ticket dorado. Lo que la separa de la foto **no es su tono sino su aro**,
+   en el color de la superficie: encima puede haber cualquier fotografía, así
+   que ningún color aguanta solo. Es la misma solución que usan los pines del
+   mapa (`.mapa-pin::before`).
+
+   El oro es el único color del proyecto que no sale de azul + lima, y su
+   alcance está escrito en `tokens.css`: **solo esto**. Si aparece en otro
+   sitio deja de significar «pagado» y no significa nada.
+   -------------------------------------------------------------------------- */
+.ev-medalla {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--ev-surface-raised);
+  background: var(--ev-oro);
+  color: var(--ev-oro-on);
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: var(--ev-shadow-md);
+}
+
+/* --------------------------------------------------------------------------
+   La tarjeta de un evento promocionado
+
+   **Se invierte respecto de lo que la rodea**: azul de marca sobre superficies
+   claras, casi blanca sobre superficies oscuras. En una lista de tarjetas todas
+   iguales, un rótulo de 12 px no destaca nada; darle la vuelta al contraste sí,
+   y sin gastar el lima, que está reservado a «la acción principal».
+
+   No se pinta pieza a pieza: **se redefinen los tokens dentro de la tarjeta** y
+   todo lo que hay debajo se adapta solo, incluidos los componentes que no saben
+   nada de esto. Pintar a mano cada texto habría dejado fuera el primero que
+   alguien añadiera después.
+   -------------------------------------------------------------------------- */
+.ev-card--promocionado {
+  --ev-surface-raised: var(--ev-promo);
+  --ev-surface: var(--ev-promo);
+  /* Un tono intermedio para los bloques hundidos de dentro. `color-mix` en vez
+     de un token más: es una variación del mismo color, no un color nuevo. */
+  --ev-surface-sunken: color-mix(in srgb, var(--ev-promo) 88%, var(--ev-promo-on));
+  --ev-text: var(--ev-promo-on);
+  --ev-text-muted: var(--ev-promo-muted);
+  --ev-border: var(--ev-promo-border);
+  --ev-border-strong: var(--ev-promo-muted);
+  /* La marca no se puede quedar como está: el azul de marca sobre una tarjeta
+     azul de marca es invisible. Lo que use el color de enlace dentro de la
+     tarjeta pasa a usar su color de texto. */
+  --ev-brand: var(--ev-promo-on);
+  --ev-brand-subtle: color-mix(in srgb, var(--ev-promo) 80%, var(--ev-promo-on));
+
+  border-color: var(--ev-promo-border);
+  box-shadow: var(--ev-shadow-md);
+}
+
+/* La medalla se recorta contra la propia tarjeta, no contra la superficie del
+   tema: si no, el aro sería del color equivocado justo en el único sitio donde
+   se ve. */
+.ev-card--promocionado .ev-medalla {
+  border-color: var(--ev-promo);
+}

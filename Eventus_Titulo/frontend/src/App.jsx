@@ -1,14 +1,21 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import axios from 'axios'
 import 'bootstrap/dist/css/bootstrap.min.css'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import 'maplibre-gl/dist/maplibre-gl.css'
+// Sistema de diseño portado del prototipo (semana 4). Va ANTES de App.css para
+// que un estilo propio pueda seguir pisando un token si hace falta.
+import './styles/tokens.css'
+import './ui/ui.css'
+import './marca/marca.css'
 import './App.css'
 
 // Componentes
 import SearchBar from './components/SearchBar'
 import SideMenu from './components/SideMenu'
 import MapComponent from './components/MapComponent'
+import MapaEventos from './mapa/MapaEventos'
+import { paraElMapa } from './mapa/adaptador'
 import EventCard from './components/EventCard'
 import SavedEvents from './components/SavedEvents'
 import LoginModal from './components/LoginModal'
@@ -29,6 +36,49 @@ function App() {
   const { user, isAuthenticated } = useAuth()
   // Contexto de tema
   const { theme, toggleTheme } = useTheme()
+
+  /*
+   * Los dos mapas conviven, y el interruptor es deliberado.
+   *
+   * La semana 4 es el punto de no retorno del plan, y su punto de control
+   * pregunta si el mapa portado renderiza contra la API con datos sembrados.
+   * Con los dos montados, esa pregunta se responde **comparando** los mismos
+   * 372 eventos en uno y en otro, en vez de con una impresión. Y si la
+   * respuesta es no, retirar el nuevo es cambiar un booleano y no revertir un
+   * commit.
+   *
+   * El viejo (`MapComponent`) se retira cuando el nuevo gane, no antes.
+   *
+   * La preferencia se recuerda en `localStorage` para no perderla al recargar
+   * mientras se compara; se envuelve en try/catch porque en una ventana privada
+   * el acceso puede lanzar.
+   */
+  const [mapaPortado, setMapaPortado] = useState(() => {
+    try {
+      return localStorage.getItem('eventus.mapaPortado') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const alternarMapa = () => {
+    setMapaPortado((valor) => {
+      const nuevo = !valor
+      try {
+        localStorage.setItem('eventus.mapaPortado', String(nuevo))
+      } catch {
+        /* sin persistencia, pero el interruptor sigue funcionando en la sesión */
+      }
+      return nuevo
+    })
+  }
+
+  // El adaptador une cada evento con su categoría por id. Es el único sitio donde
+  // se traduce entre nuestra API y el componente portado: ver `mapa/adaptador.js`.
+  const eventosParaMapa = useMemo(
+    () => paraElMapa(events, categories),
+    [events, categories],
+  )
   
   // Estados principales
   const [events, setEvents] = useState([])
@@ -157,12 +207,36 @@ function App() {
         onOpenAdminPanel={() => openOverlay('adminPanel')}
       />
 
-      {/* Mapa principal */}
-      <MapComponent
-        events={events}
-        categories={categories}
-        onEventSelect={handleEventSelect}
-      />
+      {/* Mapa principal. Ver la nota del interruptor arriba. */}
+      {mapaPortado ? (
+        <MapaEventos
+          eventos={eventosParaMapa}
+          tema={theme}
+          onSeleccionar={handleEventSelect}
+        />
+      ) : (
+        <MapComponent
+          events={events}
+          categories={categories}
+          onEventSelect={handleEventSelect}
+        />
+      )}
+
+      {/* Interruptor de comparación. Provisional: se va con el mapa viejo. */}
+      <button
+        type="button"
+        onClick={alternarMapa}
+        title="Alternar entre el mapa actual y el portado del prototipo"
+        style={{
+          position: 'fixed', bottom: 12, left: 12, zIndex: 3000,
+          padding: '6px 10px', borderRadius: 8, border: '1px solid #8888',
+          background: mapaPortado ? '#1E3A8A' : '#fff',
+          color: mapaPortado ? '#fff' : '#333',
+          font: '500 12px/1 system-ui, sans-serif', cursor: 'pointer',
+        }}
+      >
+        {mapaPortado ? 'mapa portado' : 'mapa actual'}
+      </button>
 
       {/* Card de evento seleccionado */}
       <EventCard

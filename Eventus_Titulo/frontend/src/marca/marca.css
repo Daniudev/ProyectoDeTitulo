@@ -1,0 +1,185 @@
+/* =========================================================================
+   La marca
+   -------------------------------------------------------------------------
+   Todo lo que la marca necesita vive aquí y se importa desde `Logo.jsx`: la
+   fuente del logotipo, su color y sus dos encajes. Si algún día se retira, se
+   borra la carpeta y no queda nada suelto en el sistema.
+   ========================================================================= */
+
+/* Outfit Medium es **la letra del logotipo, no la de la aplicación**. Se
+   autoaloja en vez de pedirla a Google Fonts: son 13,5 KB en subconjunto
+   latino y el servidor de la presentación puede no tener salida a internet.
+   `swap` para que la marca se lea desde el primer pintado aunque la fuente
+   llegue tarde. */
+@font-face {
+  font-family: 'Outfit';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./outfit-500-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* El kit fija «tinta #0A0A0A, negativo #FFFFFF, pin de mapa #1E3A8A», y aquí
+   se traduce así: en claro la marca toma el azul del sistema —que es
+   exactamente ese #1E3A8A, el mismo que ya hablan los pines y los botones—, y
+   en oscuro pasa al negativo del kit.
+
+   El negativo no es capricho: en oscuro `--ev-brand` se aclara a #60A5FA, que
+   es el color de los pines y los racimos del mapa. La marca flota justo encima
+   de ellos, y del mismo azul se confundiría con un marcador más. Por eso deja
+   de heredar el token y pasa a ser una regla por tema.
+
+   Descartado el lima: es el acento, y el sistema lo reserva para «la acción
+   principal» (ui.css) y «esto es lo que estás mirando» (mapa.css). El logo
+   está siempre en pantalla; en lima vaciaría de significado a los dos. */
+.ev-logo {
+  color: var(--ev-brand);
+  flex: none;
+}
+
+[data-bs-theme='dark'] .ev-logo {
+  color: #ffffff;
+}
+
+/* `height` viene en línea desde el componente; el ancho lo pone el viewBox. */
+svg.ev-logo,
+.ev-logo__simbolo {
+  width: auto;
+  display: block;
+  overflow: visible;
+}
+
+.ev-logo__palabra {
+  font-family: var(--ev-font-marca);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  /* El tracking abre también un hueco después de la última letra. El kit lo
+     descuenta en sus SVG y aquí se hace igual, o la palabra queda descentrada
+     en el apilado y con un margen fantasma en el horizontal. */
+  margin-right: -0.04em;
+}
+
+.ev-logo--completo,
+.ev-logo--apilado,
+.ev-logo--texto {
+  display: inline-flex;
+}
+
+/* El kit centra la palabra sobre el eje del isotipo, y lo que hay que centrar
+   es la **mayúscula**, no su caja de línea. En Outfit la mayúscula ocupa
+   0.71em y arranca 0.16em bajo el borde de la caja, así que su centro cae
+   0.015em por debajo del centro de la caja: centrando cajas, la palabra queda
+   ese pelo más baja de la cuenta. Se sube.
+
+   Las dos cifras están medidas con `measureText` sobre la fuente real (ver la
+   nota de `trazos.js`); no son un ojímetro y no cambian, porque la fuente
+   viaja con el proyecto. `gap` lo pone el componente, en `em` de la palabra. */
+.ev-logo--completo {
+  align-items: center;
+}
+
+/* -0.03em para subirla 0.015em: con `align-items: center` lo que se centra es
+   la caja **de margen**, así que un margen negativo desplaza la mitad. */
+.ev-logo--completo .ev-logo__palabra {
+  margin-top: -0.03em;
+}
+
+.ev-logo--apilado {
+  flex-direction: column;
+  align-items: center;
+}
+
+.ev-logo--apilado .ev-logo__palabra {
+  margin-right: -0.09em;
+}
+
+/* =========================================================================
+   El indicador de carga
+   ------------------------------------------------------------------------
+   El mismo símbolo, encendiéndose en recorrido. Hereda color y se mide en
+   píxeles como el logo. Los tiempos salen del kit.
+   ========================================================================= */
+
+.ev-cargando {
+  width: auto;
+  flex: none;
+  display: block;
+}
+
+/* El retardo en cascada es lo que hace que la luz **gire** en vez de
+   parpadear a la vez, y se apoya en el orden del DOM. Ese orden lo garantiza
+   `RECORRIDO` en trazos.js; si alguien reordena los círculos, esto se rompe
+   sin dar ningún error. */
+.ev-cargando circle {
+  animation: ev-recorrido 1.2s linear infinite;
+}
+
+.ev-cargando circle:nth-of-type(2) {
+  animation-delay: 0.12s;
+}
+.ev-cargando circle:nth-of-type(3) {
+  animation-delay: 0.24s;
+}
+.ev-cargando circle:nth-of-type(4) {
+  animation-delay: 0.36s;
+}
+.ev-cargando circle:nth-of-type(5) {
+  animation-delay: 0.48s;
+}
+
+.ev-cargando path {
+  animation: ev-flotar 1.5s ease-in-out infinite;
+}
+
+/* A 20 px o menos el vaivén de la gota no se distingue: solo emborrona la
+   silueta. Se queda quieta y gira únicamente la rueda. */
+.ev-cargando--sm path {
+  animation: none;
+}
+
+@keyframes ev-recorrido {
+  0%,
+  64%,
+  100% {
+    opacity: 0.16;
+  }
+  18% {
+    opacity: 1;
+  }
+}
+
+@keyframes ev-flotar {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+/* Quieto y opaco: sigue diciendo que algo está pasando, sin moverse. */
+@media (prefers-reduced-motion: reduce) {
+  .ev-cargando circle,
+  .ev-cargando path {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* Sobre un fondo de color la marca no puede quedarse azul ni blanca. Se
+   reutilizan los mismos tokens que ya usan los botones para su texto, que son
+   los verificados contra WCAG por scripts/verificar-contraste.mjs: así el logo
+   no abre un par de colores nuevo que nadie esté comprobando. */
+.ev-logo--sobre-marca,
+[data-bs-theme='dark'] .ev-logo--sobre-marca {
+  color: var(--ev-brand-on);
+}
+
+.ev-logo--sobre-acento,
+[data-bs-theme='dark'] .ev-logo--sobre-acento {
+  color: var(--ev-accent-on);
+}

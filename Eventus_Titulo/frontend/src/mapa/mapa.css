@@ -1,0 +1,741 @@
+/* ============================================================================
+   Mapa de eventos
+   ========================================================================== */
+
+.mapa {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--ev-map-land);
+  overflow: hidden;
+}
+
+/* La atribución de MapLibre viene con estilo propio de fábrica y desentona
+   con la paleta; se reviste sin ocultarla, porque OpenFreeMap y OpenStreetMap
+   la exigen. */
+.mapa .maplibregl-ctrl-attrib {
+  background: color-mix(in srgb, var(--ev-bg) 82%, transparent);
+  color: var(--ev-text-muted);
+  font-size: 11px;
+  backdrop-filter: blur(6px);
+}
+
+.mapa .maplibregl-ctrl-attrib a {
+  color: var(--ev-text-muted);
+}
+
+.mapa .maplibregl-ctrl-group {
+  background: var(--ev-surface-raised);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  box-shadow: var(--ev-shadow-md);
+  overflow: hidden;
+}
+
+/* La brújula queda fuera: se reordena encima del + y su separador se pone
+   aparte, porque esta regla se guía por el DOM y allí va al final. */
+.mapa .maplibregl-ctrl-group button + button:not(.maplibregl-ctrl-compass) {
+  border-top: 1px solid var(--ev-border);
+}
+
+/* Los iconos de los controles son SVG negros embebidos: en modo oscuro se
+   invierten para que se vean sobre la superficie oscura. La brújula queda
+   fuera: no es un SVG negro, es un degradado de tokens que ya sabe cambiar de
+   tema, e invertirlo lo rompería. */
+[data-bs-theme='dark']
+  .mapa
+  .maplibregl-ctrl-group
+  button:not(.maplibregl-ctrl-compass)
+  .maplibregl-ctrl-icon {
+  filter: invert(1) brightness(1.6);
+}
+
+/* ==========================================================================
+   Brújula
+   ========================================================================== */
+
+/* MapLibre pinta la brújula al final del grupo, debajo del −, y aquí va encima
+   del +: es lo primero que se mira para orientarse, no lo último. El orden se
+   invierte en la caja flexible, no en el DOM. */
+.mapa .maplibregl-ctrl-group {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Arriba no lleva separador —ahí ya está el borde del grupo, y juntos se ven
+   como una línea doble—; lo lleva abajo, que es donde ahora empieza el +.
+   El `border-top: 0` es necesario aunque la regla de arriba ya la excluya: el
+   `button + button` de fábrica sigue alcanzándola. */
+.mapa .maplibregl-ctrl-compass {
+  order: -1;
+  border-top: 0;
+  border-bottom: 1px solid var(--ev-border);
+}
+
+/* El redondeo del foco de fábrica también va por DOM (`:first-child` es el +),
+   y reordenados dejaría una esquina redonda en mitad del grupo. El grupo ya
+   recorta las suyas con `overflow: hidden`. */
+.mapa .maplibregl-ctrl-group button:focus {
+  border-radius: 0;
+}
+
+/* La rosa: un solo dibujo que rota entero —la N tiene que seguir apuntando al
+   norte—, recortado con `mask-image` sobre un degradado de tres tramos. Es lo
+   que permite que la N, la mitad norte y la mitad sur lleven colores distintos
+   siendo un único elemento, que es el que MapLibre rota. Con tokens, además,
+   el modo oscuro sale gratis: --ev-brand ya es azul claro ahí.
+   Los cortes del degradado caen en el dibujo: 32,1 % entre la N y la punta,
+   63,1 % en la cintura de la aguja. Si se mueve el dibujo hay que moverlos.
+
+   El selector lleva `button` a propósito: el de fábrica es
+   `.maplibregl-ctrl button.maplibregl-ctrl-compass .maplibregl-ctrl-icon` y sin
+   igualar esa especificidad gana él, con lo que la máscara acaba recortando el
+   icono de MapLibre en vez de sustituirlo. Ya pasó. */
+.mapa .maplibregl-ctrl-group button.maplibregl-ctrl-compass .maplibregl-ctrl-icon {
+  background: linear-gradient(
+    var(--ev-text) 0 32.1%,
+    var(--ev-brand) 32.1% 63.1%,
+    var(--ev-text-muted) 63.1%
+  );
+  /* El relleno es blanco a propósito: como máscara solo importa el alfa, pero
+     así también funciona si el motor la interpreta por luminancia. */
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' fill='none' stroke='%23fff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.9 8.4V3l5.2 5.4V3'/%3E%3Cpath fill='%23fff' stroke='none' d='M14.5 10.2 18.7 18.3 14.5 25.8 10.3 18.3Z'/%3E%3C/svg%3E");
+  mask-position: center;
+  mask-size: 29px 29px;
+  mask-repeat: no-repeat;
+}
+
+/* ==========================================================================
+   Revistiendo el mapa (cambio de tema)
+   ==========================================================================
+   Cambiar de tema recarga el estilo entero, y mientras dura el mapa se ve a
+   medio pintar. Se cubre con el color de tierra del tema que **entra**, así
+   que el velo ya es del color nuevo y lo que aparece detrás no da un salto.
+
+   No captura el ratón: si alguien está arrastrando cuando toca el conmutador,
+   el mapa le sigue respondiendo. Un velo que bloquea es peor que el parpadeo
+   que venía a tapar. */
+.mapa-revistiendo {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: var(--ev-map-land);
+  color: var(--ev-brand);
+  animation: mapa-aparecer var(--ev-dur-fast) var(--ev-ease);
+}
+
+[data-bs-theme='dark'] .mapa-revistiendo {
+  color: #ffffff;
+}
+
+/* Entra suave para que el propio velo no sea otro parpadeo. */
+@keyframes mapa-aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   Marcador de evento
+   ========================================================================== */
+
+.mapa-pin {
+  --_color: var(--ev-brand);
+
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  padding: 0;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  background: var(--_color);
+  box-shadow: var(--ev-shadow-md);
+  cursor: pointer;
+  transition:
+    transform var(--ev-dur) var(--ev-ease-spring),
+    box-shadow var(--ev-dur) var(--ev-ease),
+    filter var(--ev-dur-fast) var(--ev-ease);
+}
+
+/* Aro exterior: separa el pin del mapa sin importar el color de la categoría
+   ni el tema. */
+.mapa-pin::before {
+  content: '';
+  position: absolute;
+  inset: -2.5px;
+  border-radius: inherit;
+  border: 2.5px solid var(--ev-bg);
+  z-index: -1;
+}
+
+.mapa-pin i {
+  transform: rotate(45deg);
+  font-size: 15px;
+  color: #fff;
+  line-height: 1;
+}
+
+.mapa-pin:hover,
+.mapa-pin:focus-visible {
+  transform: rotate(-45deg) scale(1.16);
+  box-shadow: var(--ev-shadow-lg);
+  z-index: 2;
+}
+
+/* El evento abierto se marca en lima: es el acento, reservado para «esto es
+   lo que estás mirando». */
+.mapa-pin--activo {
+  --_color: var(--ev-accent);
+  transform: rotate(-45deg) scale(1.2);
+}
+
+.mapa-pin--activo i {
+  color: var(--ev-accent-on);
+}
+
+/* ==========================================================================
+   Pila: varios eventos en la misma coordenada exacta
+   --------------------------------------------------------------------------
+   Un racimo se deshace al acercarse; una pila no, porque el zoom no cambia que
+   dos eventos ocurran en el mismo metro. Dibujados uno a uno quedaban
+   exactamente superpuestos: solo se veía el último y era el único pulsable. Así
+   que se cuentan en un pin y se abren en abanico.
+
+   El contenedor no mide nada: es el punto del mapa. Todo lo que hay dentro está
+   colocado en absoluto respecto de él, y la separación es un `translate`, no un
+   cambio de coordenadas, para que el navegador la componga en la GPU y para que
+   los marcadores sigan clavados al sitio al mover o hacer zoom.
+   ========================================================================== */
+
+.mapa-pila {
+  position: relative;
+  width: 0;
+  height: 0;
+}
+
+/* Las patitas dicen que todos salen del mismo punto y no son eventos repartidos
+   por la zona. Van detrás de los círculos y no reciben clics. */
+.mapa-pila__patas {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transform: translate(-50%, 50%);
+  overflow: visible;
+  pointer-events: none;
+  animation: mapa-patas-entran var(--ev-dur) var(--ev-ease);
+}
+
+.mapa-pila__patas line {
+  stroke: var(--ev-border-strong);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+@keyframes mapa-patas-entran {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Cada evento del abanico. `--_salida` guarda su sitio para que las reglas de
+   hover y de foco puedan añadir su escala sin perder el desplazamiento: el
+   `transform` es una sola propiedad y quien la reescribe se lleva todo. */
+.mapa-pila__hoja {
+  --_salida: translate(calc(-50% + var(--_dx, 0px)), var(--_dy, 0px));
+
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transform: var(--_salida) rotate(-45deg);
+  transition:
+    transform var(--ev-dur-slow) var(--ev-ease-spring),
+    opacity var(--ev-dur) var(--ev-ease);
+  /* Salen y entran en cascada, no todos de golpe: se entiende mejor de dónde
+     vienen y de paso parece más amable. */
+  transition-delay: calc(var(--_orden, 0) * 35ms);
+}
+
+/* Recogidos: escondidos bajo el pin, sin recibir el clic que es del pin. */
+.mapa-pila:not(.mapa-pila--abierta) .mapa-pila__hoja {
+  --_salida: translate(-50%, 0);
+
+  transform: var(--_salida) rotate(-45deg) scale(0.4);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mapa-pila__hoja:hover,
+.mapa-pila__hoja:focus-visible {
+  transform: var(--_salida) rotate(-45deg) scale(1.16);
+  z-index: 3;
+}
+
+/* El «+N»: los que no caben en el abanico. Es redondo y no un pin porque no
+   señala un evento, lleva a la lista completa del punto. */
+.mapa-pila__resto {
+  --_salida: translate(calc(-50% + var(--_dx, 0px)), calc(50% + var(--_dy, 0px)));
+
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--ev-bg);
+  border-radius: 50%;
+  background: var(--ev-surface-raised);
+  color: var(--ev-text);
+  font-family: var(--ev-font);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-bold);
+  box-shadow: var(--ev-shadow-md);
+  cursor: pointer;
+  transform: var(--_salida);
+  transition:
+    transform var(--ev-dur-slow) var(--ev-ease-spring),
+    opacity var(--ev-dur) var(--ev-ease);
+  transition-delay: calc(var(--_orden, 0) * 35ms);
+}
+
+.mapa-pila:not(.mapa-pila--abierta) .mapa-pila__resto {
+  --_salida: translate(-50%, 50%);
+
+  transform: var(--_salida) scale(0.4);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mapa-pila__resto:hover,
+.mapa-pila__resto:focus-visible {
+  transform: var(--_salida) scale(1.12);
+}
+
+/* El pin de la pila: la misma silueta y el mismo tamaño que un pin suelto, con
+   el número en el hueco donde los demás llevan el icono de su categoría.
+
+   No lleva nada por detrás a propósito. Se probaron dos siluetas asomando, a
+   modo de cartas apiladas, y quedaban raras: se leían como un trazo de
+   movimiento más que como un montón. La distinción no necesita adornos, porque
+   ya está en el contenido: un pin suelto siempre lleva icono y nunca un número,
+   así que el número solo puede significar «aquí hay varios». Del racimo se
+   distingue por la forma —el racimo es un círculo plano, esto es un pin—, que es
+   la diferencia real: un racimo es una zona, una pila es un sitio exacto. */
+.mapa-pila__pin {
+  --_salida: translate(-50%, 0);
+  --_color: var(--ev-brand);
+
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 2;
+  transform: var(--_salida) rotate(-45deg);
+}
+
+.mapa-pila__pin:hover,
+.mapa-pila__pin:focus-visible {
+  transform: var(--_salida) rotate(-45deg) scale(1.12);
+}
+
+/* Abierto, el pin se encoge al punto del que salen las patitas: ya no hay nada
+   que contar, los eventos están a la vista. */
+.mapa-pila--abierta .mapa-pila__pin,
+.mapa-pila--abierta .mapa-pila__pin:hover {
+  transform: var(--_salida) rotate(-45deg) scale(0.42);
+  box-shadow: var(--ev-shadow-sm);
+}
+
+.mapa-pila__cuenta {
+  transform: rotate(45deg);
+  color: var(--ev-brand-on);
+  font-family: var(--ev-font);
+  font-size: 13px;
+  font-weight: var(--ev-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: opacity var(--ev-dur-fast) var(--ev-ease);
+}
+
+.mapa-pila--abierta .mapa-pila__cuenta {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mapa-pila__hoja,
+  .mapa-pila__resto,
+  .mapa-pila__pin {
+    transition-duration: 1ms;
+    transition-delay: 0ms;
+  }
+
+  .mapa-pila__patas {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   Marcador de grupo
+   ========================================================================== */
+
+.mapa-cluster {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ev-brand);
+  color: var(--ev-brand-on);
+  font-family: var(--ev-font);
+  font-weight: var(--ev-weight-bold);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--ev-shadow-md);
+  cursor: pointer;
+  transition:
+    transform var(--ev-dur) var(--ev-ease-spring),
+    box-shadow var(--ev-dur) var(--ev-ease);
+}
+
+.mapa-cluster::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 3px solid var(--ev-bg);
+  z-index: -1;
+}
+
+/* Halo que late: indica que el grupo es interactivo y se puede abrir. */
+.mapa-cluster::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--ev-accent);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mapa-cluster::after {
+    animation: mapa-latir 2.6s var(--ev-ease) infinite;
+  }
+}
+
+@keyframes mapa-latir {
+  0% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+.mapa-cluster:hover,
+.mapa-cluster:focus-visible {
+  transform: scale(1.12);
+  box-shadow: var(--ev-shadow-lg);
+}
+
+.mapa-cluster--abierto {
+  background: var(--ev-accent);
+  color: var(--ev-accent-on);
+}
+
+/* ==========================================================================
+   Panel de la lista de un grupo
+   Es la respuesta al problema de fondo: varios eventos en la misma coordenada
+   no se separan por más que se acerque el zoom, así que hay que poder
+   enumerarlos.
+   ========================================================================== */
+
+.mapa-panel {
+  position: absolute;
+  top: var(--ev-space-4);
+  right: var(--ev-space-4);
+  bottom: var(--ev-space-4);
+  z-index: var(--ev-z-map-overlay);
+  width: 340px;
+  max-width: calc(100% - var(--ev-space-8));
+  display: flex;
+  flex-direction: column;
+  background: var(--ev-surface-raised);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  box-shadow: var(--ev-shadow-lg);
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mapa-panel {
+    animation: mapa-entrar-panel var(--ev-dur-slow) var(--ev-ease-spring);
+  }
+}
+
+@keyframes mapa-entrar-panel {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+.mapa-panel__header {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-4);
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.mapa-panel__titulo {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ev-text-base);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.mapa-panel__contador {
+  display: block;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-normal);
+  color: var(--ev-text-muted);
+}
+
+/* Aquí está el scroll que pedía la lista. Sin barra, como el resto de la capa
+   `ev-*` (ver la nota en ui.css). */
+.mapa-panel__lista {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ev-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  scrollbar-width: none;
+}
+
+.mapa-panel__lista::-webkit-scrollbar {
+  display: none;
+}
+
+.mapa-panel__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-3);
+  width: 100%;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.mapa-panel__item:hover,
+.mapa-panel__item:focus-visible {
+  background: var(--ev-surface);
+}
+
+.mapa-panel__item--activo {
+  background: var(--ev-brand-subtle);
+}
+
+.mapa-panel__item-icono {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  font-size: 15px;
+}
+
+.mapa-panel__item-cuerpo {
+  min-width: 0;
+  flex: 1;
+}
+
+.mapa-panel__item-nombre {
+  display: block;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-medium);
+  color: var(--ev-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapa-panel__item-meta {
+  display: block;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.mapa-panel__footer {
+  padding: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+  background: var(--ev-surface);
+}
+
+/* ==========================================================================
+   Barra de estado sobre el mapa
+   ========================================================================== */
+
+.mapa-estado {
+  position: absolute;
+  top: var(--ev-space-4);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--ev-z-map-overlay);
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-4);
+  border-radius: var(--ev-radius-pill);
+  background: color-mix(in srgb, var(--ev-surface-raised) 92%, transparent);
+  border: 1px solid var(--ev-border);
+  box-shadow: var(--ev-shadow-md);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  /* De hoja apoyada abajo, como la ficha del evento. `--_hueco-abajo` es lo que
+     la vista tenga ocupado en ese borde —el asomo de su lista de eventos, si
+     está abierta—, para apoyarse encima y no taparlo. */
+  .mapa-panel {
+    top: auto;
+    left: var(--ev-space-3);
+    right: var(--ev-space-3);
+    bottom: calc(var(--ev-space-3) + var(--_hueco-abajo, 0px));
+    width: auto;
+    max-height: 55%;
+  }
+}
+
+/* ==========================================================================
+   El modo «dónde publicar»
+   ==========================================================================
+   Tres familias visuales a la vez y ni una más: las celdas del año al fondo
+   (geometría de MapLibre, ver `MapaEventos`), los pines de eventos atenuados en
+   medio y los candidatos encima. La cuarta familia volvería el mapa ilegible.
+   ========================================================================== */
+
+/* Los eventos ajenos bajan a contexto, no desaparecen.
+
+   Dos motivos, uno por modo. En «dónde publicar», la pregunta cambió de «qué
+   puedo hacer» a «dónde publico», y ahí lo de otros importa como competencia:
+   quitarlos escondería la mitad de la respuesta. Al confirmar la ubicación de un
+   evento nuevo, lo único que se está decidiendo es si el pin está en el sitio, y
+   los demás pines compiten con él por la mirada — y por los píxeles, cuando el
+   lugar elegido ya tiene eventos. */
+.mapa--atenuado .mapa-pin,
+.mapa--atenuado .mapa-cluster,
+.mapa--atenuado .mapa-pila {
+  opacity: 0.35;
+  transition: opacity var(--ev-dur) var(--ev-ease);
+}
+
+.mapa--atenuado .mapa-pin--activo {
+  opacity: 1;
+}
+
+/*
+   Un candidato. **Anillo con número, no gota**: la forma es lo que lo distingue
+   de un evento, no el color. Si solo cambiara de color se leería como un evento
+   de una categoría que no conoces.
+
+   En lima, que es el token de «la acción principal» y «esto es lo que estás
+   mirando». Es el único sitio del mapa donde se gasta el acento, y por eso mismo
+   no se gasta en publicidad.
+*/
+.mapa-spot {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 3px solid var(--ev-surface);
+  border-radius: 50%;
+  background: var(--ev-accent);
+  color: var(--ev-accent-on);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--ev-shadow-md);
+  cursor: pointer;
+  transition:
+    transform var(--ev-dur) var(--ev-ease-spring),
+    opacity var(--ev-dur) var(--ev-ease);
+}
+
+.mapa-spot:hover,
+.mapa-spot:focus-visible {
+  transform: scale(1.12);
+}
+
+.mapa-spot--elegido {
+  transform: scale(1.18);
+  box-shadow: var(--ev-shadow-lg);
+}
+
+/* Elegir uno apaga los otros: la selección del mapa y la de la leyenda son la
+   misma, así que el mapa tiene que decir cuál se está explicando. */
+.mapa-spot--apagado {
+  opacity: 0.4;
+}
+
+/* --------------------------------------------------------------------------
+   El pin de un lugar propuesto
+
+   Sustituyó a una retícula fija en el centro con la que el punto se colocaba a
+   ojo. El cambio no es de estilo: con la retícula, el nombre lo escribía una
+   persona y la coordenada la ponía otra mano, así que «Cómo llegar» podía mandar
+   a la gente a un sitio distinto del que decía el evento.
+
+   Va **en punteado y sin icono de categoría**: es una propuesta, no un evento.
+   Si se pareciera a un pin normal, en el paso de confirmar habría en el mapa un
+   evento más que no existe.
+   -------------------------------------------------------------------------- */
+.mapa-propuesto {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px dashed var(--ev-accent);
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  background: color-mix(in srgb, var(--ev-accent) 24%, var(--ev-surface));
+  color: var(--ev-text);
+  box-shadow: var(--ev-shadow-lg);
+  animation: mapa-propuesto-entra var(--ev-dur) var(--ev-ease-spring);
+}
+
+.mapa-propuesto i {
+  transform: rotate(45deg);
+  font-size: 17px;
+  line-height: 1;
+}
+
+/* Entra con un rebote: es la respuesta a «Ir a la ubicación», y sin movimiento no
+   se sabe si el mapa ya llegó o todavía se está moviendo. */
+@keyframes mapa-propuesto-entra {
+  from {
+    opacity: 0;
+    transform: rotate(-45deg) scale(0.5) translateY(-12px);
+  }
+}

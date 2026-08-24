@@ -1,0 +1,371 @@
+/* ============================================================================
+   Eventus — tokens de diseño
+   ----------------------------------------------------------------------------
+   Fuente única de verdad para color, forma, espaciado, movimiento y apilado.
+   Ningún componente debe escribir un color, un radio ni un z-index a mano.
+
+   Paleta: azul profundo + lima.
+   El modo oscuro se activa con data-bs-theme="dark" en <html> (soporte nativo
+   de Bootstrap 5.3), así que los componentes de Bootstrap que ya están en uso
+   cambian de tema sin tocar su markup.
+   ========================================================================== */
+
+:root {
+  /* --- Marca ------------------------------------------------------------- */
+  --ev-brand: #1e3a8a;
+  --ev-brand-hover: #1b3378;
+  --ev-brand-active: #172c66;
+  --ev-brand-subtle: #e8edf9; /* fondo de badges y chips sobre claro */
+  --ev-brand-on: #ffffff; /* texto sobre --ev-brand */
+
+  --ev-accent: #a3e635;
+  --ev-accent-hover: #8fcf25;
+  --ev-accent-subtle: #f0f9e0;
+  --ev-accent-on: #1a2e05; /* texto sobre --ev-accent; el lima exige texto oscuro */
+
+  /* --- Superficies ------------------------------------------------------- */
+  --ev-bg: #ffffff;
+  --ev-surface: #f5f7fc;
+  --ev-surface-raised: #ffffff;
+  --ev-surface-sunken: #eef1f9;
+  --ev-border: #e2e7f3;
+  --ev-border-strong: #c9d2e6;
+  /* Borde de controles interactivos (inputs, selects, botones outline).
+     Va aparte de --ev-border-strong porque WCAG 1.4.11 exige 3:1 al contorno
+     que identifica un componente, mientras que un separador decorativo está
+     exento. Un solo token para ambos casos obliga a elegir entre incumplir o
+     ensuciar la interfaz con líneas innecesariamente oscuras.
+     Verificado por scripts/verificar-contraste.mjs. */
+  --ev-control-border: #7d89a9;
+  --ev-backdrop: rgb(11 16 32 / 0.55);
+
+  /* --- Texto ------------------------------------------------------------- */
+  --ev-text: #0b1020;
+  --ev-text-muted: #5a6480;
+  --ev-text-subtle: #8b94ad;
+  --ev-text-on-brand: #ffffff;
+
+  /* --- Semánticos -------------------------------------------------------- */
+  /* green-800 en vez de green-700: el 700 se quedaba en 4.49 sobre su propio
+     fondo sutil, justo por debajo del 4.5 que exige AA. */
+  --ev-success: #166534;
+  --ev-success-subtle: #e7f6ec;
+  --ev-warning: #b45309;
+  --ev-warning-subtle: #fdf2e3;
+  --ev-danger: #b91c1c;
+  --ev-danger-subtle: #fdeaea;
+  --ev-info: #1d4ed8;
+  --ev-info-subtle: #e8eefb;
+
+  /* --- Promocionado ------------------------------------------------------
+     Un evento por el que su organizador pagó.
+
+     **La tarjeta se invierte respecto de lo que la rodea.** En claro, sobre
+     superficies casi blancas, es azul de marca; en oscuro, sobre superficies
+     casi negras, es casi blanca. No es «azul en claro y blanco en oscuro» por
+     capricho de cada tema: es la misma regla —darle la vuelta al contraste—,
+     que es lo que la hace destacar en una lista de tarjetas iguales sin
+     inventar un color nuevo por tema.
+
+     Ojo: en oscuro **no** vale `--ev-brand`, que ahí es azul claro. Por eso
+     estos son tokens propios y no un alias.
+
+     `--ev-oro` es la medalla, y **solo la medalla**. Es el único color de todo
+     el proyecto que no sale de azul + lima, y existe porque el oro es lo que la
+     gente ya lee como «esto es especial» sin que nadie se lo explique. Su
+     alcance está escrito aquí a propósito: si aparece en cualquier otro sitio,
+     deja de significar «pagado» y no significa nada. */
+  --ev-promo: #1e3a8a;
+  --ev-promo-on: #ffffff;
+  /* Texto secundario dentro de la tarjeta invertida. No se puede usar
+     `--ev-text-muted`: está calculado contra superficies claras. */
+  --ev-promo-muted: #c3cee9;
+  --ev-promo-border: #16295f;
+  --ev-oro: #e0a82e;
+  --ev-oro-on: #2b1d00;
+
+  /* --- Categorías de evento ---------------------------------------------
+     Serie cualitativa para marcadores del mapa y badges. Distinguible en
+     ambos temas y ordenada para que colores vecinos no se confundan. */
+  --ev-cat-1: #2563eb;
+  --ev-cat-2: #7c3aed;
+  --ev-cat-3: #0891b2;
+  /* El ámbar claro (#ca8a04) no llegaba a 3:1 sobre la superficie hundida.
+     Este tono sigue leyéndose como dorado y no se confunde con el naranja
+     de --ev-cat-7. */
+  --ev-cat-4: #a16207;
+  --ev-cat-5: #db2777;
+  --ev-cat-6: #059669;
+  --ev-cat-7: #ea580c;
+  --ev-cat-8: #4f46e5;
+
+  /* --- Forma ------------------------------------------------------------- */
+  --ev-radius-xs: 6px;
+  --ev-radius-sm: 8px;
+  --ev-radius: 14px;
+  --ev-radius-lg: 20px;
+  --ev-radius-pill: 999px;
+
+  /* --- Espaciado (escala de 4 px) ---------------------------------------- */
+  --ev-space-1: 4px;
+  --ev-space-2: 8px;
+  --ev-space-3: 12px;
+  --ev-space-4: 16px;
+  --ev-space-5: 20px;
+  --ev-space-6: 24px;
+  --ev-space-8: 32px;
+  --ev-space-10: 40px;
+  --ev-space-12: 48px;
+  --ev-space-16: 64px;
+
+  /* --- Sombras ----------------------------------------------------------- */
+  --ev-shadow-sm: 0 1px 2px rgb(11 16 32 / 0.06), 0 1px 3px rgb(11 16 32 / 0.08);
+  --ev-shadow-md: 0 2px 4px rgb(11 16 32 / 0.06), 0 4px 16px rgb(11 16 32 / 0.1);
+  --ev-shadow-lg: 0 4px 8px rgb(11 16 32 / 0.08), 0 12px 32px rgb(11 16 32 / 0.14);
+  --ev-shadow-focus: 0 0 0 3px rgb(30 58 138 / 0.28);
+
+  /* --- Tipografía -------------------------------------------------------- */
+  --ev-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  --ev-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", monospace;
+  /* Solo para el logotipo. La interfaz no se escribe en Outfit: el kit de
+     marca fija esta letra para la palabra «EVENTUS» y nada más. La carga
+     src/marca/marca.css, que es donde vive la marca entera. */
+  --ev-font-marca: "Outfit", "Helvetica Neue", Arial, sans-serif;
+
+  --ev-text-xs: 0.75rem; /* 12px */
+  --ev-text-sm: 0.875rem; /* 14px */
+  --ev-text-base: 1rem; /* 16px */
+  --ev-text-lg: 1.125rem; /* 18px */
+  --ev-text-xl: 1.375rem; /* 22px */
+  --ev-text-2xl: 1.75rem; /* 28px */
+  --ev-text-3xl: 2.25rem; /* 36px */
+
+  --ev-leading-tight: 1.2;
+  --ev-leading: 1.55;
+
+  --ev-weight-normal: 400;
+  --ev-weight-medium: 500;
+  --ev-weight-semibold: 600;
+  --ev-weight-bold: 700;
+
+  /* --- Movimiento -------------------------------------------------------- */
+  --ev-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ev-ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ev-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ev-dur-fast: 120ms;
+  --ev-dur: 200ms;
+  --ev-dur-slow: 320ms;
+
+  /* --- Apilado ----------------------------------------------------------
+     Escala única. Reemplaza los z-index sueltos (1000, 1999, 2000, 2050,
+     3000 y dos 9999) que hoy están repartidos entre CSS y estilos inline.
+     Los valores se alinean con la escala de Bootstrap 5.3 para que sus
+     componentes convivan sin sorpresas:
+       dropdown 1000 · sticky 1020 · fixed 1030 · offcanvas 1045
+       modal 1055 · popover 1070 · tooltip 1080                            */
+  --ev-z-map: 1;
+  --ev-z-map-overlay: 400; /* controles y paneles flotando sobre el mapa */
+  --ev-z-dropdown: 1000;
+  --ev-z-header: 1030;
+  --ev-z-drawer-backdrop: 1040;
+  --ev-z-drawer: 1045;
+  --ev-z-modal-backdrop: 1050;
+  --ev-z-modal: 1055;
+  --ev-z-popover: 1070;
+  --ev-z-toast: 1090;
+  /* La portada de arranque. Es el único peldaño por encima del aviso flotante:
+     mientras dura no hay nada detrás que mirar, ni nada de lo que avisar. */
+  --ev-z-portada: 1100;
+
+  /* --- Superficie del mapa -----------------------------------------------
+     Consumidos por scripts/generar-estilos-mapa.mjs para derivar los
+     estilos de MapLibre, de modo que el mapa y la interfaz compartan paleta. */
+  --ev-map-land: #f5f7fc;
+  --ev-map-water: #dbe7fa;
+  --ev-map-green: #e9f0e2;
+  --ev-map-building: #eaeef7;
+  --ev-map-road: #ffffff;
+}
+
+/* ========================================================================= */
+
+[data-bs-theme="dark"] {
+  /* --- Marca ------------------------------------------------------------- */
+  --ev-brand: #60a5fa;
+  --ev-brand-hover: #7db6fb;
+  --ev-brand-active: #93c3fc;
+  --ev-brand-subtle: #16233d;
+  --ev-brand-on: #08101f; /* el azul claro exige texto oscuro encima */
+
+  --ev-accent: #bef264;
+  --ev-accent-hover: #cbf584;
+  --ev-accent-subtle: #1e2a12;
+  --ev-accent-on: #14200a;
+
+  /* --- Superficies ------------------------------------------------------- */
+  --ev-bg: #0b1020;
+  --ev-surface: #141b31;
+  --ev-surface-raised: #1a2340;
+  --ev-surface-sunken: #080d19;
+  --ev-border: #253352;
+  --ev-border-strong: #36456b;
+  --ev-control-border: #55658f;
+  --ev-backdrop: rgb(2 5 12 / 0.7);
+
+  /* --- Texto ------------------------------------------------------------- */
+  --ev-text: #e8ecf7;
+  --ev-text-muted: #96a1bf;
+  --ev-text-subtle: #6b7799;
+  --ev-text-on-brand: #08101f;
+
+  /* --- Semánticos -------------------------------------------------------- */
+  --ev-success: #4ade80;
+  --ev-success-subtle: #12251a;
+  --ev-warning: #fbbf24;
+  --ev-warning-subtle: #2a2110;
+  --ev-danger: #f87171;
+  --ev-danger-subtle: #2d1618;
+  --ev-info: #60a5fa;
+  --ev-info-subtle: #16233d;
+
+  /* --- Promocionado ------------------------------------------------------
+     La misma regla, dada la vuelta: aquí lo que rodea es oscuro, así que la
+     tarjeta pagada es la clara. */
+  --ev-promo: #e8ecf7;
+  --ev-promo-on: #0b1020;
+  --ev-promo-muted: #4a5573;
+  --ev-promo-border: #b9c3dc;
+  /* El oro es claro en los dos temas y su icono siempre oscuro. Se intentó al
+     revés —oro oscuro con icono claro en tema claro— y no llegaba al 4.5:
+     medido, 3.82. El oro es un color claro por naturaleza y forzarlo a llevar
+     texto claro es pelear con él. Lo que lo separa del fondo no es su tono, es
+     el aro; igual que en los pines del mapa. */
+  --ev-oro: #f2c14e;
+  --ev-oro-on: #2b1d00;
+
+  /* --- Categorías de evento ---------------------------------------------
+     Aclaradas para mantener contraste sobre el fondo oscuro. */
+  --ev-cat-1: #60a5fa;
+  --ev-cat-2: #a78bfa;
+  --ev-cat-3: #22d3ee;
+  --ev-cat-4: #fbbf24;
+  --ev-cat-5: #f472b6;
+  --ev-cat-6: #34d399;
+  --ev-cat-7: #fb923c;
+  --ev-cat-8: #818cf8;
+
+  /* --- Sombras ----------------------------------------------------------
+     En oscuro las sombras suaves no se ven: se suben opacidad y radio. */
+  --ev-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.3);
+  --ev-shadow-md: 0 2px 4px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.45);
+  --ev-shadow-lg: 0 4px 8px rgb(0 0 0 / 0.45), 0 12px 32px rgb(0 0 0 / 0.55);
+  --ev-shadow-focus: 0 0 0 3px rgb(96 165 250 / 0.4);
+
+  /* --- Superficie del mapa ----------------------------------------------- */
+  --ev-map-land: #0b1020;
+  --ev-map-water: #142445;
+  --ev-map-green: #131f2b;
+  --ev-map-building: #121a2c;
+  --ev-map-road: #222e4a;
+}
+
+/* =========================================================================
+   Puente con Bootstrap 5.3
+   -------------------------------------------------------------------------
+   Bootstrap expone su tema como variables CSS propias. Reasignándolas a
+   nuestros tokens, todo el markup existente (.btn, .card, .form-control,
+   .table, .modal) adopta la paleta sin reescribir una sola clase.
+   ========================================================================= */
+
+:root,
+[data-bs-theme="light"],
+[data-bs-theme="dark"] {
+  --bs-body-bg: var(--ev-bg);
+  --bs-body-color: var(--ev-text);
+  --bs-body-font-family: var(--ev-font);
+  --bs-body-font-size: var(--ev-text-base);
+  --bs-body-line-height: var(--ev-leading);
+
+  --bs-primary: var(--ev-brand);
+  --bs-primary-rgb: 30, 58, 138;
+  --bs-secondary-color: var(--ev-text-muted);
+  --bs-tertiary-bg: var(--ev-surface);
+
+  --bs-border-color: var(--ev-border);
+  --bs-border-radius: var(--ev-radius-sm);
+  --bs-border-radius-sm: var(--ev-radius-xs);
+  --bs-border-radius-lg: var(--ev-radius);
+  --bs-border-radius-xl: var(--ev-radius-lg);
+  --bs-border-radius-pill: var(--ev-radius-pill);
+
+  --bs-link-color: var(--ev-brand);
+  --bs-link-hover-color: var(--ev-brand-hover);
+
+  --bs-emphasis-color: var(--ev-text);
+  --bs-heading-color: var(--ev-text);
+}
+
+[data-bs-theme="dark"] {
+  --bs-primary-rgb: 96, 165, 250;
+}
+
+/* Bootstrap usa --bs-border-color tanto para separadores como para el contorno
+   de los campos, así que no se puede satisfacer el 3:1 solo con el token. Estas
+   tres reglas dan a los controles heredados el mismo borde accesible que a los
+   nuestros, sin oscurecer las líneas divisorias de tablas y tarjetas. */
+.form-control,
+.form-select,
+.form-check-input {
+  border-color: var(--ev-control-border);
+}
+
+/* =========================================================================
+   Base
+   ========================================================================= */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* Sin esto, el cambio de tema hace saltar la barra de scroll. */
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--ev-font);
+  font-size: var(--ev-text-base);
+  line-height: var(--ev-leading);
+  color: var(--ev-text);
+  background-color: var(--ev-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  /* El tema no debe cambiar de golpe al pulsar el conmutador. */
+  transition: background-color var(--ev-dur) var(--ev-ease),
+    color var(--ev-dur) var(--ev-ease);
+}
+
+/* Un único anillo de foco para toda la app, solo con teclado. */
+:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 2px;
+  border-radius: var(--ev-radius-xs);
+}
+
+/* Quien pide menos movimiento, recibe menos movimiento. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
