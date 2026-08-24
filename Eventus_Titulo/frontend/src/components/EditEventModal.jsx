@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import AddressSearch from './AddressSearch'
 import { API_BASE } from '../config'
-import { Cargando } from '../marca'
+import Modal from '../ui/Modal'
+import Button from '../ui/Button'
+import Field from '../ui/Field'
 
 // Convierte un datetime ISO a formato datetime-local (YYYY-MM-DDTHH:MM)
 const toDatetimeLocal = (isoString) => {
@@ -74,118 +76,141 @@ const EditEventModal = ({ event, onClose, onEventUpdated, categories }) => {
   }
 
   return (
-    <div className="modal d-block overlay-anim-enter" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2100 }}>
-      <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content" style={{ maxHeight: '90vh' }}>
-
-          <div className="modal-header flex-shrink-0">
-            <h5 className="modal-title">
-              <i className="bi bi-pencil me-2"></i>Editar Evento
-            </h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
+    <Modal
+      title="Editar evento"
+      size="lg"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
+      footer={
+        <>
+          <Button variant="ghost" type="button" onClick={onClose} disabled={loading}>
+            Cancelar
+          </Button>
+          <Button type="submit" form="form-editar-evento" icon="check-lg" loading={loading}>
+            {loading ? 'Guardando…' : 'Guardar cambios'}
+          </Button>
+        </>
+      }
+    >
+      <form id="form-editar-evento" onSubmit={handleSubmit}>
+        {error && (
+          <div className="alert alert-danger py-2" role="alert">
+            <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
+            {error}
           </div>
+        )}
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', flex: 1 }}>
-            <div className="modal-body" style={{ overflowY: 'auto' }}>
-              {error && (
-                <div className="alert alert-danger py-2">
-                  <i className="bi bi-exclamation-triangle me-2"></i>{error}
-                </div>
-              )}
+      <Field
+        label="Nombre del evento"
+        name="name"
+        value={formData.name}
+        onChange={handleChange}
+        minLength={5}
+        maxLength={200}
+        requerido
+      />
 
-              <div className="mb-3">
-                <label className="form-label fw-semibold">Nombre del evento <span className="text-danger">*</span></label>
-                <input
-                  type="text" className="form-control" name="name"
-                  value={formData.name} onChange={handleChange}
-                  minLength={5} maxLength={200} required
-                />
-              </div>
+      <Field
+        label="Descripción"
+        as="textarea"
+        name="description"
+        rows={3}
+        value={formData.description}
+        onChange={handleChange}
+        minLength={20}
+        requerido
+      />
 
-              <div className="mb-3">
-                <label className="form-label fw-semibold">Descripción <span className="text-danger">*</span></label>
-                <textarea
-                  className="form-control" name="description" rows={3}
-                  value={formData.description} onChange={handleChange}
-                  minLength={20} required
-                />
-              </div>
+      <div className="row">
+        <div className="col-md-6">
+          <Field
+            label="Fecha y hora"
+            type="datetime-local"
+            name="date"
+            value={formData.date}
+            onChange={handleChange}
+            max={maxDatetime}
+            requerido
+          />
+        </div>
+        <div className="col-md-6">
+          {/*
+            La categoría es obligatoria desde el 24 de agosto de 2026, y aquí
+            había una opción «Sin categoría» que el backend ahora rechaza con
+            un 422. Dejar en un formulario una opción que el servidor no acepta
+            es garantizar que alguien la elija y no entienda el error.
 
-              <div className="row mb-3">
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold">Fecha y hora <span className="text-danger">*</span></label>
-                  <input
-                    type="datetime-local" className="form-control" name="date"
-                    value={formData.date} onChange={handleChange}
-                    max={maxDatetime} required
-                  />
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold">Categoría</label>
-                  <select className="form-select" name="category_id" value={formData.category_id} onChange={handleChange}>
-                    <option value="">Sin categoría</option>
-                    {categories.map(c => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-semibold">Ubicación <span className="text-danger">*</span></label>
-                <AddressSearch
-                  value={formData.location}
-                  onChange={handleAddressSelect}
-                  placeholder="Busca el lugar del evento..."
-                />
-                <div className="form-text text-muted">
-                  Escribe el nombre del lugar y selecciona una sugerencia para actualizar la ubicación.
-                </div>
-              </div>
-
-              {formData.latitude && formData.longitude && (
-                <div className="alert alert-success py-2 mb-3 small">
-                  <i className="bi bi-geo-alt-fill me-2"></i>
-                  Ubicación — lat: <strong>{Number(formData.latitude).toFixed(5)}</strong>, lng: <strong>{Number(formData.longitude).toFixed(5)}</strong>
-                </div>
-              )}
-
-              <div className="row mb-3">
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold">Capacidad máxima <span className="text-muted fw-normal">(opcional)</span></label>
-                  <input
-                    type="number" className="form-control" name="max_attendees"
-                    value={formData.max_attendees} onChange={handleChange} min={1}
-                    placeholder="Sin límite"
-                  />
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold">URL de imagen <span className="text-muted fw-normal">(opcional)</span></label>
-                  <input
-                    type="url" className="form-control" name="image_url"
-                    value={formData.image_url} onChange={handleChange}
-                    placeholder="https://..."
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading}>
-                Cancelar
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading
-                  ? <><Cargando size="1.15em" className="me-2" />Guardando...</>
-                  : <><i className="bi bi-check-lg me-2"></i>Guardar cambios</>
-                }
-              </button>
-            </div>
-          </form>
-
+            Y no es un capricho del backend: la categoría gobierna el ícono y
+            el color del pin en el mapa, el filtro de la búsqueda, y es una de
+            las variables del modelo de recomendación.
+          */}
+          <Field
+            label="Categoría"
+            as="select"
+            name="category_id"
+            value={formData.category_id}
+            onChange={handleChange}
+            requerido
+          >
+            <option value="">Selecciona una categoría…</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </Field>
         </div>
       </div>
-    </div>
+
+      <div className="ev-field">
+        <label className="ev-field__label">
+          Ubicación
+          <span className="ev-field__requerido" aria-hidden="true">*</span>
+          <span className="ev-sr-only">(obligatorio)</span>
+        </label>
+        <AddressSearch
+          value={formData.location}
+          onChange={handleAddressSelect}
+          placeholder="Busca el lugar del evento…"
+        />
+        <span className="ev-field__ayuda">
+          Escribe el nombre del lugar y elige una sugerencia para fijar la ubicación.
+        </span>
+      </div>
+
+      {formData.latitude && formData.longitude && (
+        <div className="alert alert-success py-2 mb-3 small">
+          <i className="bi bi-geo-alt-fill me-2" aria-hidden="true" />
+          Ubicación — lat: <strong>{Number(formData.latitude).toFixed(5)}</strong>, lng:{' '}
+          <strong>{Number(formData.longitude).toFixed(5)}</strong>
+        </div>
+      )}
+
+      <div className="row">
+        <div className="col-md-6">
+          <Field
+            label="Aforo máximo"
+            type="number"
+            name="max_attendees"
+            value={formData.max_attendees}
+            onChange={handleChange}
+            min={1}
+            placeholder="Sin límite"
+            ayuda="Si lo pones, quien diga que va no podrá pasar de este número"
+          />
+        </div>
+        <div className="col-md-6">
+          <Field
+            label="URL de imagen"
+            type="url"
+            name="image_url"
+            value={formData.image_url}
+            onChange={handleChange}
+            placeholder="https://…"
+            ayuda="Opcional"
+          />
+        </div>
+      </div>
+      </form>
+    </Modal>
   )
 }
 

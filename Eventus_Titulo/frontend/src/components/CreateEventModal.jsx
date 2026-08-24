@@ -3,7 +3,9 @@ import { useAuth } from '../context/AuthContext'
 import AddressSearch from './AddressSearch'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
-import { Cargando } from '../marca'
+import Modal from '../ui/Modal'
+import Button from '../ui/Button'
+import Field from '../ui/Field'
 
 const EMPTY_FORM = {
   name: '',
@@ -90,142 +92,143 @@ const CreateEventModal = ({ isOpen, onClose, onEventCreated, categories }) => {
   if (!shouldRender) return null
 
   return (
-    <div
-      className={`modal d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+    <Modal
+      title="Crear evento"
+      size="lg"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
+      footer={
+        <>
+          <Button variant="ghost" type="button" onClick={onClose} disabled={loading}>
+            Cancelar
+          </Button>
+          {/* `accent` porque publicar es LA acción de esta pantalla, igual que
+              en el menú lateral. */}
+          <Button variant="accent" type="submit" form="form-crear-evento" icon="plus-circle" loading={loading}>
+            {loading ? 'Creando…' : 'Crear evento'}
+          </Button>
+        </>
+      }
     >
-      <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content" style={{ maxHeight: '90vh' }}>
-
-          <div className="modal-header flex-shrink-0">
-            <h5 className="modal-title">
-              <i className="bi bi-plus-circle me-2"></i>Crear Evento
-            </h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
+      <form id="form-crear-evento" onSubmit={handleSubmit}>
+        {error && (
+          <div className="alert alert-danger py-2" role="alert">
+            <i className="bi bi-exclamation-triangle me-2" aria-hidden="true" />
+            {error}
           </div>
+        )}
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', flex: 1 }}>
-            <div className="modal-body" style={{ overflowY: 'auto' }}>
-              {error && (
-                <div className="alert alert-danger py-2">
-                  <i className="bi bi-exclamation-triangle me-2"></i>{error}
-                </div>
-              )}
+        <Field
+          label="Nombre del evento"
+          name="name"
+          value={formData.name}
+          onChange={handleChange}
+          placeholder="Ej: Festival de Verano 2026"
+          minLength={5}
+          maxLength={200}
+          requerido
+        />
 
-              <div className="mb-3">
-                <label className="form-label fw-semibold">
-                  Nombre del evento <span className="text-danger">*</span>
-                </label>
-                <input
-                  type="text" className="form-control" name="name"
-                  value={formData.name} onChange={handleChange}
-                  placeholder="Ej: Festival de Verano 2026"
-                  minLength={5} maxLength={200} required
-                />
-              </div>
+        <Field
+          label="Descripción"
+          as="textarea"
+          name="description"
+          rows={3}
+          value={formData.description}
+          onChange={handleChange}
+          minLength={20}
+          requerido
+          ayuda="Mínimo 20 caracteres"
+        />
 
-              <div className="mb-3">
-                <label className="form-label fw-semibold">
-                  Descripción <span className="text-danger">*</span>
-                </label>
-                <textarea
-                  className="form-control" name="description" rows={3}
-                  value={formData.description} onChange={handleChange}
-                  placeholder="Describe el evento, qué incluye, a quién va dirigido..."
-                  minLength={20} required
-                />
-                <div className={`form-text ${formData.description.length < 20 && formData.description.length > 0 ? 'text-danger' : 'text-muted'}`}>
-                  {formData.description.length}/20 mínimo
-                </div>
-              </div>
-
-              <div className="row mb-3">
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold">
-                    Fecha y hora <span className="text-danger">*</span>
-                  </label>
-                  <input
-                    type="datetime-local" className="form-control" name="date"
-                    value={formData.date} onChange={handleChange}
-                    min={minDatetime} max={maxDatetime} required
-                  />
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold">Categoría</label>
-                  <select
-                    className="form-select" name="category_id"
-                    value={formData.category_id} onChange={handleChange}
-                  >
-                    <option value="">Sin categoría</option>
-                    {categories.map(c => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-semibold">
-                  Ubicación <span className="text-danger">*</span>
-                </label>
-                <AddressSearch
-                  value={formData.location}
-                  onChange={handleAddressSelect}
-                  placeholder="Ej: Estadio Nacional, Parque Bustamante..."
-                />
-                <div className="form-text text-muted">
-                  Escribe el nombre del lugar y selecciona una sugerencia para fijar la ubicación en el mapa.
-                </div>
-              </div>
-
-              {/* Confirmación de coordenadas */}
-              {formData.latitude && formData.longitude && (
-                <div className="alert alert-success py-2 mb-3 small">
-                  <i className="bi bi-geo-alt-fill me-2"></i>
-                  Ubicación fijada — lat: <strong>{formData.latitude.toFixed(5)}</strong>, lng: <strong>{formData.longitude.toFixed(5)}</strong>
-                </div>
-              )}
-
-              <div className="row mb-3">
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold">
-                    Capacidad máxima <span className="text-muted fw-normal">(opcional)</span>
-                  </label>
-                  <input
-                    type="number" className="form-control" name="max_attendees"
-                    value={formData.max_attendees} onChange={handleChange}
-                    placeholder="Sin límite" min={1}
-                  />
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold">
-                    URL de imagen <span className="text-muted fw-normal">(opcional)</span>
-                  </label>
-                  <input
-                    type="url" className="form-control" name="image_url"
-                    value={formData.image_url} onChange={handleChange}
-                    placeholder="https://..."
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="modal-footer flex-shrink-0">
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading}>
-                Cancelar
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading
-                  ? <><Cargando size="1.15em" className="me-2" />Creando...</>
-                  : <><i className="bi bi-plus-circle me-2"></i>Crear Evento</>
-                }
-              </button>
-            </div>
-          </form>
-
+        <div className="row">
+          <div className="col-md-6">
+            <Field
+              label="Fecha y hora"
+              type="datetime-local"
+              name="date"
+              value={formData.date}
+              onChange={handleChange}
+              min={minDatetime}
+              max={maxDatetime}
+              requerido
+              ayuda="Desde una hora a partir de ahora"
+            />
+          </div>
+          <div className="col-md-6">
+            {/*
+              La categoría es obligatoria desde el 24 de agosto de 2026. Aquí
+              había una opción «Sin categoría» que el backend ahora rechaza con
+              un 422: dejar en un formulario una opción que el servidor no acepta
+              es garantizar que alguien la elija y no entienda el error.
+            */}
+            <Field
+              label="Categoría"
+              as="select"
+              name="category_id"
+              value={formData.category_id}
+              onChange={handleChange}
+              requerido
+            >
+              <option value="">Selecciona una categoría…</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Field>
+          </div>
         </div>
-      </div>
-    </div>
+
+        <div className="ev-field">
+          <label className="ev-field__label">
+            Ubicación
+            <span className="ev-field__requerido" aria-hidden="true">*</span>
+            <span className="ev-sr-only">(obligatorio)</span>
+          </label>
+          <AddressSearch
+            value={formData.location}
+            onChange={handleAddressSelect}
+            placeholder="Busca el lugar del evento…"
+          />
+          <span className="ev-field__ayuda">
+            Escribe el nombre del lugar y elige una sugerencia para fijar la ubicación.
+          </span>
+        </div>
+
+        {formData.latitude && formData.longitude && (
+          <div className="alert alert-success py-2 mb-3 small">
+            <i className="bi bi-geo-alt-fill me-2" aria-hidden="true" />
+            Ubicación — lat: <strong>{Number(formData.latitude).toFixed(5)}</strong>, lng:{' '}
+            <strong>{Number(formData.longitude).toFixed(5)}</strong>
+          </div>
+        )}
+
+        <div className="row">
+          <div className="col-md-6">
+            <Field
+              label="Aforo máximo"
+              type="number"
+              name="max_attendees"
+              value={formData.max_attendees}
+              onChange={handleChange}
+              min={1}
+              placeholder="Sin límite"
+              ayuda="Si lo pones, quien diga que va no podrá pasar de este número"
+            />
+          </div>
+          <div className="col-md-6">
+            <Field
+              label="URL de imagen"
+              type="url"
+              name="image_url"
+              value={formData.image_url}
+              onChange={handleChange}
+              placeholder="https://…"
+              ayuda="Opcional"
+            />
+          </div>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
