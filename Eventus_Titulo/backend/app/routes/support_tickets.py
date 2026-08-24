@@ -116,7 +116,14 @@ def get_ticket_detail(
     db: Session = Depends(get_db)
 ):
     """Obtener detalles de un ticket específico"""
-    ticket = SupportTicketService.get_ticket_by_id(db, ticket_id, current_user.id)
+    # Un administrador puede abrir cualquier ticket; el resto, solo los propios.
+    #
+    # `get_ticket_by_id` ya contemplaba el caso —con `user_id=None` no filtra por
+    # dueño— pero la ruta pasaba siempre `current_user.id`, así que el panel de
+    # administración podía listar los tickets y no abrir ninguno: 404 incluso
+    # para el admin.
+    dueño = None if current_user.is_admin else current_user.id
+    ticket = SupportTicketService.get_ticket_by_id(db, ticket_id, dueño)
     
     if not ticket:
         raise HTTPException(
