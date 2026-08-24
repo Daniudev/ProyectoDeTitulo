@@ -1,0 +1,279 @@
+"""
+Catálogos y azar del generador de datos, portados del prototipo.
+
+Port de `Eventus.v0.1/Eventus/frontend/src/prototipo/datos.js:630-960`. Lo que
+está aquí no son datos de relleno: es **la señal que el modelo de Machine
+Learning tiene que recuperar**, y por eso se porta en vez de reinventarse.
+
+------------------------------------------------------------------------
+Qué señal hay sembrada, y por qué importa
+------------------------------------------------------------------------
+La afirmación que el recomendador tiene que ser capaz de descubrir por su cuenta,
+sin que nadie se la diga, es esta:
+
+    la música funciona en el eje centro-Ñuñoa
+    la gastronomía funciona en las plazas de la periferia
+
+Está sembrada en `LUGARES_HISTORICOS` a través de dos campos: `afines`, que dice
+para qué categorías es bueno cada recinto, y `calidad`, que es la nota media que
+van a tener sus reseñas. Un evento de una categoría que no es la del recinto sale
+peor —eso es `AJENO`— y **ahí está toda la gracia**: si todo recinto bueno fuera
+bueno para todo, la frase de arriba sería falsa en los datos y el modelo no podría
+descubrirla porque no estaría.
+
+Los tres últimos recintos son **zonas fallidas**: mucha actividad y malas reseñas.
+Sin ellas el recomendador solo sabría premiar densidad, que es justo el error que
+se quiere poder demostrar.
+
+------------------------------------------------------------------------
+La separación que hace válido todo el ejercicio
+------------------------------------------------------------------------
+`afinidad` y `calidad` son **latentes**: se usan para generar, y el modelo no las
+recibe nunca como columna. Si `afinidad` entrara como variable de entrada, el
+«modelo» sería una tabla de consulta y no habría nada demostrado. El modelo solo
+verá categoría, celda, mes, día, franja, aforo, antelación y densidad histórica.
+
+Es el punto 1 de las siete decisiones de §2.1 del plan maestro, y es el que no se
+recorta ni aunque falte tiempo.
+
+------------------------------------------------------------------------
+El azar es el mismo método, pero NO la misma secuencia
+------------------------------------------------------------------------
+`Azar` usa la misma recurrencia y las mismas constantes que `datos.js`, pero
+**produce números distintos**, y conviene saberlo antes de que alguien lo tome
+por un fallo.
+
+Comprobado ejecutando los dos el 23 de agosto de 2026: divergen desde el segundo
+valor.
+
+    JS      0.977482449719  0.482034206615  0.363267421892 ...
+    Python  0.977482450650  0.509762799139  0.921842832548 ...
+
+El motivo es que `semilla * 1103515245` llega a ~2,4·10^18, y JavaScript no tiene
+enteros de 64 bits: todo son flotantes de doble precisión, exactos solo hasta
+2^53 ≈ 9·10^15. **El generador del prototipo pierde precisión en cada
+multiplicación.** Python usa enteros de precisión arbitraria, así que aquí la
+aritmética es exacta y la secuencia es la correcta.
+
+No se replica el error a propósito. Replicarlo solo tendría sentido si hiciera
+falta paridad evento a evento con el prototipo, y no hace falta: lo que sí tiene
+que dar exactamente lo mismo en los dos lenguajes es `geo.py` / `geo.js` —la
+clave de celda de la rejilla— y eso es aritmética entera pequeña, con un test de
+paridad dedicado en la semana 7 (§2.7 del plan).
+
+Lo que sí se conserva es lo que importa: **dentro de Python, la misma semilla da
+siempre los mismos datos.**
+"""
+from __future__ import annotations
+
+# ---------------------------------------------------------------------------
+# Azar reproducible
+# ---------------------------------------------------------------------------
+
+class Azar:
+    """
+    El generador congruencial lineal de `datos.js`, con aritmética exacta.
+
+    Mismas constantes que el prototipo (1103515245, 12345, máscara de 31 bits) y
+    misma recurrencia, pero **no la misma secuencia**: en Python los enteros son
+    exactos y en JavaScript esa multiplicación pierde precisión. Ver la nota de
+    la cabecera del módulo, con los dos primeros valores de cada uno.
+
+    No se usa `random.Random` porque la recurrencia se quiere explícita y legible
+    en tres líneas: es una de las cosas que hay que poder explicar en la defensa,
+    y «usé la librería estándar» no explica por qué los datos son reproducibles.
+    """
+
+    def __init__(self, semilla: int = 20260805):
+        self.semilla = semilla
+
+    def siguiente(self) -> float:
+        """Un flotante en [0, 1), como `azar()` en el prototipo."""
+        self.semilla = (self.semilla * 1103515245 + 12345) & 0x7FFFFFFF
+        return self.semilla / 0x7FFFFFFF
+
+    def entre(self, a: int, b: int) -> int:
+        """Un entero entre a y b, los dos incluidos."""
+        return a + int(self.siguiente() * (b - a + 1))
+
+    def uno(self, lista):
+        """Un elemento de la lista."""
+        return lista[int(self.siguiente() * len(lista))]
+
+
+# ---------------------------------------------------------------------------
+# El mapeo de categorías, que es la única traducción del port
+# ---------------------------------------------------------------------------
+
+# El prototipo tiene 6 categorías con ids 1-6; el proyecto de título tiene 8 con
+# otros nombres. Esta tabla es la traducción, y está en un solo sitio para que
+# cambiarla cueste una línea.
+#
+# `Teatro` (id 6) es el caso que hay que mirar con cuidado. No existe en nuestras
+# 8 categorías, y es **el caso de soporte pobre sembrado a propósito**: sus dos
+# recintos hacen 3 y 1 evento al año, y eso es lo que permite enseñar la pantalla
+# de «no hay historia suficiente para recomendar aquí», que es la que más
+# credibilidad da. Fusionarlo con «Arte y Cultura» —que tiene recintos con 18 y 27
+# eventos al año— borraría ese caso.
+#
+# Se mapea a «Familiar», que no tiene ningún otro recinto sembrado y por tanto
+# conserva el soporte pobre. Y encaja con los nombres del prototipo: «Función
+# familiar» es literalmente uno de los cuatro nombres de Teatro.
+#
+# «Educación» y «Negocios» quedan sin ningún recinto, y eso también es
+# deliberado: son el caso de **cero observaciones**, que el plan pide tener junto
+# al de 3 y al de 30 (§2.1, punto 5: heterogeneidad del soporte).
+CATEGORIA_DEL_PROTOTIPO = {
+    1: "Música",
+    2: "Deportes",
+    3: "Arte y Cultura",
+    4: "Gastronomía",
+    5: "Tecnología",
+    6: "Familiar",       # era «Teatro»: ver la nota de arriba
+}
+
+
+# ---------------------------------------------------------------------------
+# Recintos
+# ---------------------------------------------------------------------------
+
+# `cats` es una bolsa **con repetición**: la categoría de cada evento se saca de
+# ahí, así que repetir un id es subirle el peso. `afines` dice para qué categorías
+# el recinto es bueno de verdad. `por_ano` es cuántos eventos hace al año.
+# `calidad` es la nota media que tendrán sus reseñas.
+LUGARES_HISTORICOS = [
+    # Eje centro-Ñuñoa: aquí la música funciona. Señal sembrada.
+    {"n": "Parque O'Higgins, Santiago",        "lat": -33.4649, "lng": -70.6612, "cats": [1, 1, 1, 1, 3, 4], "afines": [1],    "por_ano": 27, "calidad": 4.5},
+    {"n": "Parque Bustamante, Providencia",    "lat": -33.4396, "lng": -70.6338, "cats": [1, 1, 1, 3],       "afines": [1],    "por_ano": 24, "calidad": 4.6},
+    {"n": "Plaza Ñuñoa, Ñuñoa",                "lat": -33.4560, "lng": -70.5966, "cats": [1, 1, 1, 3, 6],    "afines": [1],    "por_ano": 22, "calidad": 4.4},
+    {"n": "Movistar Arena, Santiago",          "lat": -33.4667, "lng": -70.6650, "cats": [1, 1, 1, 2, 5],    "afines": [1],    "por_ano": 20, "calidad": 4.3},
+    {"n": "Parque Forestal, Santiago",         "lat": -33.4351, "lng": -70.6423, "cats": [1, 1, 3, 3],       "afines": [1, 3], "por_ano": 18, "calidad": 4.3},
+    {"n": "Estadio Nacional, Ñuñoa",           "lat": -33.4644, "lng": -70.6103, "cats": [2, 2, 2, 1],       "afines": [2],    "por_ano": 16, "calidad": 4.2},
+
+    # Plazas de la periferia: aquí funciona la gastronomía. La otra señal.
+    {"n": "Plaza de Maipú, Maipú",             "lat": -33.5107, "lng": -70.7580, "cats": [4, 4, 4, 4, 3],    "afines": [4],    "por_ano": 23, "calidad": 4.5},
+    {"n": "Plaza de La Florida, La Florida",   "lat": -33.5292, "lng": -70.5990, "cats": [4, 4, 4, 2],       "afines": [4],    "por_ano": 21, "calidad": 4.4},
+    {"n": "Plaza de Puente Alto, Puente Alto", "lat": -33.6113, "lng": -70.5762, "cats": [4, 4, 4, 1],       "afines": [4],    "por_ano": 19, "calidad": 4.3},
+    {"n": "Plaza de San Bernardo, San Bernardo","lat": -33.5923,"lng": -70.7003, "cats": [4, 4, 4, 2],       "afines": [4],    "por_ano": 15, "calidad": 4.2},
+
+    # Soporte pobre a propósito: cuatro eventos al año entre los dos. Es el caso
+    # que hace falta para poder enseñar «no hay historia suficiente aquí».
+    {"n": "Teatro Municipal, Santiago",        "lat": -33.4394, "lng": -70.6503, "cats": [6],                "afines": [6],    "por_ano": 3,  "calidad": 4.6},
+    {"n": "Teatro Municipal de Macul, Macul",  "lat": -33.4893, "lng": -70.5978, "cats": [6],                "afines": [6],    "por_ano": 1,  "calidad": 4.0},
+
+    # Zonas fallidas: mucha actividad y malas reseñas. Aquí no hay nada afín, y
+    # son la razón de que el recomendador no pueda limitarse a premiar densidad.
+    {"n": "Parque Empresarial de Quilicura, Quilicura", "lat": -33.3671, "lng": -70.7288, "cats": [5, 5, 1, 2], "afines": [], "por_ano": 17, "calidad": 2.3},
+    {"n": "Gimnasio de San Miguel, San Miguel",        "lat": -33.4974, "lng": -70.6512, "cats": [1, 2, 2],    "afines": [], "por_ano": 14, "calidad": 2.4},
+    {"n": "Centro Cívico de Peñalolén, Peñalolén",     "lat": -33.4884, "lng": -70.5432, "cats": [3, 3, 4],    "afines": [], "por_ano": 13, "calidad": 2.6},
+]
+
+# La cola larga: sitios donde se hizo algo una vez y no volvió a pasar.
+#
+# Sin ella, cada celda de la rejilla tendría un recinto recurrente y el caso «no
+# hay ningún sitio con nombre por aquí» no aparecería nunca. No tienen afinidad
+# con nada: un sitio donde se hizo algo una vez no ha demostrado que sirva.
+SUELTOS = [
+    {"n": "Cerro Renca, Renca",                  "lat": -33.4062, "lng": -70.7291},
+    {"n": "Quinta Normal, Santiago",             "lat": -33.4321, "lng": -70.6981},
+    {"n": "Parque Araucano, Las Condes",         "lat": -33.4103, "lng": -70.5680},
+    {"n": "Parque Bicentenario, Vitacura",       "lat": -33.3900, "lng": -70.6000},
+    {"n": "Estación Central, Santiago",          "lat": -33.4593, "lng": -70.6812},
+    {"n": "Vega Central, Recoleta",              "lat": -33.4272, "lng": -70.6449},
+    {"n": "Parque Cerrillos, Cerrillos",         "lat": -33.4972, "lng": -70.7132},
+    {"n": "Plaza de La Cisterna, La Cisterna",   "lat": -33.5324, "lng": -70.6641},
+    {"n": "Ciudad Empresarial, Huechuraba",      "lat": -33.3667, "lng": -70.6392},
+    {"n": "Medialuna de Colina, Colina",         "lat": -33.2018, "lng": -70.6742},
+    {"n": "Plaza de Talagante, Talagante",       "lat": -33.6642, "lng": -70.9281},
+    {"n": "San José de Maipo",                   "lat": -33.6402, "lng": -70.3521},
+    {"n": "Barrio Franklin, Independencia",      "lat": -33.4163, "lng": -70.6644},
+    {"n": "Anfiteatro de La Reina, La Reina",    "lat": -33.4463, "lng": -70.5392},
+    {"n": "Barrio Universitario, San Joaquín",   "lat": -33.4951, "lng": -70.6284},
+]
+
+# Penalización de una categoría ajena al recinto.
+#
+# La calidad es del recinto **por categoría**, no del recinto a secas. Medido en
+# el prototipo: con una sola calidad por recinto, la Plaza de Puente Alto
+# —sembrada como plaza gastronómica— salía con Música 4,8, o sea igual que el
+# Parque Bustamante. Eso borra la señal entera.
+AJENO = 1.5
+
+
+def calidad_para(lugar: dict, categoria: int) -> float:
+    """La nota media que tendrán las reseñas de un evento de esa categoría ahí."""
+    if categoria in lugar["afines"]:
+        return lugar["calidad"]
+    return max(1.8, lugar["calidad"] - AJENO)
+
+
+# ---------------------------------------------------------------------------
+# Nombres, franjas y organizadores
+# ---------------------------------------------------------------------------
+
+# Nombres por categoría del prototipo, para que el histórico no sea «Evento 214».
+NOMBRES = {
+    1: ["Ciclo de música en vivo", "Tocata de barrio", "Festival de bandas locales",
+        "Noche de cumbia", "Concierto al aire libre"],
+    2: ["Torneo de barrios", "Corrida familiar", "Copa municipal",
+        "Encuentro deportivo", "Campeonato de baby fútbol"],
+    3: ["Feria de oficios", "Muestra de artes visuales", "Cine al aire libre",
+        "Encuentro de lectura", "Taller abierto"],
+    4: ["Feria gastronómica", "Encuentro de food trucks", "Fiesta de la cosecha",
+        "Ruta de sabores", "Cata de productores"],
+    5: ["Encuentro de tecnología", "Hackathon abierto", "Feria de robótica",
+        "Charlas de desarrollo", "Taller de datos"],
+    6: ["Temporada de teatro", "Montaje independiente", "Ciclo de dramaturgia chilena",
+        "Función familiar"],
+}
+
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
+         "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+
+# Las franjas horarias, que son uno de los mandos del recomendador.
+#
+# Se siembran **desiguales** a propósito: si todo ocurriera de noche, el mando de
+# franja no distinguiría nada y la pantalla prometería una precisión que los datos
+# no tienen. El peso es la frecuencia relativa.
+FRANJAS = [(11, 3), (17, 4), (20, 5)]
+BOLSA_DE_FRANJAS = [hora for hora, peso in FRANJAS for _ in range(peso)]
+
+# Quiénes organizaron el histórico.
+#
+# Van aparte de los organizadores sembrados a mano porque **el pasado es de la
+# ciudad, no de ellos**: si los ~280 eventos cayeran sobre la organizadora del
+# perfil mínimo, su perfil pasaría de 12 eventos a 295 y dejaría de ser el caso
+# que se sembró para probar.
+#
+# Desiguales en tipo y en acreditación a propósito: un municipio y un colectivo
+# sin acreditar no son lo mismo, y el modelo tiene una variable de calidad latente
+# del organizador que necesita variedad para significar algo.
+ORGANIZADORES_HISTORICOS = [
+    {"nombre": "Municipalidad de Maipú",              "tipo": "municipio",   "acreditado": True},
+    {"nombre": "Corporación Cultural de La Florida",  "tipo": "corporacion", "acreditado": True},
+    {"nombre": "Productora Sur Sonoro",               "tipo": "productora",  "acreditado": True},
+    {"nombre": "Colectivo Plaza Viva",                "tipo": "colectivo",   "acreditado": False},
+    {"nombre": "Municipalidad de Puente Alto",        "tipo": "municipio",   "acreditado": True},
+    {"nombre": "Red de Ferias Libres RM",             "tipo": "colectivo",   "acreditado": False},
+    {"nombre": "Fundación Escena Abierta",            "tipo": "corporacion", "acreditado": True},
+    {"nombre": "Eventos Cordillera",                  "tipo": "productora",  "acreditado": False},
+]
+
+# Aforos posibles. `None` es aforo ilimitado, y tiene que existir en los datos
+# porque es lo que declara una plaza abierta.
+AFOROS = [None, 80, 150, 400, 800, 1500, 3000]
+
+
+def antelacion_de(indice: int) -> int:
+    """
+    Cuántos días antes del evento se publicó.
+
+    Se deriva del índice y **no se sortea**, igual que en el prototipo. El motivo
+    ahí era que `Math.random()` daba una fecha distinta en cada render y las
+    cifras bailaban al abrir y cerrar el panel; aquí es que ninguna cifra de
+    interés se puede leer sin su ventana. Doce guardados en un evento publicado
+    ayer y doce en uno publicado hace dos meses no son lo mismo, y sin la fecha de
+    publicación el panel del organizador le haría tomar una decisión equivocada
+    por culpa de la pantalla.
+    """
+    return 12 + (indice * 13) % 45

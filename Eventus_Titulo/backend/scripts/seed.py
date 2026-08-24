@@ -90,9 +90,18 @@ from app.models import (  # noqa: F401
     attendance, category, comment, event, like, review, saved_event,
     support_ticket, user,
 )
+from app.models.attendance import Attendance, CANCELO, DIJO_QUE_IBA
 from app.models.category import Category
 from app.models.event import Event
+from app.models.like import EventLike
+from app.models.review import Review
+from app.models.saved_event import SavedEvent
 from app.models.user import User
+
+from scripts.generador import (
+    AFOROS, BOLSA_DE_FRANJAS, CATEGORIA_DEL_PROTOTIPO, LUGARES_HISTORICOS, MESES,
+    NOMBRES, ORGANIZADORES_HISTORICOS, SUELTOS, Azar, antelacion_de, calidad_para,
+)
 
 SEMILLA_POR_DEFECTO = 20260805  # la misma del generador del prototipo
 
@@ -329,6 +338,198 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
     return creados
 
 
+def _crear_usuario(db, *, username, email, nombre, apellido, cuerpo_rut, clave_hash, **extra) -> User:
+    """Crea un usuario si no existe ya con ese email, y lo devuelve."""
+    ya = db.query(User).filter(User.email == email).first()
+    if ya:
+        return ya
+    u = User(
+        username=username, email=email, first_name=nombre, last_name=apellido,
+        rut=rut_con_digito_verificador(cuerpo_rut), hashed_password=clave_hash,
+        is_active=True, terms_accepted=True, email_verified=True,
+        **{"is_admin": False, "is_organizer": False, "documents_verified": False, **extra},
+    )
+    db.add(u)
+    return u
+
+
+def sembrar_organizadores_historicos(db) -> list[User]:
+    """
+    Los 8 organizadores que hicieron el histórico.
+
+    Van aparte de los del perfil mínimo porque **el pasado es de la ciudad, no de
+    ellos**: si los ~280 eventos del histórico cayeran sobre la organizadora del
+    perfil mínimo, su perfil pasaría de 12 eventos a 295 y dejaría de ser el caso
+    pequeño que se sembró para probar.
+    """
+    clave = get_password_hash(CLAVE_DE_DESARROLLO)
+    creados = []
+    for i, o in enumerate(ORGANIZADORES_HISTORICOS):
+        slug = f"org{i + 1}"
+        creados.append(_crear_usuario(
+            db,
+            username=slug,
+            email=f"{slug}@eventus.cl",
+            nombre=o["nombre"].split()[0],
+            apellido=" ".join(o["nombre"].split()[1:])[:50] or "Org",
+            cuerpo_rut=15000000 + i * 111111,
+            clave_hash=clave,
+            is_organizer=True,
+            documents_verified=o["acreditado"],
+            organization_name=o["nombre"],
+            organization_type=o["tipo"],
+            organization_description=f"{o['nombre']} — organizador del histórico sembrado.",
+        ))
+    db.commit()
+    print(f"  organizadores del histórico  {len(creados)}")
+    return creados
+
+
+def sembrar_asistentes_simulados(db, cuantos: int) -> list[User]:
+    """
+    Usuarios que solo asisten. Son los que generan el interés.
+
+    Sin ellos no hay a quién atribuir un me gusta: la restricción de unicidad de
+    `event_likes` es por (usuario, evento), así que un solo usuario no puede
+    generar dos me gusta en el mismo evento. Sin varios asistentes, el conteo de
+    interés de cada evento sería siempre 0 o 1.
+    """
+    clave = get_password_hash(CLAVE_DE_DESARROLLO)
+    creados = [
+        _crear_usuario(
+            db,
+            username=f"asistente{i + 1:03d}",
+            email=f"asistente{i + 1:03d}@eventus.cl",
+            nombre=f"Asistente{i + 1:03d}",
+            apellido="Simulado",
+            cuerpo_rut=20000000 + i * 37,
+            clave_hash=clave,
+        )
+        for i in range(cuantos)
+    ]
+    db.commit()
+    print(f"  asistentes simulados         {len(creados)}")
+    return creados
+
+
+def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros):
+    """
+    Siembra `cuantos` eventos en un recinto. Devuelve la lista de (evento, calidad).
+
+    Los reparte por el año con un empujón al azar en vez de a intervalos exactos:
+    doce eventos cada treinta días clavados se ven sembrados a la primera mirada.
+
+    `calidad` sale de `calidad_para(lugar, categoria)` y **se devuelve, no se
+    guarda**: es una variable latente. Se usa para generar las reseñas y el
+    modelo no la ve nunca. Ver la cabecera de `scripts/generador.py`.
+    """
+    salida = []
+    for i in range(cuantos):
+        if futuros:
+            dias = azar.entre(2, 120)
+        else:
+            # Nada llega a menos de 20 días atrás, como en el prototipo: el
+            # histórico no debe pisar la ventana reciente del calendario.
+            avance = 20 + round((i / max(cuantos, 1)) * 340) + azar.entre(-5, 5)
+            dias = -min(365, max(20, avance))
+        proto_cat = azar.uno(lugar["cats"])
+        categoria = categorias[CATEGORIA_DEL_PROTOTIPO[proto_cat]]
+        calidad = calidad_para(lugar, proto_cat)
+        hora = azar.uno(BOLSA_DE_FRANJAS)
+        fecha = hoy + timedelta(days=dias, hours=hora)
+        nombre = f"{azar.uno(NOMBRES[proto_cat])} · {fecha.day} de {MESES[fecha.month - 1]}"
+        organizador = azar.uno(organizadores)
+        ev = Event(
+            name=nombre,
+            description=(
+                f"{nombre}, en {lugar['n'].split(',')[0]}. Evento sembrado por "
+                f"scripts/seed.py para desarrollo, demo y entrenamiento."
+            ),
+            date=fecha,
+            location=lugar["n"],
+            latitude=lugar["lat"],
+            longitude=lugar["lng"],
+            max_attendees=azar.uno(AFOROS),
+            category_id=categoria.id,
+            organizer_id=organizador.id,
+            # Cuándo se publicó. Se deriva del índice y no se sortea: ninguna
+            # cifra de interés se puede leer sin su ventana.
+            created_at=fecha - timedelta(days=antelacion_de(len(salida) + cuantos)),
+        )
+        db.add(ev)
+        salida.append((ev, calidad))
+    return salida
+
+
+def sembrar_eventos_del_generador(db, categorias, organizadores, azar, futuros: bool):
+    """Siembra los 15 recintos con señal más los 15 sueltos de la cola larga."""
+    hoy = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    sembrados = []
+    for lugar in LUGARES_HISTORICOS:
+        cuantos = lugar["por_ano"] if not futuros else max(1, lugar["por_ano"] // 5)
+        sembrados += _sembrar_en_recinto(
+            db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros)
+    for suelto in SUELTOS:
+        # La cola larga no tiene afinidad con nada: un sitio donde se hizo algo
+        # una vez no ha demostrado que sirva para eso.
+        lugar = {**suelto, "cats": [1, 2, 3, 4, 5], "afines": [],
+                 "calidad": azar.entre(30, 46) / 10}
+        sembrados += _sembrar_en_recinto(
+            db, lugar, azar.entre(1, 3), categorias, organizadores, azar, hoy, futuros)
+    db.commit()
+    etiqueta = "futuros" if futuros else "pasados"
+    print(f"  eventos {etiqueta:8}             {len(sembrados)}")
+    return sembrados
+
+
+def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool):
+    """
+    El interés registrado: me gusta, guardados, RSVP y reseñas.
+
+    **La calidad del recinto por categoría es lo que gobierna cuánta gente se
+    interesa**, y ahí está la señal que el modelo tiene que recuperar: un evento
+    de música en el Parque Bustamante (calidad 4,6) recibe mucho más interés que
+    el mismo evento en el Gimnasio de San Miguel (calidad 2,4).
+
+    El ruido de verdad —binomial negativa, fracasos, confusor, placebos— es de
+    las semanas 7-9. Aquí solo hace falta que la señal exista y sea creíble.
+    """
+    n_likes = n_guardados = n_rsvp = n_resenas = 0
+    for ev, calidad in sembrados:
+        # La calidad (1 a 5) se traduce a fuerza del interés (0 a 1) sobre el
+        # rango completo de la escala, y **no restando el suelo de 1,8**.
+        #
+        # Restando 1,8 salía cero exacto para las zonas fallidas: `AJENO` deja su
+        # calidad clavada en ese suelo, así que 44 eventos quedaban con interés
+        # 0,00 medido. Eso no se parece a una zona que funciona mal, se parece a
+        # una zona que no existe — y encima hace el problema de ML artificialmente
+        # fácil: separar «cero» de «siete» no tiene mérito, y un modelo que lo
+        # logra no ha demostrado nada. Con este mapeo salen ~2 contra ~9, que es
+        # una diferencia que hay que ganarse.
+        fuerza = max(0.05, min(1.0, (calidad - 1.0) / 4.0))
+        interesados = int(len(asistentes) * fuerza * (0.15 + azar.siguiente() * 0.25))
+        for a in asistentes[:interesados]:
+            if azar.siguiente() < 0.75:
+                db.add(EventLike(user_id=a.id, event_id=ev.id)); n_likes += 1
+            if azar.siguiente() < 0.55:
+                db.add(SavedEvent(user_id=a.id, event_id=ev.id)); n_guardados += 1
+            if azar.siguiente() < 0.45:
+                # Una parte cancela, y la fila se queda: una cancelación es señal.
+                estado = CANCELO if azar.siguiente() < 0.18 else DIJO_QUE_IBA
+                db.add(Attendance(user_id=a.id, event_id=ev.id, estado=estado)); n_rsvp += 1
+            if con_resenas and azar.siguiente() < 0.35:
+                # La nota gira alrededor de la calidad del recinto, con ±1 de
+                # dispersión: una calidad de 4,5 no significa que todos pongan 5.
+                nota = round(calidad + (azar.siguiente() * 2 - 1))
+                db.add(Review(user_id=a.id, event_id=ev.id,
+                              rating=max(1, min(5, nota)),
+                              texto=None))
+                n_resenas += 1
+    db.commit()
+    print(f"  interés registrado           {n_likes} me gusta · {n_guardados} guardados · "
+          f"{n_rsvp} RSVP · {n_resenas} reseñas")
+
+
 def resumen(db) -> None:
     """Lo que quedó en la base, y comprobado leyéndola, no asumido."""
     from app.models.event import Event as E
@@ -358,18 +559,31 @@ def sembrar(perfil: str, reset: bool, semilla: int) -> int:
     else:
         Base.metadata.create_all(bind=engine)
 
-    azar = random.Random(semilla)
     db = SessionLocal()
     try:
         print(f"\nPerfil «{perfil}», semilla {semilla}:")
+        # `minimo` va con `random.Random`, que es suficiente para 12 eventos.
+        # Del generador portado en adelante se usa `Azar`, que es la recurrencia
+        # explícita del prototipo.
         categorias = sembrar_categorias(db)
         usuarios = sembrar_usuarios(db)
-        sembrar_eventos(db, categorias, usuarios, azar)
+        sembrar_eventos(db, categorias, usuarios, random.Random(semilla))
 
         if perfil in ("demo", "historico"):
-            print(f"\n  ⚠ El perfil «{perfil}» todavía no está implementado.")
-            print("    Necesita el port del generador de `prototipo/datos.js:630-960`,")
-            print("    que es el punto 2.c-2.d del plan. Se sembró «minimo».")
+            azar = Azar(semilla)
+            organizadores = sembrar_organizadores_historicos(db)
+            asistentes = sembrar_asistentes_simulados(db, 40)
+            futuros = sembrar_eventos_del_generador(
+                db, categorias, organizadores, azar, futuros=True)
+            # Los futuros no llevan reseñas: no se puede opinar de algo que no
+            # ha pasado. Es la misma regla que hace que el sello «Asistió» no se
+            # pueda declarar.
+            sembrar_interes(db, futuros, asistentes, azar, con_resenas=False)
+
+        if perfil == "historico":
+            pasados = sembrar_eventos_del_generador(
+                db, categorias, organizadores, azar, futuros=False)
+            sembrar_interes(db, pasados, asistentes, azar, con_resenas=True)
 
         resumen(db)
         return 0
