@@ -50,10 +50,11 @@ import './App.css'
 // Componentes
 import MapComponent from './components/MapComponent'
 import MapaPortado from './mapa/MapaPortado'
-import { Guardados } from './eventos'
-import { BarraDeControles, MenuLateral, VENTANAS } from './carcasa'
+import { Guardados, haceCuanto } from './eventos'
+import { BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
+import { useEsCompacta } from './carcasa/ayudantes'
 import ConfirmModal from './components/ConfirmModal'
-import { paraElMapa } from './mapa/adaptador'
+import { comentariosParaElPrototipo, paraElMapa } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
 import EventCard from './components/EventCard'
 import SavedEvents from './components/SavedEvents'
@@ -68,6 +69,7 @@ import AdminPanel from './components/AdminPanel'
 // Contexto
 import { useAuth } from './context/AuthContext'
 import { useTheme } from './ui/useTheme'
+import { useSalida } from './ui/useSalida'
 import { API_BASE } from './config'
 import { Cargando, Logo } from './marca'
 
@@ -160,6 +162,69 @@ function App() {
   // Los guardados, para la tira del pie del mapa.
   const [guardados, setGuardados] = useState([])
   const [confirmandoSalida, setConfirmandoSalida] = useState(false)
+
+  /*
+   * La lista y la ficha del prototipo.
+   *
+   * `listaAbierta` no arranca en true a propósito: en el prototipo «la pantalla
+   * de entrada es el mapa y nada más», y la lista se pide desde el menú.
+   *
+   * `enFicha` es el evento abierto. Va aparte de `selectedEvent` —que alimenta
+   * al `EventCard` viejo— mientras los dos conviven.
+   */
+  const [listaAbierta, setListaAbierta] = useState(false)
+  const [enFicha, setEnFicha] = useState(null)
+
+  /*
+   * La posición de la hoja vive aquí y no dentro de `Hoja`, igual que en el
+   * prototipo. Ver la nota de `Hoja.jsx`: quien la mueve casi nunca es el asa.
+   */
+  const [posicionHoja, setPosicionHoja] = useState('maxima')
+  const esCompacta = useEsCompacta()
+
+  /*
+   * Las dos superficies del borde inferior se retienen mientras se van.
+   *
+   * Sin esto, cerrar no es cerrar: la hoja desaparece de golpe en el fotograma
+   * siguiente y se lee como un fallo de pintado. `useSalida` la mantiene montada
+   * los 200 ms que dura la transición y le pone la clase `--saliendo`.
+   */
+  const { valor: hojaVisible, saliendo: hojaSaliendo } = useSalida(listaAbierta)
+  const { valor: fichaVisible, saliendo: fichaSaliendo } = useSalida(Boolean(enFicha))
+
+  /**
+   * Colocar la hoja.
+   *
+   * En celular la hoja desplegada ocupa el 86 % de la pantalla, así que
+   * desplegarla **releva** a lo que hubiera encima del mapa en vez de apilarse:
+   * son dos superficies que quieren la misma pantalla, y eso no se arregla
+   * subiendo un z-index. En pantalla ancha no aplica, porque ahí son paneles a
+   * los lados y caben las dos.
+   */
+  const moverHoja = (nueva) => {
+    setPosicionHoja(nueva)
+    if (!esCompacta || nueva === 'minima') return
+    setEnFicha(null)
+    closeOverlay()
+  }
+
+  /** Abrir la lista desde el menú: entera, que es a lo que se ha ido. */
+  const abrirLista = () => {
+    closeOverlay()
+    setListaAbierta(true)
+    // Del todo y no a media altura: es un destino al que se ha ido a propósito,
+    // y así entra una tarjeta entera — que es lo que hace que el encaje se
+    // sienta bien en vez de dejar media tarjeta asomando.
+    moverHoja('maxima')
+  }
+
+  // Las interacciones del evento en ficha, que alimentan su pie.
+  const [fichaDatos, setFichaDatos] = useState({
+    guardado: false, meGusta: false, voyAIr: false,
+    cupos: null, dijeronQueIran: 0, comentarios: [],
+  })
+  const [textoComentario, setTextoComentario] = useState('')
+  const [enviandoComentario, setEnviandoComentario] = useState(false)
   const [buscando, setBuscando] = useState(false)
 
   /*
@@ -283,6 +348,102 @@ function App() {
     if (activeOverlay === 'savedEvents') cargarGuardados()
   }, [activeOverlay, isAuthenticated, categories])
 
+  /*
+   * Abrir la ficha de un evento y cargar todo lo que su pie necesita.
+   *
+   * Cuatro peticiones en paralelo y no en serie: son independientes entre sí, y
+   * en serie la ficha tardaría la suma en vez del máximo.
+   *
+   * El conteo de asistencia va sin token si no hay sesión, porque ese endpoint
+   * es público: así un visitante ve cuánta gente dijo que irá, que es
+   * información del evento y no del usuario.
+   */
+  const abrirFicha = async (evento) => {
+    setEnFicha(evento)
+    // La ficha flota por encima de la hoja, así que con la hoja desplegada en un
+    // celular la taparía entera. Se recoge, no se cierra: la lista sigue ahí,
+    // asomando, para volver a ella sin tener que pedirla otra vez.
+    if (esCompacta && listaAbierta) setPosicionHoja('minima')
+    setTextoComentario('')
+    setFichaDatos({ guardado: false, meGusta: false, voyAIr: false, cupos: null, dijeronQueIran: 0, comentarios: [] })
+
+    /*
+     * El conteo de asistencia con sesión y sin ella.
+     *
+     * El endpoint es público —así un visitante ve cuánta gente dijo que irá, que
+     * es información del evento y no del usuario—, pero con token añade
+     * `usuario_dijo_que_iba`, que es lo que decide el estado del botón. De ahí
+     * las dos formas de pedirlo: `authenticatedFetch` pone el token, y el `fetch`
+     * pelado es el camino del invitado.
+     */
+    try {
+      const [asis, coment, like, guard] = await Promise.all([
+        isAuthenticated
+          ? authenticatedFetch(`${API_BASE}/attendance/event/${evento.id}`)
+          : fetch(`${API_BASE}/attendance/event/${evento.id}`),
+        fetch(`${API_BASE}/comments/event/${evento.id}`),
+        isAuthenticated ? authenticatedFetch(`${API_BASE}/likes/check/${evento.id}`) : null,
+        isAuthenticated ? authenticatedFetch(`${API_BASE}/saved/check/${evento.id}`) : null,
+      ])
+      const a = asis?.ok ? await asis.json() : {}
+      const c = coment?.ok ? await coment.json() : []
+      const l = like?.ok ? await like.json() : {}
+      const g = guard?.ok ? await guard.json() : {}
+      setFichaDatos({
+        guardado: Boolean(g.user_saved),
+        meGusta: Boolean(l.user_liked),
+        voyAIr: Boolean(a.usuario_dijo_que_iba),
+        cupos: a.cupos_disponibles ?? null,
+        dijeronQueIran: a.dijeron_que_iran ?? 0,
+        comentarios: comentariosParaElPrototipo(c, haceCuanto),
+      })
+    } catch (error) {
+      console.error('Error cargando la ficha:', error)
+    }
+  }
+
+  /** Alternar algo del pie de la ficha y refrescar sus cifras. */
+  const alternarEnFicha = async (ruta, aplicar) => {
+    if (!isAuthenticated) { openOverlay('login'); return }
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/${ruta}`, {
+        method: 'POST',
+        body: JSON.stringify({ event_id: enFicha.id }),
+      })
+      const d = await r.json()
+      if (r.status === 409) {
+        // El aforo se llenó mientras se miraba la ficha.
+        setFichaDatos((prev) => ({ ...prev, cupos: 0 }))
+        return
+      }
+      if (r.ok) setFichaDatos((prev) => ({ ...prev, ...aplicar(d) }))
+    } catch (error) {
+      console.error('Error en la acción de la ficha:', error)
+    }
+  }
+
+  const enviarComentarioDeFicha = async (texto) => {
+    setEnviandoComentario(true)
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/comments/`, {
+        method: 'POST',
+        body: JSON.stringify({ event_id: enFicha.id, content: texto }),
+      })
+      if (r.ok) {
+        setTextoComentario('')
+        // El `await` va fuera del actualizador: el callback de `setState` es
+        // síncrono, y dentro de él `await` ni siquiera compila.
+        const c = await fetch(`${API_BASE}/comments/event/${enFicha.id}`)
+        if (c.ok) {
+          const lista = comentariosParaElPrototipo(await c.json(), haceCuanto)
+          setFichaDatos((prev) => ({ ...prev, comentarios: lista }))
+        }
+      }
+    } finally {
+      setEnviandoComentario(false)
+    }
+  }
+
   // Manejar selección de evento en el mapa
   const handleEventSelect = (event) => {
     setSelectedEvent(event)
@@ -381,7 +542,13 @@ function App() {
         enRevision={Boolean(user?.is_organizer && !user?.documents_verified)}
         esAdmin={Boolean(user?.is_admin)}
         onPerfil={() => openOverlay('profile')}
-        onGuardados={() => openOverlay('savedEvents')}
+        onListaDeEventos={abrirLista}
+        onGuardados={() => {
+          // La tira de guardados vive en el mismo borde inferior que la hoja, así
+          // que las dos no pueden estar a la vez: abrir una recoge la otra.
+          setListaAbierta(false)
+          openOverlay('savedEvents')
+        }}
         onSoporte={() => openOverlay('reportIncident')}
         onCrearEvento={() => openOverlay('createEvent')}
         onMisEventos={() => openOverlay('myEvents')}
@@ -431,7 +598,7 @@ function App() {
           eventos={eventosParaMapa}
           tema={theme}
           enfoque={enfoqueMapa}
-          onSeleccionar={handleEventSelect}
+          onSeleccionar={abrirFicha}
         />
       ) : (
         <MapComponent
@@ -442,6 +609,67 @@ function App() {
       )}
 
       </div>{/* fin va__mapa */}
+
+      {/*
+        La lista como HOJA del prototipo, no como modal.
+
+        Y esto es lo que arregla el tamaño de las tarjetas: `.ev-card` no tiene
+        ancho propio, lo toma de su contenedor. Aquí ese contenedor es
+        `va__hoja-lista`, una columna con `gap` donde van a ancho completo.
+        Estaban en la rejilla de Bootstrap, o sea en tres columnas.
+      */}
+      {hojaVisible && (
+        <Hoja
+          eventos={eventosParaMapa}
+          categoria={nombreDeCategoria}
+          registrado={isAuthenticated}
+          saliendo={hojaSaliendo}
+          posicion={posicionHoja}
+          onPosicion={moverHoja}
+          onAbrirEvento={abrirFicha}
+          onVerEnElMapa={(e) => setEnfoqueMapa({ evento: e })}
+          onCerrar={() => setListaAbierta(false)}
+          onReportar={() => openOverlay('reportIncident')}
+        />
+      )}
+
+      {/*
+        La ficha del evento: un panel que flota sobre el mapa y NO lo bloquea.
+        Es la diferencia de fondo con `EventCard`, que era un modal — con la
+        ficha abierta se puede seguir arrastrando el mapa, que es justo lo que
+        quiere quien está mirando dónde cae un evento.
+      */}
+      {fichaVisible && enFicha && (
+      <Ficha
+        evento={enFicha}
+        registrado={isAuthenticated}
+        saliendo={fichaSaliendo}
+        hojaAbierta={listaAbierta}
+        guardado={fichaDatos.guardado}
+        meGusta={fichaDatos.meGusta}
+        voyAIr={fichaDatos.voyAIr}
+        cuposDisponibles={fichaDatos.cupos}
+        dijeronQueIran={fichaDatos.dijeronQueIran}
+        comentarios={fichaDatos.comentarios}
+        textoComentario={textoComentario}
+        onTextoComentario={setTextoComentario}
+        enviandoComentario={enviandoComentario}
+        onEnviarComentario={enviarComentarioDeFicha}
+        onGuardar={() => alternarEnFicha('saved/toggle', (d) => ({ guardado: d.user_saved }))}
+        onMeGusta={() => alternarEnFicha('likes/toggle', (d) => ({ meGusta: d.action === 'liked' }))}
+        onRsvp={() =>
+          alternarEnFicha('attendance/toggle', (d) => ({
+            voyAIr: d.usuario_dijo_que_iba,
+            dijeronQueIran: d.dijeron_que_iran,
+            cupos: d.cupos_disponibles,
+          }))
+        }
+        onCentrarEnElMapa={() => setEnfoqueMapa({ evento: enFicha })}
+        onReportar={() => openOverlay('reportIncident')}
+        onCerrar={() => setEnFicha(null)}
+        onEntrar={() => openOverlay('login')}
+      />
+      )}
 
       {/* Interruptor de comparación. Provisional: se va con el mapa viejo. */}
       <button
@@ -496,7 +724,7 @@ function App() {
       {activeOverlay === 'savedEvents' && (
         <Guardados
           eventos={guardados}
-          onAbrir={handleEventSelect}
+          onAbrir={abrirFicha}
           onVerEnElMapa={(e) => {
             /*
              * `MapaEventos` espera `{ evento }`, no coordenadas: lee

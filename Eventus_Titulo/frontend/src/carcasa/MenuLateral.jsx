@@ -66,6 +66,7 @@ const MenuLateral = ({
   enRevision = false,
   esAdmin = false,
   onPerfil,
+  onListaDeEventos,
   onGuardados,
   onSoporte,
   onCrearEvento,
@@ -105,6 +106,10 @@ const MenuLateral = ({
   const opciones = registrado
     ? [
         ['person', 'Perfil', onPerfil],
+        // «Lista de eventos» va aquí, entre el perfil y los guardados, en el
+        // mismo sitio que en el prototipo. Es lo que abre la hoja inferior: el
+        // índice de lo que hay en el mapa, no una pantalla aparte.
+        ['list-ul', 'Lista de eventos', onListaDeEventos],
         ['bookmark', 'Eventos guardados', onGuardados],
         ['headset', 'Soporte', onSoporte],
       ]

@@ -11,3 +11,5 @@ import './carcasa.css'
 
 export { default as MenuLateral } from './MenuLateral'
 export { default as BarraDeControles, VENTANAS } from './BarraDeControles'
+export { default as Hoja } from './Hoja'
+export { default as Ficha } from './Ficha'
