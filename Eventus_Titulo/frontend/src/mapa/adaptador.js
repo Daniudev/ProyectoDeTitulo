@@ -39,7 +39,86 @@
  */
 
 /**
- * Devuelve los eventos con su objeto `category`, uniendo por `category_id`.
+ * Un evento de nuestra API con la forma que esperan los componentes portados.
+ *
+ * ------------------------------------------------------------------------
+ * Lo que hay que traducir, y lo que resultó no hacer falta
+ * ------------------------------------------------------------------------
+ * Al leer `TarjetaEvento.jsx` y `formato.js` salió que encajan mejor de lo
+ * esperado, y conviene dejarlo escrito para no volver a investigarlo:
+ *
+ *   - `cuando()` y `desglose()` ya leen `evento?.starts_at ?? evento?.date`, así
+ *     que **nuestro `date` funciona tal cual**.
+ *   - `ends_at` no existe en nuestro modelo, y `formato.js` lo trata bien: sin
+ *     hora de término enseña solo la de inicio. No hace falta inventarla.
+ *   - `entrada()` sin precios devuelve «Valor no declarado» en vez de romperse.
+ *     Es el criterio de transparencia de su propio docstring, así que la falta
+ *     de precios en nuestro modelo **no bloquea nada**.
+ *   - Los seguidores del organizador se omiten solos cuando no hay dato («con
+ *     cero no se escribe», dice su docstring), así que la falta de ese backend
+ *     tampoco rompe la tarjeta.
+ *
+ * Lo que sí hay que traducir son dos cosas: `images` y el objeto `organizer`.
+ */
+function conFormaDelPrototipo(evento, categoria) {
+  const organizador = evento.organizer
+  return {
+    ...evento,
+    // El prototipo espera una lista porque su tarjeta usa un carrusel. Nuestro
+    // modelo tiene una sola imagen, y `Carrusel` con una no dibuja controles,
+    // así que el mismo camino sirve para las dos formas.
+    images: evento.image_url ? [evento.image_url] : [],
+    category: categoria
+      ? {
+          id: categoria.id,
+          /*
+           * `name` es el NOMBRE, no el icono.
+           *
+           * Estuve a punto de meter aquí el `icon` para que `iconoDeCategoria`
+           * lo resolviera, y habría sido un error visible: `TarjetaEvento` usa
+           * `category.name` como **texto** del distintivo, así que en la tarjeta
+           * habría aparecido «music-note» en vez de «Música».
+           *
+           * El icono se resuelve por otro camino: `registrarIconos` alimenta la
+           * tabla de `mapa/categorias.js` con lo que devuelve la API, así que
+           * `iconoDeCategoria('Música')` encuentra `music-note` sin que el
+           * nombre deje de ser el nombre.
+           */
+          name: categoria.name,
+          icon: categoria.icon ?? null,
+        }
+      : null,
+    organizer: organizador
+      ? {
+          id: organizador.id,
+          // `name` es el de la organización si la hay, y el de la persona si no:
+          // un colectivo publica como colectivo, y alguien que organiza una vez
+          // publica con su nombre.
+          name:
+            organizador.organization_name ||
+            organizador.full_name ||
+            `${organizador.first_name ?? ''} ${organizador.last_name ?? ''}`.trim() ||
+            organizador.username,
+          // Nuestra acreditación **es** su verificación. El mapeo es directo y
+          // vale la pena nombrarlo: el sello que el prototipo enseña al lado del
+          // nombre es exactamente el `documents_verified` que un administrador
+          // concede en `POST /api/users/{id}/acreditar`.
+          verificado: Boolean(organizador.verificado),
+          tipo: organizador.organization_type ?? null,
+          descripcion: organizador.organization_description ?? null,
+          sitio: organizador.organization_website ?? null,
+          // `seguidores` se deja fuera a propósito: no hay backend de
+          // seguidores, y la tarjeta omite la cifra cuando no llega. Poner un 0
+          // haría que todo organizador nuevo apareciera con «0 seguidores»
+          // debajo del nombre, que es lo que su docstring dice que hunde a quien
+          // acaba de llegar.
+        }
+      : null,
+  }
+}
+
+/**
+ * Devuelve los eventos con la forma que esperan los componentes portados.
  *
  * @param {Array} eventos     lo que devuelve `GET /api/events/`
  * @param {Array} categorias  lo que devuelve `GET /api/categories/`
@@ -49,21 +128,12 @@ export function paraElMapa(eventos, categorias) {
 
   const porId = new Map((categorias ?? []).map((c) => [c.id, c]))
 
-  return eventos.map((e) => {
-    const categoria = porId.get(e.category_id)
-    return {
-      ...e,
-      category: categoria
-        ? {
-            id: categoria.id,
-            // `MapaEventos` lee `category.name` y lo pasa a `iconoDeCategoria`.
-            // Se le da el `icon` de la base, y `categorias.js` está ajustado para
-            // aceptarlo: ver la nota de `iconoDeCategoria`.
-            name: categoria.icon ?? categoria.name,
-            // El nombre de verdad, para cuando haga falta enseñarlo.
-            nombre: categoria.name,
-          }
-        : null,
-    }
-  })
+  return eventos.map((e) => conFormaDelPrototipo(e, porId.get(e.category_id)))
+}
+
+/** Un solo evento, para la ficha ampliada. */
+export function unoParaElPrototipo(evento, categorias) {
+  if (!evento) return null
+  const porId = new Map((categorias ?? []).map((c) => [c.id, c]))
+  return conFormaDelPrototipo(evento, evento.category ?? porId.get(evento.category_id))
 }

@@ -53,6 +53,7 @@ import SideMenu from './components/SideMenu'
 import MapComponent from './components/MapComponent'
 import MapaPortado from './mapa/MapaPortado'
 import { paraElMapa } from './mapa/adaptador'
+import { registrarIconos } from './mapa/categorias'
 import EventCard from './components/EventCard'
 import SavedEvents from './components/SavedEvents'
 import LoginModal from './components/LoginModal'
@@ -168,6 +169,13 @@ function App() {
       ])
 
       setCategories(categoriesResponse.data)
+      /*
+       * Los iconos de las categorías salen de la base, no de una tabla escrita
+       * a mano en el frontend. Ver `registrarIconos` en `mapa/categorias.js`:
+       * así una categoría nueva añadida por desarrollo aparece con su icono sin
+       * tocar ningún archivo del frontend.
+       */
+      registrarIconos(categoriesResponse.data)
       setEvents(eventsResponse.data)
       
       
@@ -350,6 +358,8 @@ function App() {
       <SavedEvents
         isOpen={activeOverlay === 'savedEvents'}
         onClose={closeOverlay}
+        categoriasApi={categories}
+        onEventSelect={handleEventSelect}
       />
 
       <ProfileModal

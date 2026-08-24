@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
 import EditEventModal from './EditEventModal'
 import { API_BASE } from '../config'
@@ -6,8 +6,8 @@ import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
-import Badge from '../ui/Badge'
-import Card, { CardMedia, CardBody, CardTitle, CardText, CardMeta } from '../ui/Card'
+import { TarjetaEvento } from '../eventos'
+import { paraElMapa } from '../mapa/adaptador'
 import Modal from '../ui/Modal'
 
 const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
@@ -26,6 +26,19 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
       setConfirmDelete(null)
     }
   }, [isOpen])
+
+  /*
+   * Los eventos con la forma que espera `TarjetaEvento`.
+   *
+   * `GET /api/events/my/events` devuelve `EventResponseSimple`, o sea sin el
+   * objeto `category` y con `image_url` en singular. El adaptador une la
+   * categoría por id con las que ya llegan por prop —cero peticiones nuevas— y
+   * convierte la imagen en la lista que espera el carrusel.
+   */
+  const eventosParaTarjeta = useMemo(
+    () => paraElMapa(events, categories),
+    [events, categories],
+  )
 
   const loadMyEvents = async () => {
     try {
@@ -117,55 +130,43 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
               </div>
             ) : (
               <div className="row g-3">
-                {events.map(event => (
+                {eventosParaTarjeta.map(event => (
                   <div key={event.id} className="col-md-6 col-lg-4">
-                    <Card className="h-100">
-                      {/*
-                        `CardMedia` va por `Carrusel`, así que con una imagen no
-                        dibuja controles y con varias los dibuja: un solo camino
-                        que mantener el día que un evento tenga galería.
+                    {/*
+                      La tarjeta del prototipo, con el diseño que Daniel quiere.
+                      Sustituye a la que se armaba aquí con `Card` y compañía.
 
-                        El respaldo cuando la imagen falla lo hace el propio
-                        componente; antes era un `onError` a mano en cada tarjeta.
+                      `promocionado` sale de `destacado`, que es lo que compra el
+                      plan. El prototipo rotula «Promocionado» con la palabra a
+                      propósito y **no** «Destacado»: lo segundo afirma un mérito
+                      que nadie ha juzgado, y lo primero dice la verdad de por qué
+                      está arriba. Es su regla y se respeta.
 
-                        La esquina lleva «Destacado» cuando el evento se pagó, que
-                        es lo que compra el plan y hasta ahora no se veía en
-                        ninguna lista.
-                      */}
-                      <CardMedia
-                        src={event.image_url || undefined}
-                        alt={event.name}
-                        esquina={event.destacado ? <Badge variant="accent">Destacado</Badge> : undefined}
-                        badges={event.is_past ? <Badge>Pasado</Badge> : undefined}
-                      />
-                      <CardBody className="d-flex flex-column">
-                        <CardTitle as="h6">{event.name}</CardTitle>
-                        <CardText>
-                          {event.description.length > 80
-                            ? event.description.slice(0, 80) + '…'
-                            : event.description}
-                        </CardText>
-                        <div className="mb-2">
-                          <CardMeta icon="calendar-event">{formatDate(event.date)}</CardMeta>
-                          <CardMeta icon="geo-alt">{event.location}</CardMeta>
-                        </div>
-                        <div className="d-flex gap-2 mt-auto">
-                          <Button size="sm" variant="outline" icon="pencil" className="flex-fill" onClick={() => setEditingEvent(event)}>
-                            Editar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            icon="trash"
-                            className="flex-fill"
-                            loading={deletingId === event.id}
-                            onClick={() => handleDelete(event.id)}
-                          >
-                            Eliminar
-                          </Button>
-                        </div>
-                      </CardBody>
-                    </Card>
+                      Los botones de editar y borrar van fuera de la tarjeta: el
+                      componente portado no los tiene porque en el prototipo la
+                      tarjeta es de quien mira, no de quien organiza.
+                    */}
+                    <TarjetaEvento
+                      evento={event}
+                      promocionado={event.destacado}
+                      registrado
+                      onAbrir={() => setEditingEvent(event)}
+                    />
+                    <div className="d-flex gap-2 mt-2">
+                      <Button size="sm" variant="outline" icon="pencil" className="flex-fill" onClick={() => setEditingEvent(event)}>
+                        Editar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        icon="trash"
+                        className="flex-fill"
+                        loading={deletingId === event.id}
+                        onClick={() => handleDelete(event.id)}
+                      >
+                        Eliminar
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>

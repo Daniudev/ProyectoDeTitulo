@@ -1,0 +1,4039 @@
+/**
+ * Estilos de la tarjeta de evento, su ficha ampliada y el calendario del lugar.
+ * Todo se apoya en los tokens: aquí no hay ni un color literal.
+ */
+
+/* --- Filas de datos ------------------------------------------------------ */
+
+.ev-datos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+.ev-datos--detalle {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-4);
+  background: var(--ev-surface-sunken);
+  border-radius: var(--ev-radius);
+}
+
+.ev-dato {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text);
+  min-width: 0;
+}
+
+.ev-dato > i {
+  color: var(--ev-text-muted);
+  line-height: 1.5;
+  flex: none;
+}
+
+.ev-dato__cuerpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* La etiqueta solo se dibuja en la ficha ampliada. En la tarjeta el icono ya
+   basta y repetir «Cuándo» delante de la fecha es ruido. */
+.ev-dato__etiqueta {
+  display: none;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ev-text-muted);
+}
+
+.ev-datos--detalle .ev-dato__etiqueta {
+  display: block;
+}
+
+.ev-dato__valor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ev-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ev-dato__hora {
+  padding: 1px var(--ev-space-2);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-weight: var(--ev-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Un dato ausente se dice, pero sin gritarlo. */
+.ev-dato--tenue .ev-dato__valor {
+  color: var(--ev-text-subtle);
+  font-style: italic;
+}
+
+/* --- Enlace a los próximos eventos del lugar ----------------------------- */
+
+/* Las pastillas que cuelgan de la fila «Dónde»: «Próximos eventos» y «Cómo
+   llegar». Las dos hablan del sitio y no del evento, por eso viven ahí abajo y
+   no en el pie con las acciones de tu cuenta.
+
+   La segunda es el disparador de un `MenuFlotante`, así que hay que ganarle al
+   `.ev-btn` de debajo —de ahí el selector con el padre, que sube la
+   especificidad—. Van juntas en una sola regla para que no se separen: si una
+   cambia de forma y la otra no, la fila se ve rota. */
+.ev-proximos,
+.ev-menuf--chip > .ev-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  min-height: 0;
+  padding: 2px var(--ev-space-2);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-surface-raised);
+  color: var(--ev-brand);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease),
+    border-color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-proximos:hover,
+.ev-menuf--chip > .ev-btn:hover {
+  background: var(--ev-brand-subtle);
+  border-color: var(--ev-brand);
+}
+
+.ev-proximos__cuenta {
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-brand);
+  color: var(--ev-brand-on);
+  font-size: 10px;
+}
+
+/* --- Organizador --------------------------------------------------------- */
+
+.ev-organizador {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+}
+
+.ev-organizador__avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-bold);
+  letter-spacing: 0.02em;
+}
+
+.ev-organizador__cuerpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.ev-organizador__etiqueta {
+  font-size: var(--ev-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ev-text-muted);
+}
+
+/* El nombre **no se recorta**: envuelve.
+ *
+ * Estaba en una sola línea con puntos suspensivos y se cortaba casi siempre.
+ * Medido: «Corporación Cultural de Santiago» pide 243 px y en la ficha tenía
+ * 166, porque el botón «Ver perfil» se llevaba su parte; y en la tarjeta de la
+ * lista, sin botón ninguno, también se cortaba a 820 px de pantalla, donde el
+ * panel deja 224. Así que el mismo organizador salía entero o partido según
+ * dónde estuvieras mirando, que es la inconsistencia.
+ *
+ * Ese botón ya no está —ahora la puerta es el nombre—, así que hoy dispone de
+ * toda la fila. Envolver sigue siendo lo correcto: el nombre más largo pide
+ * 243 px y en un celular el panel no llega.
+ *
+ * Un nombre propio recortado además es de lo peor que se puede recortar: una
+ * fecha cortada se adivina, «Corporación Cultural de S…» no dice de quién es el
+ * evento, que es justo para lo que está esa línea.
+ *
+ * Va en bloque y no en flex para que el sello de verificado siga a la última
+ * palabra en vez de irse solo a la línea siguiente. */
+.ev-organizador__nombre {
+  display: block;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  line-height: 1.3;
+  color: var(--ev-text);
+  overflow-wrap: anywhere;
+}
+
+/* El nombre sustituye al botón «Ver perfil» que había al lado: misma puerta,
+   un botón menos en una tarjeta que ya tenía varios. Se apoya en el nombre que
+   ya estaba, así que hay que devolverle a mano lo que un `button` cambia
+   —relleno, borde, alineación— sin tocar cómo se ve. */
+.ev-organizador__nombre--puerta {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--ev-radius-xs);
+}
+
+.ev-organizador__nombre--puerta:hover {
+  color: var(--ev-brand);
+  text-decoration: underline;
+}
+
+.ev-organizador__verificado {
+  margin-left: var(--ev-space-1);
+  color: var(--ev-brand);
+  font-size: 0.9em;
+}
+
+.ev-organizador__meta {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* --- Ficha ampliada ------------------------------------------------------ */
+
+.ev-detalle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-4);
+}
+
+.ev-detalle .ev-carrusel {
+  border-radius: var(--ev-radius);
+}
+
+.ev-detalle__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+}
+
+.ev-detalle__descripcion {
+  margin: 0;
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-sm);
+  line-height: 1.6;
+}
+
+/* --- Calendario del lugar ------------------------------------------------ */
+
+.ev-cal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-4);
+}
+
+.ev-cal__vacio {
+  margin: 0;
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-sm);
+}
+
+.ev-cal__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+}
+
+.ev-cal__mes {
+  font-weight: var(--ev-weight-semibold);
+  text-transform: capitalize;
+}
+
+.ev-cal__nav {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-raised);
+  color: var(--ev-text);
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-cal__nav:hover {
+  background: var(--ev-surface-sunken);
+}
+
+.ev-cal__rejilla {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.ev-cal__dia-nombre {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text-muted);
+}
+
+.ev-cal__dia {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-cal__dia--fuera {
+  color: var(--ev-text-subtle);
+  opacity: 0.5;
+}
+
+/* Hoy se marca con el borde; tener evento se marca con el relleno. Son dos
+   cosas distintas y pueden coincidir en la misma celda. */
+.ev-cal__dia--hoy {
+  border-color: var(--ev-border-strong);
+  font-weight: var(--ev-weight-bold);
+}
+
+.ev-cal__dia--con-evento {
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-weight: var(--ev-weight-semibold);
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease),
+    transform var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-cal__dia--con-evento:hover {
+  background: var(--ev-brand);
+  color: var(--ev-brand-on);
+}
+
+/* Los días cuyos eventos ya terminaron. En gris y sin el azul de marca: siguen
+   siendo pulsables —se puede leer lo que hubo— pero no invitan como los que
+   están por venir. La regla va antes que `--actual` y `--hoy` a propósito, para
+   que el evento que estás mirando conserve su lima aunque haya pasado. */
+.ev-cal__dia--pasado.ev-cal__dia--con-evento {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text-subtle);
+  font-weight: var(--ev-weight-medium);
+}
+
+.ev-cal__dia--pasado.ev-cal__dia--con-evento:hover {
+  background: var(--ev-border);
+  color: var(--ev-text-muted);
+}
+
+/* El evento que se está mirando, en lima, para no perderlo de vista al navegar
+   entre meses. */
+.ev-cal__dia--actual {
+  background: var(--ev-accent);
+  color: var(--ev-accent-on);
+}
+
+.ev-cal__dia--actual:hover {
+  background: var(--ev-accent-hover);
+  color: var(--ev-accent-on);
+}
+
+/* Cuántos eventos hay ese día, si es más de uno. */
+.ev-cal__marca:not(:empty) {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  min-width: 14px;
+  height: 14px;
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-danger);
+  color: #fff;
+  font-size: 9px;
+  font-weight: var(--ev-weight-bold);
+}
+
+.ev-cal__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-cal__item {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  width: 100%;
+  padding: var(--ev-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-cal__item:hover {
+  background: var(--ev-surface-sunken);
+}
+
+.ev-cal__item--actual {
+  border-color: var(--ev-accent);
+  background: var(--ev-accent-subtle);
+}
+
+/* Lo que ya ocurrió, atenuado. No se oculta —dice que el sitio tiene vida— pero
+   pesa menos que lo que todavía se puede hacer. El texto no se atenúa con
+   `opacity` sobre todo el bloque, que se llevaría por delante el contraste del
+   nombre: se baja solo el color, que sigue siendo legible. */
+.ev-cal__item--pasado .ev-cal__item-nombre,
+.ev-cal__item--pasado .ev-cal__item-fecha {
+  color: var(--ev-text-muted);
+  font-weight: var(--ev-weight-medium);
+}
+
+.ev-cal__item--pasado .ev-cal__item-meta {
+  color: var(--ev-text-subtle);
+}
+
+.ev-cal__item-fecha {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-raised);
+  border: 1px solid var(--ev-border);
+  line-height: 1.1;
+}
+
+.ev-cal__item-fecha strong {
+  font-size: var(--ev-text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-cal__item-fecha small {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--ev-text-muted);
+}
+
+.ev-cal__item-cuerpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.ev-cal__item-nombre {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-cal__item-meta {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-cal__item-flecha {
+  color: var(--ev-text-subtle);
+  flex: none;
+}
+
+/* --- Comentarios --------------------------------------------------------- */
+
+.ev-comentarios {
+  border-top: 1px solid var(--ev-border);
+  margin-top: var(--ev-space-5);
+  padding-top: var(--ev-space-4);
+}
+
+.ev-comentarios__cabecera {
+  margin-bottom: var(--ev-space-3);
+}
+
+.ev-comentarios__titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ev-text-muted);
+}
+
+.ev-comentarios__cuenta {
+  padding: 0 var(--ev-space-2);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-size: var(--ev-text-xs);
+  letter-spacing: 0;
+}
+
+/* Sin sesión: se dice que la conversación existe y qué hace falta para verla.
+   Esconderla sin más haría pensar que este evento no tiene ninguna. */
+.ev-comentarios__cerrado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-4);
+  border: 1px dashed var(--ev-border-strong);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-comentarios__cerrado p {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ev-comentarios__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-comentario {
+  display: flex;
+  gap: var(--ev-space-3);
+}
+
+.ev-comentario__avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--ev-surface-sunken);
+  border: 1px solid var(--ev-border);
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-bold);
+}
+
+.ev-comentario__cuerpo {
+  min-width: 0;
+}
+
+.ev-comentario__meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin: 0 0 2px;
+  font-size: var(--ev-text-xs);
+}
+
+.ev-comentario__meta span {
+  color: var(--ev-text-subtle);
+}
+
+/* El nombre es la puerta al perfil de quien preguntó. Se pinta como el texto
+   fuerte que ya era y no como un enlace azul: subrayarlo o teñirlo pondría
+   cuatro enlaces en una conversación de cuatro líneas y le quitaría peso a lo
+   que de verdad importa ahí, que es lo que dice. Se descubre al pasar por
+   encima, y el teclado lo encuentra igual. */
+.ev-comentario__autor {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  font-weight: var(--ev-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--ev-radius-xs);
+}
+
+.ev-comentario__autor:hover {
+  color: var(--ev-brand);
+  text-decoration: underline;
+}
+
+.ev-comentario__texto {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text);
+}
+
+.ev-comentario__respondido {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  margin: var(--ev-space-1) 0 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-success);
+}
+
+.ev-comentarios__nuevo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin-top: var(--ev-space-4);
+  padding: var(--ev-space-1);
+  padding-left: var(--ev-space-3);
+  border: 1px solid var(--ev-control-border);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-surface-raised);
+  transition: border-color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-comentarios__nuevo:focus-within {
+  border-color: var(--ev-brand);
+}
+
+.ev-comentarios__nuevo input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  outline: none;
+}
+
+.ev-comentarios__nuevo .ev-btn--icon {
+  border-radius: var(--ev-radius-pill);
+}
+
+/* --- Perfil del organizador ---------------------------------------------- */
+
+.ev-perfil__identidad {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  min-width: 0;
+}
+
+.ev-perfil__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-bold);
+}
+
+.ev-perfil__verificado {
+  margin-left: var(--ev-space-2);
+  color: var(--ev-brand);
+  font-size: 0.8em;
+}
+
+/* Las dos cifras que resuelven el «me fío o no». Van arriba del todo y en
+   grande porque son lo único que se mira en los primeros tres segundos. */
+.ev-perfil__cifras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ev-space-4);
+  padding: var(--ev-space-4);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-sunken);
+}
+
+/* La nota ocupa la fila entera.
+   Eran dos cifras y ahora son tres, y la tercera caía sola en la segunda
+   columna de una segunda fila: se leía como un descuadre, y encima su pie
+   —«2 de quienes asistieron · 3 en total»— es el más largo de los tres y se
+   partía en la mitad de ancho. A fila completa el reparto se lee al revés:
+   dos cuentas cortas arriba y la valoración debajo, que además es lo que
+   más pesa al decidir. */
+.ev-perfil__cifra--ancha {
+  grid-column: 1 / -1;
+}
+
+.ev-perfil__cifra {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ev-perfil__cifra strong {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-lg);
+  color: var(--ev-text);
+}
+
+.ev-perfil__cifra span {
+  font-size: var(--ev-text-xs);
+  line-height: 1.35;
+  color: var(--ev-text-muted);
+}
+
+.ev-perfil__cifra--vacia strong {
+  color: var(--ev-text-subtle);
+}
+
+.ev-estrellas {
+  display: inline-flex;
+  gap: 1px;
+  color: var(--ev-warning);
+  font-size: var(--ev-text-xs);
+}
+
+.ev-perfil__temas-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin-top: var(--ev-space-2);
+}
+
+.ev-perfil__temas-veces {
+  margin-left: var(--ev-space-1);
+  opacity: 0.65;
+}
+
+/* De dónde sale el resumen, pegado al resumen. Va en minúsculas y sin el
+   espaciado del título: es un pie de foto, no una segunda cabecera compitiendo
+   con la primera. */
+.ev-perfil__temas-fuente {
+  margin-left: var(--ev-space-2);
+  /* `normal` y no un token: aquí no se elige un peso, se deshace el
+     semibold que hereda del título. No hay token de peso normal en
+     `tokens.css` y no hacía falta inventarlo. */
+  font-weight: normal;
+  text-transform: none;
+  letter-spacing: 0;
+  opacity: 0.7;
+}
+
+.ev-perfil__bio {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-perfil__bloque-titulo {
+  flex: 1;
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  color: var(--ev-text-muted);
+}
+
+/* Plegar no es esconder: la cuenta va en la cabecera para que se sepa qué hay
+   dentro sin tener que abrirlo. */
+.ev-perfil__bloque {
+  border-top: 1px solid var(--ev-border);
+  padding-top: var(--ev-space-3);
+}
+
+.ev-perfil__plegable {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ev-text-muted);
+  cursor: pointer;
+}
+
+.ev-perfil__cuenta {
+  padding: 0 var(--ev-space-2);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-perfil__plegado {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  margin-top: var(--ev-space-2);
+}
+
+.ev-perfil__evento {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-perfil__evento:hover {
+  background: var(--ev-surface-sunken);
+}
+
+/* --- La fila con dos destinos --------------------------------------------
+   Solo en «Publicados · próximos»: el nombre abre el evento y el lápiz lo edita.
+   Son dos botones hermanos porque uno dentro del otro no es HTML válido.
+
+   El del nombre se lleva todo el ancho que sobra y el lápiz mide lo que mide. El
+   `min-width: 0` es el de siempre: sin él, un nombre de evento largo empuja al
+   lápiz fuera de la tarjeta en vez de recortarse. */
+.ev-panel__fila {
+  display: flex;
+  align-items: stretch;
+  gap: var(--ev-space-1);
+}
+
+.ev-panel__fila .ev-perfil__evento {
+  flex: 1;
+  min-width: 0;
+}
+
+.ev-panel__fila-accion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text-muted);
+  cursor: pointer;
+  transition:
+    background var(--ev-dur-fast) var(--ev-ease),
+    color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-panel__fila-accion:hover {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text);
+}
+
+.ev-panel__fila-accion:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: -2px;
+}
+
+.ev-perfil__evento-cuerpo {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.ev-perfil__evento-nombre {
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-perfil__evento-meta {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* Lo pasado se atenúa, no se esconde: es la prueba de que este organizador
+   existe de verdad, pero ya no se puede ir. */
+.ev-perfil__evento--pasado .ev-perfil__evento-nombre {
+  color: var(--ev-text-muted);
+  font-weight: var(--ev-weight-normal);
+}
+
+.ev-perfil__resena {
+  padding: var(--ev-space-2);
+}
+
+.ev-perfil__resena-meta,
+.ev-perfil__resena-nota {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin: 0 0 2px;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-subtle);
+}
+
+.ev-perfil__resena-evento {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-perfil__resena-texto {
+  margin: var(--ev-space-1) 0 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.45;
+  color: var(--ev-text);
+}
+
+.ev-perfil__enlace {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-2);
+  border-radius: var(--ev-radius-sm);
+  color: var(--ev-brand);
+  font-size: var(--ev-text-sm);
+  text-decoration: none;
+}
+
+.ev-perfil__enlace:hover {
+  background: var(--ev-surface-sunken);
+}
+
+/* --- Estrecho ------------------------------------------------------------ */
+
+@media (max-width: 480px) {
+  .ev-datos--detalle {
+    grid-template-columns: 1fr;
+    padding: var(--ev-space-3);
+  }
+
+  .ev-cal__dia {
+    min-height: 30px;
+  }
+}
+
+/* «Ver los N restantes». Es un enlace y no un botón con marco: no compite con
+   las filas de evento, que son lo que se viene a pulsar. */
+.ev-perfil__mas {
+  align-self: flex-start;
+  padding: var(--ev-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ev-brand);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  cursor: pointer;
+}
+
+/* --- Perfil del asistente ------------------------------------------------ */
+
+.ev-perfil__intereses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin-top: var(--ev-space-2);
+}
+
+/* Se ven todas las categorías, no solo las elegidas: si solo salieran las
+   puestas, no habría forma de descubrir que se pueden añadir más. */
+.ev-perfil__interes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  padding: 4px var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-surface-raised);
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease),
+    border-color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-perfil__interes--puesto {
+  border-color: var(--ev-brand);
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-perfil__zona {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: var(--ev-space-3) 0 0;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ev-perfil__actividad {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-2);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-perfil__actividad:hover:not(:disabled) {
+  background: var(--ev-surface-sunken);
+}
+
+/* Sin destino todavía, pero no apagado del todo: la cifra es la información y
+   se tiene que poder leer igual. */
+.ev-perfil__actividad:disabled {
+  cursor: default;
+}
+
+.ev-perfil__actividad:disabled .bi-chevron-right {
+  visibility: hidden;
+}
+
+.ev-perfil__actividad-cuenta {
+  min-width: 22px;
+  font-weight: var(--ev-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-perfil__actividad-texto {
+  flex: 1;
+  min-width: 0;
+  color: var(--ev-text-muted);
+}
+
+.ev-perfil__revision {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-perfil__revision .ev-perfil__zona {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+}
+
+/* El perfil propio respira más que la ficha de un evento: son cuatro bloques
+   cortos, no un texto seguido, y apretados se leían como un formulario.
+
+   `.va__ficha-cuerpo` no es flexible —solo desplaza y pinta el velo—, así que
+   el hueco entre bloques hay que declararlo aquí; un `gap` suelto no habría
+   hecho nada. */
+.ev-perfil__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-5);
+}
+
+.ev-perfil__cuerpo .ev-perfil__bloque {
+  padding-top: var(--ev-space-4);
+}
+
+/* El cuerpo del panel de eventos, y solo el suyo: sin relleno arriba.
+   Lo que tiene encima no es la cabecera, son las pastillas de sección, que ya
+   ponen su propio aire —10 px— y son el mando de esto. Con los 16 de
+   `.va__ficha-cuerpo` sumados, el hueco bajo las pastillas era de 26 y el botón de
+   crear evento se leía como algo suelto en vez de como la primera cosa de «Tus
+   eventos». Los otros tres usuarios de `.ev-perfil__cuerpo` sí tienen la cabecera
+   encima y conservan el relleno.
+
+   **La clase va repetida para pesar más que `.va__ficha-cuerpo`**, que pone el
+   relleno con la propiedad corta `padding`. Las dos son de una clase, así que
+   decidía el orden del archivo — y el orden no está a favor: `eventos.css` entra en
+   `VistaApp.jsx` por el `import '../eventos'` de la línea 9, y `vista-app.css` no
+   llega hasta la 69. Comprobado en el CSS compilado: `.ev-panel__cuerpo` salía
+   antes, así que con una sola clase esta regla no hacía absolutamente nada.
+
+   Es el mismo remedio que ya usa `.va__ficha.va__ficha--saliendo` en
+   `vista-app.css`, y por el mismo motivo. */
+.ev-panel__cuerpo.ev-panel__cuerpo {
+  padding-top: 0;
+}
+
+.ev-perfil__cuerpo .ev-perfil__plegado {
+  gap: var(--ev-space-2);
+  margin-top: var(--ev-space-3);
+}
+
+/* «Añadir» se distingue de un interés puesto: es una acción, no un dato. */
+.ev-perfil__interes--anadir {
+  border-style: dashed;
+  color: var(--ev-text-muted);
+}
+
+.ev-perfil__interes--anadir:hover {
+  border-color: var(--ev-brand);
+  color: var(--ev-brand);
+}
+
+.ev-perfil__opcion {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin-top: var(--ev-space-2);
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+  cursor: pointer;
+}
+
+.ev-perfil__comentario {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--ev-space-2);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-perfil__comentario-texto {
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text);
+}
+
+.ev-perfil__comentario-meta {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-subtle);
+}
+
+/* --- El ojo de visibilidad ----------------------------------------------- */
+
+.ev-perfil__bloque-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+}
+
+.ev-perfil__bloque-fila .ev-perfil__plegable {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Tres estados y no dos, desde que se puede seguir a alguien.
+   «Solo yo» es el normal y por eso es el discreto. Los otros dos tiran de
+   color porque son los que hay que notar de un vistazo al repasar el perfil,
+   y se distinguen entre sí por intensidad y no por matiz: son el mismo eje
+   —cuánta gente lo ve—, y dos colores distintos harían pensar en dos cosas
+   distintas. */
+.ev-perfil__ojo {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--ev-space-1);
+  padding: 2px var(--ev-space-2);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-pill);
+  background: transparent;
+  color: var(--ev-text-subtle);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease),
+    border-color var(--ev-dur-fast) var(--ev-ease), color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-perfil__ojo--seguidores {
+  border-color: var(--ev-border-strong);
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-perfil__ojo--todos {
+  border-color: var(--ev-brand);
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-weight: var(--ev-weight-semibold);
+}
+
+/* ==========================================================================
+   A quién sigues y quién te sigue
+   ==========================================================================
+   El nombre es la puerta al perfil, así que lo pulsable es la fila y no un
+   botón añadido. «Dejar de seguir» va aparte porque es lo único que hay que
+   pensar dos veces. */
+.ev-perfil__persona {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+}
+
+.ev-perfil__persona-quien {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  flex: 1;
+  min-width: 0;
+  padding: var(--ev-space-2);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-perfil__persona-quien:hover {
+  background: var(--ev-surface-sunken);
+}
+
+.ev-perfil__persona-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-size: 11px;
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-perfil__persona-nombre {
+  min-width: 0;
+  font-size: var(--ev-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ev-perfil__aviso {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* --- Avatar propio ------------------------------------------------------- */
+
+.ev-perfil__avatar--propio {
+  position: relative;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.ev-perfil__avatar--propio img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* La cámara vive en una banda al pie del círculo y no encima de las iniciales:
+   tapando el centro no se leería ni el avatar ni el icono. */
+.ev-perfil__avatar-cambiar {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  place-items: center;
+  height: 14px;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 8px;
+}
+
+/* --- Guardados: tira horizontal al pie ----------------------------------- */
+
+.ev-guardados__cabecera {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3) var(--ev-space-4);
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.ev-guardados__cabecera > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.ev-guardados__titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-base);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-guardados__titulo i {
+  color: var(--ev-brand);
+}
+
+.ev-guardados__nota {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-guardados__flechas {
+  display: flex;
+  gap: 2px;
+}
+
+/* Sin barra de scroll, como el resto de la capa: la pista se recorre con el
+   dedo, con la rueda o con las flechas de la cabecera.
+
+   **`scroll-padding` tiene que valer lo mismo que el relleno.** Sin él, el
+   encaje alinea la tarjeta contra el borde del scrollport y no contra el del
+   contenido, así que el navegador desplazaba la pista justo los 16 px del
+   relleno nada más pintarla: la primera tarjeta quedaba a 1 px del borde,
+   pegada al marco, y el relleno no servía de nada. Medido a 390 px:
+   `scrollLeft: 16` en reposo, con la izquierda en 1 px.
+
+   Es la misma trampa que ya se pisó con la tira de categorías y quedó anotada
+   en `documentacion/contexto/estado-prototipo.md`. Vale la pena recordarla: el
+   relleno estaba puesto y aun así parecía que no.
+
+   El relleno es parejo en los cuatro lados y no más estrecho arriba y abajo:
+   son tarjetas dentro de una tarjeta, y un marco desigual se nota. */
+.ev-guardados__pista {
+  display: flex;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-4);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--ev-space-4);
+  scrollbar-width: none;
+}
+
+.ev-guardados__pista::-webkit-scrollbar {
+  display: none;
+}
+
+.ev-guardados__tarjeta {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  flex: none;
+  width: 250px;
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-raised);
+  scroll-snap-align: start;
+}
+
+.ev-guardados__abrir {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ev-guardados__categoria {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--_color, var(--ev-brand));
+  font-size: 10px;
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Dos líneas y corta: el nombre es lo que identifica la tarjeta, pero una
+   tarjeta de la tira no puede crecer con él o rompería la altura de la fila. */
+.ev-guardados__nombre {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-guardados__meta {
+  overflow: hidden;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* La barra del dueño sobre su propio perfil público. Va arriba del todo y con
+   el color de marca en tenue: tiene que decir «esto no es tu escritorio, es tu
+   escaparate» antes de que empieces a leer, o parecerá que estás en otra
+   pantalla distinta de la que ve la gente. */
+.ev-perfil__soyYo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-bottom: 1px solid var(--ev-border);
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-perfil__soyYo span {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+}
+
+/* El resumen del escaparate dentro del panel. Es una tarjeta y no una fila:
+   lleva a otra pantalla y además es lo único del panel que habla de fuera. */
+.ev-panel__escaparate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  width: 100%;
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-panel__escaparate:hover {
+  border-color: var(--ev-brand);
+}
+
+.ev-panel__escaparate-cifras {
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ev-panel__escaparate-cifras strong {
+  color: var(--ev-text);
+}
+
+.ev-panel__escaparate-ir {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  color: var(--ev-brand);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+/* --------------------------------------------------------------------------
+   El segmentado del vestíbulo
+
+   Tres pastillas en el ancho de la caja. En celular la caja mide 336 px y con
+   los rellenos quedan unos 304 útiles, así que cada pastilla tiene ~101: caben
+   «Tus eventos» a 12 px sin cortarse, que es la más larga de las tres.
+
+   Va **fuera** del cuerpo desplazable, pegado a la cabecera. Si viajara con el
+   contenido, desplazarse dejaría al usuario sin la única forma de cambiar de
+   sección justo cuando más lejos está de ella.
+   -------------------------------------------------------------------------- */
+.ev-panel__secciones {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  flex: 0 0 auto;
+  /* 10 arriba y 10 abajo, pedidos así por Daniel el 06-08-2026. Antes eran 0 y 8:
+     sin margen arriba, la pastilla puesta arrancaba pegada al borde inferior de la
+     cabecera y las tres se leían como una segunda fila de ella, no como el mando de
+     lo que hay debajo.
+
+     **10 no está en la escala** (`space-2` es 8 y `space-3` es 12). Va en píxeles
+     crudos a propósito, porque es una medida elegida a ojo sobre la pantalla y
+     escribirla como si fuera un token la haría parecer parte del sistema.
+
+     Los 10 de abajo son 10 **porque `.ev-panel__cuerpo` renuncia a su relleno
+     superior**. Con el relleno de `.va__ficha-cuerpo` puesto serían 26, y el botón
+     de crear evento quedaba flotando lejos del mando que lo trae. Si algún día se
+     quita esa clase, este margen deja de valer lo que dice. */
+  margin: 10px var(--ev-space-3);
+  padding: 2px;
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-panel__seccion {
+  padding: var(--ev-space-2) var(--ev-space-1);
+  border: 0;
+  border-radius: calc(var(--ev-radius-sm) - 2px);
+  background: transparent;
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--ev-dur-fast) var(--ev-ease),
+    color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-panel__seccion:hover {
+  color: var(--ev-text);
+}
+
+.ev-panel__seccion--puesta {
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  box-shadow: var(--ev-shadow-sm);
+}
+
+/* La fila que lleva al mapa: hoy solo «Dónde publicar tu próximo evento». De
+   borde discontinuo para que no se lea como una fila de evento —las de arriba
+   abren la ficha de algo que ya existe; ésta abre una pregunta sobre algo que
+   todavía no—.
+
+   Tuvo un segundo uso, «Ver dónde publicas», quitado el 06-08-2026. La clase se
+   queda en plural por si vuelve a haber dos; si en un año sigue habiendo una
+   sola, se puede fundir con el botón. */
+.ev-panel__al-mapa {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  width: 100%;
+  padding: var(--ev-space-3);
+  border: 1px dashed var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: transparent;
+  color: var(--ev-brand);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  cursor: pointer;
+  transition:
+    border-color var(--ev-dur-fast) var(--ev-ease),
+    background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-panel__al-mapa:hover {
+  border-color: var(--ev-brand);
+  background: var(--ev-surface-sunken);
+}
+
+/* Una cosa que se puede hacer para crecer, gratis o pagando. */
+.ev-panel__crecer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ev-space-3) 0;
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.ev-panel__crecer:last-child {
+  border-bottom: 0;
+}
+
+.ev-panel__crecer-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-panel__crecer-ayuda {
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* ==========================================================================
+   Un evento visto por su dueño
+   ==========================================================================
+   Tres reglas de fondo, y las tres son de redacción antes que de estilo:
+
+   1. Cada cifra lleva pegada su ventana (`ev-eval__ventana`). «12 guardados» no
+      se puede leer; «12 guardados desde que lo publicaste, hace 9 días» sí.
+   2. El cero se dice con palabras (`ev-eval__vacio`), nunca con un «0» grande:
+      un cero en una tarjeta de cifra se lee como un fallo de la pantalla.
+   3. Lo que el sistema no sabe se escribe (`ev-eval__limite`), y va en letra
+      pequeña pero **no en gris casi invisible**: es la frase que evita que
+      alguien monte la logística de su evento con una cifra de interés como si
+      fuera aforo comprometido.
+   ========================================================================== */
+
+.ev-eval__bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+}
+
+.ev-eval__cuando {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-brand);
+}
+
+.ev-eval__nota {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ev-space-3);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-eval__nota strong {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-xl);
+}
+
+.ev-eval__nota span {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__cifras strong {
+  font-size: var(--ev-text-lg);
+  color: var(--ev-text);
+}
+
+.ev-eval__ventana,
+.ev-eval__limite {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__limite {
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-left: 2px solid var(--ev-border);
+  background: var(--ev-surface-sunken);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+}
+
+.ev-eval__vacio {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__listo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.4;
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__listo .bi {
+  color: var(--ev-success);
+}
+
+.ev-eval__pendientes {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__pendientes strong {
+  font-size: var(--ev-text-lg);
+  color: var(--ev-text);
+}
+
+/* Lo que falta por completar. Con círculo vacío y no con una cruz roja: es una
+   lista de cosas por hacer, no un informe de errores. */
+.ev-eval__revisiones,
+.ev-eval__preguntas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-eval__revisiones li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ev-eval__revision-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-eval__revision-titulo .bi {
+  color: var(--ev-text-muted);
+  font-size: 0.7em;
+}
+
+.ev-eval__revision-ayuda {
+  padding-left: calc(var(--ev-space-2) + 0.7em);
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__preguntas li {
+  font-size: var(--ev-text-sm);
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* El resumen cita, no redacta. Una cita literal con su autor, porque un resumen
+   generado podría poner en boca de alguien algo que no dijo. */
+.ev-eval__cita {
+  margin: 0;
+  padding-left: var(--ev-space-3);
+  border-left: 2px solid var(--ev-brand);
+  font-size: var(--ev-text-sm);
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--ev-text);
+}
+
+.ev-eval__cita span {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__enlace {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ev-brand);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Notificaciones
+   ==========================================================================
+   La lista va en orden de tiempo y no agrupada por familia: agrupar pondría
+   «se canceló tu evento» debajo de tres avisos sociales solo porque le tocó
+   grupo. La familia se lee en el icono, que es suficiente. */
+
+.ev-notif__cuerpo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+}
+
+/* El interruptor va arriba, donde se toma la decisión: normalmente se
+   silencia mirando la lista, porque hay demasiado. */
+.ev-notif__silencio {
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-notif__silencio-fila {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-3);
+  cursor: pointer;
+}
+
+.ev-notif__silencio-fila input {
+  margin-top: 2px;
+  flex: none;
+  accent-color: var(--ev-brand);
+  width: 16px;
+  height: 16px;
+}
+
+.ev-notif__silencio-titulo {
+  display: block;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+/* La letra pequeña dice lo que **no** se calla, y no es un detalle: un
+   «silenciar todo» que además apagase el aviso de que tu evento es mañana
+   sería una trampa, y uno que no lo apaga sin decirlo parece roto. */
+.ev-notif__silencio-nota {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-notif__acciones {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ev-notif__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-notif {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-3);
+  width: 100%;
+  padding: var(--ev-space-3);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-notif:hover {
+  background: var(--ev-surface-sunken);
+}
+
+/* Las de sistema no llevan a ningún sitio, así que no se pintan como si
+   se pudieran pulsar. */
+.ev-notif--quieta {
+  cursor: default;
+}
+
+.ev-notif--quieta:hover {
+  background: transparent;
+}
+
+.ev-notif__icono {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text-muted);
+  font-size: 0.95rem;
+}
+
+/* Lo urgente —cancelado, aplazado— se distingue por el icono y no tiñendo la
+   fila entera: una fila roja de lado a lado grita más que el propio aviso, y
+   con dos seguidas la lista se vuelve una alarma. Es poco a propósito: si todo
+   urge, nada urge. */
+.ev-notif--urgente .ev-notif__icono {
+  background: var(--ev-danger-subtle);
+  color: var(--ev-danger);
+}
+
+.ev-notif__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ev-notif__texto {
+  font-size: var(--ev-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ev-notif--sin-leer .ev-notif__texto {
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-notif__hace {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-subtle);
+}
+
+/* El punto al final y no delante: delante empujaría el texto y las leídas
+   dejarían de alinearse con las nuevas. */
+.ev-notif__punto {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ev-brand);
+}
+
+.ev-notif__nota-silencio {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: var(--ev-space-3);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-xs);
+}
+
+/* --- Silenciar a alguien ------------------------------------------------- */
+
+.ev-perfil__acciones {
+  display: flex;
+  align-items: stretch;
+  gap: var(--ev-space-2);
+}
+
+.ev-perfil__acciones > .ev-btn:first-child {
+  flex: 1;
+}
+
+.ev-perfil__persona--silenciada .ev-perfil__persona-nombre {
+  color: var(--ev-text-muted);
+}
+
+.ev-perfil__persona-etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px var(--ev-space-2);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text-subtle);
+  font-size: 11px;
+}
+
+/* ==========================================================================
+   La leyenda de «dónde publicar»
+   ==========================================================================
+   Lo que hace defendible esta función no es el algoritmo: es que **la
+   puntuación se enseña descompuesta**. Un número solo no se puede discutir;
+   tres términos con su barra, su peso y su frase se pueden comprobar uno a uno
+   contra el catálogo. Por eso el desglose ocupa más sitio que el total.
+   ========================================================================== */
+
+.ev-spots__cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ev-space-3);
+  flex: 0 0 auto;
+  padding: var(--ev-space-3) var(--ev-space-3) var(--ev-space-2);
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.ev-spots__titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-base);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-spots__cabecera-acciones {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+}
+
+/* El interruptor de la rejilla. Apagado por defecto: el año es contexto, no la
+   respuesta, y encenderlo tiene que ser una decisión. */
+.ev-spots__interruptor {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-1) var(--ev-space-2);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-pill);
+  background: transparent;
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--ev-dur-fast) var(--ev-ease),
+    color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-spots__interruptor--puesto {
+  border-color: var(--ev-brand);
+  background: var(--ev-brand);
+  color: var(--ev-brand-on);
+}
+
+.ev-spots__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--ev-space-3);
+  scrollbar-width: none;
+}
+
+.ev-spots__cuerpo::-webkit-scrollbar {
+  display: none;
+}
+
+/* El número del candidato: el mismo que lleva su anillo en el mapa. Es lo que
+   hace que la lista y el mapa sean una sola selección y no dos listas. */
+.ev-spots__numero {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ev-accent);
+  color: var(--ev-accent-on);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-spots__puntos {
+  margin-left: auto;
+  font-size: var(--ev-text-lg);
+  font-weight: var(--ev-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ev-brand);
+}
+
+.ev-spots__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-spots__candidato {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  width: 100%;
+  padding: var(--ev-space-2) var(--ev-space-2);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-spots__candidato:hover {
+  background: var(--ev-surface-sunken);
+}
+
+.ev-spots__candidato-cuerpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ev-spots__candidato-nombre {
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-spots__candidato-meta {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-spots__detalle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+}
+
+/* El desglose. Cada término con su peso escrito: sin el peso, las barras
+   parecerían comparables entre sí y no lo son. */
+.ev-spots__desglose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-spots__desglose li {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  grid-template-areas: 'titulo barra' 'titulo dice';
+  gap: 2px var(--ev-space-3);
+  align-items: center;
+}
+
+@media (max-width: 520px) {
+  .ev-spots__desglose li {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'titulo' 'barra' 'dice';
+  }
+}
+
+.ev-spots__desglose-titulo {
+  grid-area: titulo;
+  display: flex;
+  align-items: baseline;
+  gap: var(--ev-space-1);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-spots__desglose-peso {
+  font-weight: normal;
+  color: var(--ev-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-spots__desglose-dice {
+  grid-area: dice;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-spots__barra {
+  grid-area: barra;
+  display: block;
+  height: 6px;
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-surface-sunken);
+  overflow: hidden;
+}
+
+.ev-spots__barra-relleno {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ev-brand);
+  transition: width var(--ev-dur) var(--ev-ease);
+}
+
+/* Lo que resta va en el color de aviso y no en el de marca: una barra que
+   descuenta pintada igual que las que suman se lee como si sumara. */
+.ev-spots__barra-relleno--resta {
+  background: var(--ev-warning);
+}
+
+.ev-spots__contrapeso,
+.ev-spots__ayuda {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-spots__nada {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: var(--ev-space-3);
+  border: 1px dashed var(--ev-border);
+  border-radius: var(--ev-radius);
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-spots__sostiene summary {
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-brand);
+  cursor: pointer;
+}
+
+.ev-spots__sostiene-lista {
+  max-height: 240px;
+  overflow-y: auto;
+  margin-top: var(--ev-space-2);
+  scrollbar-width: none;
+}
+
+.ev-spots__sostiene-lista::-webkit-scrollbar {
+  display: none;
+}
+
+.ev-spots__acciones {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+}
+
+/* Los mandos. Tres pasos cada uno, nunca un deslizador. */
+.ev-spots__mandos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-3);
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+}
+
+.ev-spots__mando {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+}
+
+.ev-spots__mando-titulo {
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ev-text-muted);
+}
+
+.ev-spots__mando-pasos {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-spots__paso {
+  padding: var(--ev-space-1) var(--ev-space-2);
+  border: 0;
+  border-radius: calc(var(--ev-radius-sm) - 2px);
+  background: transparent;
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ev-spots__paso--puesto {
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font-weight: var(--ev-weight-semibold);
+  box-shadow: var(--ev-shadow-sm);
+}
+
+/* Con qué está alimentado. Siempre visible: si hay que buscarlo, no cuenta como
+   haberlo dicho. */
+.ev-spots__fuente {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* ==========================================================================
+   Para ti esta semana
+   ==========================================================================
+   **Centrada, y aun así no es un modal.** Va en el centro de la pantalla porque
+   es donde más atención capta y para eso existe, pero **no lleva velo y no
+   bloquea**: el mapa se sigue moviendo por detrás, igual que con la ficha de un
+   evento abierta. Esa es la línea que la separa de un intersticial y la que
+   mantiene en pie la regla de que en Eventus las cosas flotan sobre el mapa.
+
+   Un evento a la vez y no una lista. La primera versión era una lista de tres
+   filas y se veía igual que el resto de la aplicación, así que no llamaba la
+   atención de nada: una lista invita a repasar, y esto tiene que invitar a mirar
+   *una* cosa.
+   ========================================================================== */
+.ev-parati {
+  position: absolute;
+  z-index: calc(var(--ev-z-map-overlay) + 2);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(380px, calc(100% - var(--ev-space-4) * 2));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-lg);
+  background: var(--ev-surface);
+  /* Sombra grande a propósito: sin velo, lo único que la despega del mapa es su
+     propia elevación. */
+  box-shadow: var(--ev-shadow-lg);
+  animation: ev-parati-entra var(--ev-dur) var(--ev-ease-spring);
+}
+
+/* Entra con un poco de escala, que es lo que la hace mirar. Se queda corta a
+   propósito: 0,96 se nota y no marea. */
+@keyframes ev-parati-entra {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+}
+
+/*
+   La salida, que era el fallo de la primera versión: desaparecía de golpe.
+   Va con `transform` completo —incluido el `translate` que la centra— porque un
+   `translateY` suelto pisaría el centrado y la tarjeta saltaría al esquina antes
+   de irse. Es la misma trampa que tuvo la hoja.
+*/
+.ev-parati--saliendo {
+  animation: ev-parati-sale var(--ev-dur) var(--ev-ease) forwards;
+  pointer-events: none;
+}
+
+@keyframes ev-parati-sale {
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 12px)) scale(0.97);
+  }
+}
+
+.ev-parati__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3) var(--ev-space-3) var(--ev-space-2);
+}
+
+.ev-parati__titulo {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ev-text-muted);
+}
+
+/* La pista de láminas. El paso lo hace el navegador con scroll-snap, así que el
+   arrastre con el dedo y su inercia son los del sistema (ver `usePasador`). */
+.ev-parati__pista {
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ev-parati__pista::-webkit-scrollbar {
+  display: none;
+}
+
+.ev-parati__pista:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: -3px;
+}
+
+.ev-parati__lamina {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+  flex-direction: column;
+}
+
+.ev-parati__foto {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--ev-surface-sunken);
+  overflow: hidden;
+}
+
+.ev-parati__foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ev-parati__sobre-foto {
+  position: absolute;
+  top: var(--ev-space-2);
+  left: var(--ev-space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-1);
+}
+
+/* La medalla, en la esquina de la foto y por encima de las flechas: es una
+   marca, no un control, así que no compite por el clic —lleva
+   `pointer-events: none` a través de su `aria-hidden` y su falta de manejador—. */
+.ev-parati__medalla {
+  position: absolute;
+  top: var(--ev-space-2);
+  right: var(--ev-space-2);
+  z-index: 1;
+}
+
+.ev-parati__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3);
+}
+
+.ev-parati__nombre {
+  margin: 0;
+  font-size: var(--ev-text-lg);
+  font-weight: var(--ev-weight-semibold);
+  line-height: 1.25;
+  color: var(--ev-text);
+}
+
+/*
+   El gancho del organizador, o la descripción del evento. Se recorta con CSS y
+   no en JavaScript: un corte por número de caracteres acierta en un solo tamaño
+   de pantalla, y `line-clamp` se adapta al ancho real.
+*/
+.ev-parati__texto {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ev-parati__datos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-parati__datos span {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ev-space-2);
+}
+
+/* Por qué se te ofrece. En el azul de marca para que se lea como información del
+   sistema y no como parte de la descripción del evento. */
+.ev-parati__porque {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-brand);
+}
+
+/* Las flechas. Fuera de la pista —dentro se irían con el desplazamiento— y a la
+   altura de la foto, que es donde el gesto se entiende. */
+.ev-parati__flecha {
+  position: absolute;
+  top: calc(var(--ev-space-4) + 22%);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--ev-border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ev-surface) 88%, transparent);
+  color: var(--ev-text);
+  backdrop-filter: blur(6px);
+  box-shadow: var(--ev-shadow-sm);
+  cursor: pointer;
+  transition:
+    opacity var(--ev-dur-fast) var(--ev-ease),
+    transform var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-parati__flecha--izq {
+  left: var(--ev-space-2);
+}
+
+.ev-parati__flecha--der {
+  right: var(--ev-space-2);
+}
+
+.ev-parati__flecha:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+
+/* En el extremo se atenúa en vez de desaparecer: si se fuera, el sitio donde
+   estaba quedaría vacío y parecería que la tarjeta cambió de forma. */
+.ev-parati__flecha:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ev-parati__pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+}
+
+.ev-parati__puntos {
+  display: flex;
+  gap: var(--ev-space-1);
+}
+
+.ev-parati__punto {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ev-border);
+  cursor: pointer;
+  transition:
+    background var(--ev-dur-fast) var(--ev-ease),
+    width var(--ev-dur-fast) var(--ev-ease);
+}
+
+/* El activo se alarga además de cambiar de color: en un punto de 7 px el color
+   solo no se distingue de un vistazo. */
+.ev-parati__punto--activo {
+  width: 18px;
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-brand);
+}
+
+.ev-parati__todo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ev-brand);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Elegir el punto
+   ========================================================================== */
+.ev-punto__cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-3);
+  border-bottom: 1px solid var(--ev-border);
+}
+
+.ev-punto__titulo {
+  margin: 0;
+  font-size: var(--ev-text-base);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-punto__ayuda,
+.ev-punto__pendiente {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-punto__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-3);
+}
+
+.ev-punto__campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text-muted);
+  /* Un campo tiene que poder ser más estrecho que su `input`. El mínimo
+     automático de un elemento de rejilla o de flex es su min-content, y el de un
+     `input` sin `size` son unos 20 caracteres: sin esto, dos campos en una fila se
+     salen de la tarjeta por mucho que la rejilla les dé pistas encogibles. */
+  min-width: 0;
+}
+
+.ev-punto__campo input {
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: normal;
+}
+
+.ev-punto__campo input:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 1px;
+}
+
+.ev-punto__sugerencias {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  overflow: hidden;
+}
+
+.ev-punto__sugerencia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ev-punto__sugerencia + .ev-punto__sugerencia {
+  border-top: 1px solid var(--ev-border);
+}
+
+.ev-punto__sugerencia:hover {
+  background: var(--ev-surface-sunken);
+}
+
+.ev-punto__sugerencia-cuenta {
+  flex: 0 0 auto;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-punto__aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-punto__aviso .bi {
+  color: var(--ev-success);
+}
+
+.ev-punto__acciones {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+}
+
+/* --------------------------------------------------------------------------
+   Preguntas repetidas y brecha oferta/interés
+   --------------------------------------------------------------------------
+   Las dos son minería honesta y las dos se pintan igual: el número, la
+   evidencia literal y qué hacer con ella. Un dato de minería sin la cita que lo
+   sostiene no se puede auditar, y uno sin qué hacer no sirve de nada.
+   -------------------------------------------------------------------------- */
+.ev-eval__repetidas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+.ev-eval__repetida {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-left: 2px solid var(--ev-warning);
+  background: var(--ev-surface-sunken);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+}
+
+.ev-eval__repetida-titulo {
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text);
+}
+
+.ev-eval__repetida-titulo em {
+  font-style: normal;
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-eval__repetida-cita {
+  font-size: var(--ev-text-xs);
+  font-style: italic;
+  color: var(--ev-text-muted);
+}
+
+.ev-eval__repetida-ayuda {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-brand);
+}
+
+.ev-panel__brecha {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-panel__brecha li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ev-panel__brecha-cat {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+/* El signo lleva color solo cuando señala un hueco. Pintar de rojo la categoría
+   con más oferta que búsqueda diría que alguien lo hizo mal, y no es eso: es
+   información de mercado, no una nota. */
+.ev-panel__brecha-signo {
+  font-size: var(--ev-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ev-text-muted);
+}
+
+.ev-panel__brecha-signo--hueco {
+  color: var(--ev-success);
+}
+
+.ev-panel__brecha-frase {
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* ==========================================================================
+   Crear evento
+   ==========================================================================
+   Tres pasos, uno a la vez, y **el nombre del lugar no se puede escribir a
+   mano**. Es la corrección de fondo de esta pantalla: «Cómo llegar» entrega la
+   coordenada a Google Maps y a Waze, así que un nombre escrito por una persona y
+   un punto colocado por otra mano podían mandar a la gente al sitio equivocado
+   sin que nada lo detectara. El nombre y la coordenada salen siempre de la misma
+   fuente: un lugar que ya está en Eventus, o un resultado de la búsqueda.
+   ========================================================================== */
+
+.ev-crear__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+}
+
+/* Los pasos, en la línea del subtítulo. Se enseñan los tres siempre: saber
+   cuántos quedan es lo que hace que un flujo de pasos no dé pereza. */
+.ev-crear__paso {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-subtle);
+}
+
+.ev-crear__paso + .ev-crear__paso::before {
+  content: '·';
+  margin: 0 var(--ev-space-1);
+}
+
+.ev-crear__paso--puesto {
+  color: var(--ev-brand);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-crear__grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Una sugerencia. Las del catálogo llevan icono de calendario y su cuenta de
+   eventos; las del mapa, icono de pin y la dirección larga debajo. Distinguirlas
+   importa: elegir una del catálogo es lo que mete el evento en el calendario de
+   ese lugar. */
+.ev-crear__sugerencia {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  width: 100%;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-crear__sugerencia:hover {
+  border-color: var(--ev-brand);
+}
+
+.ev-crear__sugerencia > .bi {
+  color: var(--ev-text-muted);
+  line-height: 1.5;
+  flex: none;
+}
+
+.ev-crear__sugerencia-cuerpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.ev-crear__sugerencia-nombre {
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+/* La dirección larga de Nominatim es un párrafo con país y código postal. Se
+   enseña porque es lo que distingue dos «Plaza de Armas», y se recorta a dos
+   líneas porque entera ocuparía media tarjeta. */
+.ev-crear__sugerencia-dir {
+  font-size: var(--ev-text-xs);
+  line-height: 1.4;
+  color: var(--ev-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ev-crear__sugerencia-cuenta {
+  flex: none;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+  white-space: nowrap;
+}
+
+/* El lugar ya elegido. En acento porque es la decisión que sostiene el resto del
+   formulario: si esto está mal, todo lo demás está mal. */
+.ev-crear__elegida {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3);
+  border-left: 3px solid var(--ev-accent);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-surface-sunken);
+}
+
+.ev-crear__elegida-nombre {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-crear__elegida-nombre .bi {
+  color: var(--ev-success);
+}
+
+.ev-crear__elegida-dir {
+  font-size: var(--ev-text-xs);
+  line-height: 1.4;
+  color: var(--ev-text-muted);
+}
+
+/* En el paso de detalles la ubicación ya está aceptada: sigue a la vista porque
+   es lo que más cuesta rehacer, pero pulsarla vuelve al paso 1 en vez de
+   editarse aquí. Un campo editable duplicaría la única fuente del dato. */
+.ev-crear__aceptada {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  width: 100%;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ev-crear__aceptada > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ev-crear__aceptada .bi {
+  color: var(--ev-accent-hover);
+  flex: none;
+}
+
+/* Estos dos párrafos **no son flex**, y la razón está en lo que le pasó a soporte.
+
+   Eran `display: flex` para alinear el icono con la primera línea del texto. Eso
+   funciona mientras el párrafo tenga exactamente dos hijos —el icono y el texto—,
+   pero flex convierte en columna *cada* hijo elemento: en cuanto una frase lleva
+   un `<strong>` en medio, el navegador la parte en tres ítems —lo de antes, lo
+   resaltado, lo de después— y el párrafo se lee en tres columnas. Es literalmente
+   lo que pasaba en el consejo de «cuéntanos qué hiciste justo antes».
+
+   Un texto de ayuda es texto: tiene que poder llevar énfasis sin que la maqueta
+   se entere. Así que fluye como texto y el icono se separa con un margen. Lo que
+   se pierde es la sangría colgante —la segunda línea de un aviso con icono
+   arranca bajo el icono y no bajo la primera palabra—, y es un precio pequeño:
+   los avisos con icono de esta clase son de una línea. */
+.ev-crear__ayuda,
+.ev-crear__fallo {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-crear__ayuda > .bi,
+.ev-crear__fallo > .bi {
+  margin-inline-end: var(--ev-space-2);
+}
+
+/* Un fallo de red se dice. Una lista vacía por un error se lee como «no existe
+   esa dirección», y entonces alguien empieza a probar variantes de algo que sí
+   existe. */
+.ev-crear__fallo {
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-left: 2px solid var(--ev-warning);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-warning-subtle);
+  color: var(--ev-text);
+}
+
+/* «Al guardar avisamos a 12 personas.» Del mismo palo que `--fallo` porque es la
+   misma clase de mensaje —algo que hay que leer antes de pulsar—, pero en el color
+   de marca y no en el de aviso: mandar la notificación es lo correcto, no un
+   problema. Lo que se está diciendo es que la acción sale de la pantalla. */
+.ev-crear__ayuda--avisa {
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-left: 2px solid var(--ev-brand);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text);
+}
+
+.ev-crear__acciones {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+}
+
+/* Dos campos en la misma fila cuando son una sola decisión: nombre y apellido,
+   RUT y teléfono. Bajo los 380 px se apilan.
+
+   `minmax(0, 1fr)` y no `1fr`, que es **el fallo que tenía esta clase**: un
+   `input` sin `size` mide de ancho unos 20 caracteres de min-content —más de 200
+   px con su relleno—, y `1fr` es `minmax(auto, 1fr)`, así que la pista no baja de
+   ahí. Dos de esos más el hueco pedían 414 px dentro de una tarjeta que tiene 366
+   de ancho útil, y el segundo campo se salía por el borde. Es exactamente lo que
+   ya explica `.ev-crear__horas` unas líneas más abajo; esta clase se quedó atrás
+   cuando crear evento dejó de usarla.
+
+   Con la pista encogible no basta: hay que dejar encogerse también al campo, y de
+   eso se encarga el `min-width: 0` de `.ev-punto__campo`. Sin las dos cosas el
+   desborde vuelve, porque el mínimo automático de un elemento de rejilla es su
+   min-content igual que el de la pista. */
+.ev-crear__dos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ev-space-2);
+}
+
+@media (max-width: 380px) {
+  .ev-crear__dos {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Los campos comparten estilo con el que ya tenía el selector de punto. El
+   `select` y el `textarea` no lo heredaban: los tres se declaran juntos para que
+   no vuelvan a divergir. */
+.ev-punto__campo textarea,
+.ev-punto__campo select {
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: normal;
+}
+
+.ev-punto__campo textarea {
+  resize: vertical;
+}
+
+.ev-punto__campo textarea:focus-visible,
+.ev-punto__campo select:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 1px;
+}
+
+/* --------------------------------------------------------------------------
+   Cuándo: un día y dos horas
+
+   **No dos `datetime-local`.** Cada uno pide 207 px de ancho mínimo y la caja
+   tiene unos 300, así que el segundo se salía y lo recortaba el borde de la
+   tarjeta. Y no era cosa de apretarlos: un `1fr` de rejilla **no se encoge por
+   debajo del min-content**, así que forzarlo dejaría dos controles ilegibles.
+
+   La forma correcta es la que ya usa la aplicación para leer un evento: «vie 1 de
+   agosto, 19:30 a 22:00». Tres controles estrechos entran de sobra, y el caso raro
+   —que termine otro día— se pide solo cuando alguien lo marca.
+   -------------------------------------------------------------------------- */
+.ev-crear__cuando {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+}
+
+.ev-crear__cuando legend {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: 0 var(--ev-space-1);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ev-text-muted);
+}
+
+/* Lo obligatorio se marca en el borde, no solo con una palabra: en una columna
+   de bloques iguales, el que no se puede saltar tiene que verse antes de leerlo. */
+.ev-crear__cuando--obligatorio {
+  border-color: var(--ev-warning);
+}
+
+/* `minmax(0, 1fr)` y no `1fr`: es exactamente el fallo que traía esta pantalla.
+   `1fr` respeta el min-content del control y desborda; con `minmax(0, …)` puede
+   encogerse. Aquí cabe porque un `time` mide la mitad que un `datetime-local`. */
+.ev-crear__horas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ev-space-2);
+}
+
+.ev-crear__casilla {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text);
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   Tres opciones excluyentes: cómo se cobra la entrada
+
+   Radios de verdad y no botones, así que el teclado funciona solo —las flechas
+   pasan de una a otra— y un lector de pantalla lo anuncia como «1 de 3». Es la
+   misma razón por la que la nota de una reseña es un grupo de radios.
+
+   El área pulsable es la fila entera, no el círculo de 13 px: en un dedo eso es
+   la diferencia entre elegir y fallar. Por eso el `<input>` va dentro del
+   `<label>` y la fila lleva su propio borde.
+   -------------------------------------------------------------------------- */
+.ev-crear__opciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+.ev-crear__opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  cursor: pointer;
+}
+
+.ev-crear__opcion input {
+  /* Alineado con la primera línea del título y no con el bloque entero: con dos
+     líneas de texto, centrarlo lo deja flotando a media altura. */
+  margin-top: 2px;
+  flex: none;
+}
+
+.ev-crear__opcion-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ev-crear__opcion-titulo {
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text);
+}
+
+.ev-crear__opcion-pie {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* La elegida se marca en el borde y no solo en el punto del radio: en una
+   columna de tres filas iguales, cuál está puesta tiene que verse antes de
+   leerla. Es lo mismo que hace `--obligatorio` con el bloque. */
+.ev-crear__opcion--puesta {
+  border-color: var(--ev-brand);
+  background: var(--ev-surface-sunken);
+}
+
+/* --------------------------------------------------------------------------
+   Imágenes y documento
+   -------------------------------------------------------------------------- */
+
+/* Una zona para elegir archivo, con el `input` escondido: el control nativo no se
+   puede dar estilo y su texto lo pone el navegador en su propio idioma. */
+/*
+   `position: relative` es higiene, no el arreglo de nada: se comprobó y no cambia
+   la posición del `<input type="file">` escondido, porque un `absolute` sin `top`
+   ni `left` se queda en su posición estática pase lo que pase. Está para que el
+   input quede acotado a su etiqueta el día que alguien le ponga desplazamientos —
+   sin esto, su bloque contenedor es `.va__ficha`, la tarjeta entera.
+
+   **Lo que de verdad se sentía como un salto era otra cosa**: el botón que cierra
+   el paso vivía dentro del cuerpo desplazable, así que al añadir imágenes el
+   formulario crecía y el botón se iba de la pantalla. Eso se curó sacándolo al pie
+   (`.ev-crear__pie`), no aquí.
+*/
+.ev-crear__soltar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-3);
+  border: 1px dashed var(--ev-border-strong);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text);
+  cursor: pointer;
+  transition: border-color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-crear__soltar:hover {
+  border-color: var(--ev-brand);
+}
+
+.ev-crear__soltar--pide {
+  border-color: var(--ev-warning);
+}
+
+.ev-crear__soltar input[type='file'],
+.ev-crear__reemplazar input[type='file'] {
+  /* No `display: none`: así el campo sigue siendo alcanzable con el teclado y el
+     `label` sigue activándolo. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ev-crear__soltar > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.ev-crear__soltar .bi {
+  font-size: 20px;
+  color: var(--ev-text-muted);
+  flex: none;
+}
+
+.ev-crear__miniaturas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+}
+
+.ev-crear__miniatura {
+  position: relative;
+  width: 76px;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--ev-radius-sm);
+  overflow: hidden;
+  background: var(--ev-surface-sunken);
+}
+
+.ev-crear__miniatura img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Cuál es la portada, dicho. Si no, el orden en que alguien eligió los archivos
+   decide su portada sin que lo sepa. */
+.ev-crear__portada {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 1px var(--ev-space-1);
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 10px;
+  text-align: center;
+}
+
+.ev-crear__quitar {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ev-crear__documento {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-crear__documento > .bi {
+  color: var(--ev-success);
+  font-size: 18px;
+  flex: none;
+}
+
+.ev-crear__reemplazar {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------------------
+   La vista previa
+
+   Se pinta con la `TarjetaEvento` de la lista, no con una aproximación: una vista
+   previa que se parece a la tarjeta pero no lo es esconde justo los problemas que
+   venía a enseñar —un nombre que se corta, una imagen mal recortada—.
+   -------------------------------------------------------------------------- */
+.ev-crear__previa {
+  padding: var(--ev-space-3);
+  border-radius: var(--ev-radius);
+  /* Un fondo distinto para que se lea como «esto es una muestra» y no como una
+     tarjeta más de la pantalla. */
+  background: var(--ev-surface-sunken);
+}
+
+.ev-crear__repaso ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  margin: var(--ev-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-crear__repaso li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ev-space-3);
+  font-size: var(--ev-text-sm);
+}
+
+.ev-crear__repaso span {
+  color: var(--ev-text-muted);
+}
+
+.ev-crear__repaso strong {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------------------
+   El pie de «crear evento»
+
+   La acción principal vive **fuera del cuerpo desplazable**, así que siempre está
+   a la vista. Antes iba dentro y se subía con el resto: al añadir imágenes el
+   formulario crece y el botón que cierra el paso se iba fuera de pantalla, justo
+   cuando hace falta. Es el mismo reparto que ya usa la ficha de un evento, que
+   tiene su `va__ficha-pie` aparte del cuerpo.
+   -------------------------------------------------------------------------- */
+.ev-crear__pie {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  flex: 0 0 auto;
+  padding: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+  background: var(--ev-surface);
+}
+
+/* El plazo de revisión, dicho antes de enviar. Va en el color de aviso porque es
+   una espera que hay que asumir, no una felicitación. */
+.ev-crear__plazo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: var(--ev-space-3);
+  border-left: 3px solid var(--ev-warning);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-warning-subtle);
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text);
+}
+
+.ev-crear__plazo .bi {
+  color: var(--ev-warning);
+  font-size: 18px;
+  flex: none;
+}
+
+/* ==========================================================================
+   Reseñas de un evento
+   ==========================================================================
+   Van **debajo de los comentarios y no mezcladas con ellos**: los comentarios son
+   preguntas de antes del evento y las reseñas son opinión de después. Juntarlas
+   sería juntar dos conversaciones que ocurren en momentos distintos, y es la misma
+   razón por la que el text mining va solo sobre las reseñas.
+   ========================================================================== */
+
+.ev-resenas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+  padding-top: var(--ev-space-4);
+  border-top: 1px solid var(--ev-border);
+}
+
+.ev-resenas__nota {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.ev-resenas__nota strong {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-xl);
+}
+
+.ev-resenas__nota span {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* Un icono a la izquierda y un texto al lado.
+   **Cuidado al usarlo: el texto tiene que ir en un solo elemento.** Al ser flex,
+   cada hijo inline es un elemento flex propio, así que un `<strong>` suelto en
+   medio del párrafo lo parte en tres columnas que además no envuelven (flex no
+   envuelve por defecto). Se ve como tiras de texto de dos palabras de ancho. Si el
+   párrafo lleva `<strong>`, un enlace o cualquier etiqueta, envuélvelo todo en un
+   `<span>` — como hace `.ev-soporte__enviado`. */
+.ev-resenas__aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* Está ocurriendo ahora. En el color de marca porque es una invitación a hacer
+   algo, no un aviso de que falta algo. */
+.ev-resenas__aviso--curso {
+  border-left: 3px solid var(--ev-brand);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  color: var(--ev-text);
+}
+
+/* --- Dejar una reseña --------------------------------------------------- */
+
+.ev-resenar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-resenar__nota {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ev-resenar__nota legend {
+  padding: 0;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text-muted);
+}
+
+.ev-resenar__estrellas {
+  display: flex;
+  gap: var(--ev-space-1);
+  margin-top: var(--ev-space-1);
+}
+
+/*
+   Un grupo de radios y no cinco botones: así el teclado funciona solo —flechas
+   para moverse, y el foco se ve— y un lector de pantalla lo anuncia como lo que
+   es, una puntuación de una a cinco. El `input` se esconde sin `display: none`,
+   que lo sacaría del orden de tabulación.
+*/
+.ev-resenar__estrella {
+  position: relative;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--ev-border-strong);
+  cursor: pointer;
+  transition:
+    color var(--ev-dur-fast) var(--ev-ease),
+    transform var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-resenar__estrella input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ev-resenar__estrella:hover {
+  transform: scale(1.12);
+}
+
+.ev-resenar__estrella--puesta {
+  color: var(--ev-oro);
+}
+
+.ev-resenar__estrella:focus-within {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 2px;
+  border-radius: var(--ev-radius-xs);
+}
+
+.ev-resenar__oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- La tuya y las demás ------------------------------------------------ */
+
+/* La propia, marcada: un formulario que no sabe que ya escribiste invita a
+   escribir dos veces. */
+.ev-resenas__mia {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  padding: var(--ev-space-3);
+  border-left: 3px solid var(--ev-success);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-surface-sunken);
+}
+
+.ev-resenas__mia-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-resenas__mia-titulo .bi {
+  color: var(--ev-success);
+}
+
+.ev-resenas__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+}
+
+.ev-resenas__resena {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ev-resenas__resena-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-sm);
+}
+
+.ev-resenas__resena-meta span {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-resenas__resena-nota {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0;
+  color: var(--ev-oro);
+}
+
+.ev-resenas__resena-nota span {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-resenas__resena-texto {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* ==========================================================================
+   Soporte, del lado de quien pide ayuda
+   ==========================================================================
+   El menú tenía «Soporte» desde el principio y no llevaba a ninguna parte. Es una
+   capa más sobre el mapa: pedir ayuda es parte de usar Eventus.
+
+   Dos cosas y no una: abrir un ticket y **ver los que ya abriste**. Lo segundo
+   suele olvidarse y es la mitad que importa — sin ella, quien reporta algo no sabe
+   si llegó, y la única forma de comprobarlo es volver a reportarlo.
+   ========================================================================== */
+
+.ev-soporte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+}
+
+.ev-soporte__bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+/* El acuse de lo enviado. Se queda a la vista: es la confirmación que evita que
+   alguien lo reporte otra vez. */
+.ev-soporte__enviado {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: var(--ev-space-3);
+  border-left: 3px solid var(--ev-success);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-success-subtle);
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text);
+}
+
+.ev-soporte__enviado .bi {
+  color: var(--ev-success);
+  flex: none;
+}
+
+.ev-soporte__tipos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+/* Cada categoría con su explicación. **No es decorativa: es lo que decide bien la
+   categoría.** Sin ella todo cae en «otra cosa», y una bandeja donde casi todo es
+   «otro» no se puede priorizar — que es justo para lo que existe la categoría. */
+.ev-soporte__tipo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--ev-dur-fast) var(--ev-ease),
+    background var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-soporte__tipo:hover {
+  border-color: var(--ev-brand);
+}
+
+.ev-soporte__tipo--puesto {
+  border-color: var(--ev-brand);
+  background: var(--ev-brand-subtle);
+}
+
+.ev-soporte__tipo > .bi {
+  font-size: 18px;
+  color: var(--ev-text-muted);
+  flex: none;
+  line-height: 1.4;
+}
+
+.ev-soporte__tipo--puesto > .bi {
+  color: var(--ev-brand);
+}
+
+.ev-soporte__tipo > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: var(--ev-text-sm);
+}
+
+.ev-soporte__tipo-ayuda {
+  font-size: var(--ev-text-xs);
+  line-height: 1.4;
+  color: var(--ev-text-muted);
+}
+
+.ev-soporte__lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+}
+
+.ev-soporte__ticket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+}
+
+.ev-soporte__ticket-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin: 0;
+}
+
+.ev-soporte__ticket-meta span {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-soporte__ticket-asunto {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-soporte__ticket-texto {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* Cuánto lleva esperando. Es lo que convierte «abierto» en información: «abierto» a
+   secas no distingue lo de esta mañana de lo de hace dos semanas, y esa diferencia
+   es justo lo que quiere saber quien pregunta. */
+.ev-soporte__ticket-espera {
+  margin: var(--ev-space-1) 0 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-warning);
+}
+
+.ev-soporte__respuesta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: var(--ev-space-2) 0 0;
+  padding-left: var(--ev-space-3);
+  border-left: 2px solid var(--ev-success);
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* ======================================================================= entrar
+
+   La pantalla de entrar, recuperar la cuenta y avisar de que no puedes.
+
+   Casi todo se hereda: los campos son `.ev-punto__campo`, el acuse es
+   `.ev-soporte__enviado` y el aviso es `.ev-resenas__aviso`. Lo propio de aquí es
+   la tira de proveedores, el separador y los enlaces de texto.                */
+
+/* Todo centrado, porque la tarjeta está centrada. Es la única pantalla del
+   prototipo donde esto se sostiene: no hay una columna de datos que alinear ni
+   una lista que recorrer con el ojo, son cuatro o cinco líneas cortas y una
+   acción. Alineadas a la izquierda dentro de una tarjeta centrada, la mirada
+   tenía que ir a buscar el borde.
+
+   No se hereda de arriba: `text-align` se pone aquí, en `.ev-entrar`, y no en
+   `.va__ficha--centrada`, para que no alcance a la cabecera —que tiene su propio
+   arreglo— ni a nada que se monte dentro de esta capa mañana. */
+.ev-entrar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+  text-align: center;
+}
+
+/* La segunda excepción: **los párrafos de varias líneas.**
+   Centrar funciona con una o dos líneas cortas —un título, un enlace, una
+   casilla—, y deja de funcionar en cuanto el texto envuelve tres o cuatro veces:
+   con los dos bordes en bandera, el ojo tiene que buscar dónde empieza cada línea
+   al volver, y estos cuatro bloques además llevan una franja de color o un icono a
+   la izquierda marcando un margen que el texto luego no respeta.
+
+   Son los cuatro que traen su propio recuadro: el aviso del reloj de arena y el de
+   la llave, el acuse de «mira tu correo» y la nota de los límites del prototipo.
+   Lo centrado sigue siendo lo corto. */
+.ev-entrar .ev-resenas__aviso,
+.ev-entrar .ev-soporte__enviado,
+.ev-entrar .ev-crear__ayuda,
+.ev-entrar .ev-eval__limite {
+  text-align: left;
+}
+
+/* La otra excepción: **los campos.** Aquí `text-align` no se queda en
+   la etiqueta, entra en el `input` —y en su `placeholder`—, así que centrarlos
+   dejaría el correo escribiéndose desde el medio hacia los dos lados, con el
+   cursor moviéndose en cada tecla. Y una etiqueta centrada sobre un campo cuyo
+   texto empieza a la izquierda deja dos alineaciones distintas en 20 px de alto.
+   Se quedan como estaban; lo centrado es lo que se lee, no lo que se rellena. */
+.ev-entrar .ev-punto__campo {
+  text-align: left;
+}
+
+/* Los tres proveedores, en una fila y solo con su glifo. En columna eran tres
+   botones anchos que repetían «Continuar con»; en fila, cada uno es el mismo
+   botón `outline` de siempre y lo único que cambia entre ellos es la marca. */
+.ev-entrar__proveedores {
+  display: flex;
+  gap: var(--ev-space-2);
+}
+
+/* `ev-btn--icon` viene con un cuadrado de 40 px, que es la medida de un botón
+   accesorio —cerrar, un menú—. Aquí es el camino principal de la pantalla, así
+   que se reparten el ancho a partes iguales y suben a 48 de alto: el mismo
+   objetivo de dedo que tenían las tres filas de antes, en un tercio del alto.
+
+   El glifo crece con ellos. A 1rem, un icono solo en un botón de 48 px se ve
+   perdido en el medio; es lo único que hay dentro y tiene que pesar como tal. */
+.ev-entrar__proveedores .ev-btn--icon {
+  flex: 1;
+  width: auto;
+  min-height: 48px;
+  font-size: 1.35rem;
+}
+
+/* Por qué los tres proveedores están apagados. Un botón que no responde y no dice
+   nada es un callejón; con esto, la salida está a una línea de distancia. */
+.ev-entrar__nota {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+/* Las dos casillas. `.ev-crear__casilla` las alinea a la izquierda porque en
+   crear evento están dentro de un formulario alineado a la izquierda; aquí la
+   tarjeta está centrada, así que se centran con todo lo demás. Los textos se
+   mantienen cortos a propósito: una etiqueta de dos líneas al lado de una casilla
+   deja la casilla flotando a media altura del párrafo. */
+.ev-entrar__casilla {
+  justify-content: center;
+}
+
+/* --- La contraseña, con el ojo dentro ------------------------------------
+   Existe para poder pedir 8 caracteres sin pedir la contraseña dos veces.
+   Confirmarla —lo que hacía la app heredada— cuesta un campo entero y no
+   comprueba nada de quien copia y pega en los dos. */
+.ev-entrar__clave {
+  position: relative;
+  display: flex;
+}
+
+.ev-entrar__clave input {
+  flex: 1;
+  /* El sitio del ojo. Sin esto, una contraseña larga se mete por debajo del
+     botón y las últimas letras quedan tapadas justo cuando se revela. */
+  padding-right: 40px;
+}
+
+.ev-entrar__ojo {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  border: 0;
+  background: none;
+  color: var(--ev-text-muted);
+  cursor: pointer;
+}
+
+.ev-entrar__ojo:hover {
+  color: var(--ev-text);
+}
+
+/* Hacia dentro: el campo ya tiene su propio anillo de foco pegado al borde, y
+   dos anillos concéntricos a 1 px se leen como un error de dibujo. */
+.ev-entrar__ojo:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: -2px;
+  border-radius: var(--ev-radius-sm);
+}
+
+/* La letra pequeña de un campo: qué se espera, o qué está mal. Va dentro de la
+   etiqueta, así que hay que deshacer lo que hereda de ella —negrita y color de
+   etiqueta—: es una explicación, no un segundo nombre del campo. */
+.ev-entrar__ayuda-campo {
+  font-size: var(--ev-text-xs);
+  font-weight: normal;
+  line-height: 1.4;
+  color: var(--ev-text-muted);
+}
+
+/* El RUT que no cuadra. En rojo y con texto, no solo en rojo: el color no lo ve
+   todo el mundo y no dice **qué** revisar. */
+.ev-entrar__ayuda-campo--mal {
+  color: var(--ev-danger);
+}
+
+/* El «o con tu correo», con su línea a los lados. Es un separador y no un título:
+   lo que hay debajo es la otra mitad de la misma decisión, no otra sección. */
+.ev-entrar__o {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  margin: var(--ev-space-1) 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-entrar__o::before,
+.ev-entrar__o::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--ev-border);
+}
+
+/* Los enlaces de texto. Son botones de verdad —no un `<a href="#">`, que ensucia
+   la barra de direcciones y no responde a la barra espaciadora—, así que hay que
+   quitarles el aspecto de botón a mano. */
+.ev-entrar__enlace {
+  /* Centrado como el resto. `align-self` y no `text-align`: es un botón, así que
+     lo que hay que mover es la caja —el subrayado mide lo que el texto—, y en la
+     columna de `.ev-entrar` la caja la coloca el flex. */
+  align-self: center;
+  padding: var(--ev-space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ev-brand);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ev-entrar__enlace:hover {
+  color: var(--ev-brand-hover);
+}
+
+.ev-entrar__enlace:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 2px;
+  border-radius: var(--ev-radius-sm);
+}
+
+/* La línea que ofrece la otra puerta. El enlace va dentro del párrafo, así que
+   aquí pierde el `align-self` y baja a la línea del texto. */
+.ev-entrar__cambiar {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-entrar__cambiar .ev-entrar__enlace {
+  align-self: auto;
+  padding: 0;
+  font-size: inherit;
+}

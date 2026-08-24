@@ -1,0 +1,20 @@
+/**
+ * Lo portado de `eventos/` hasta ahora.
+ *
+ * El barril del prototipo exporta las veinte pantallas de `eventos/`, y aquí
+ * solo están las que tienen backend detrás — el criterio de Daniel del 24 de
+ * agosto de 2026. Ver `Documentacion/INVENTARIO_PORT_FRONTEND.md` para la tabla
+ * completa de qué se porta, qué queda parcial y qué espera backend.
+ *
+ * El CSS se importa aquí, una sola vez, para que ningún componente tenga que
+ * acordarse de hacerlo.
+ */
+import './eventos.css'
+
+export { default as TarjetaEvento, DetalleEvento, Organizador } from './TarjetaEvento'
+export { default as Compartir } from './Compartir'
+export { default as ComoLlegar } from './ComoLlegar'
+export {
+  aforo, cuando, desglose, diaLargo, entrada, haEmpezado, haceCuanto, hora,
+  mismoDia, rango, yaPaso, aCamposDeFormulario,
+} from './formato'

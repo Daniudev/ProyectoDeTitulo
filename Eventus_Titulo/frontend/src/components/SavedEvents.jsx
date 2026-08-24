@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { API_BASE } from '../config'
 import ToastNotification from './ToastNotification'
@@ -6,11 +6,24 @@ import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
-import Badge from '../ui/Badge'
-import Card, { CardMedia, CardBody, CardTitle, CardText, CardMeta } from '../ui/Card'
+import { TarjetaEvento } from '../eventos'
+import { paraElMapa } from '../mapa/adaptador'
 import Modal from '../ui/Modal'
 
-const SavedEvents = ({ isOpen, onClose }) => {
+const SavedEvents = ({
+  isOpen,
+  onClose,
+  /*
+   * Las categorías de la API, para que el adaptador pueda unir cada evento con
+   * la suya por id. Ojo: el estado `categories` de más abajo es otra cosa —son
+   * los NOMBRES de categoría presentes en los guardados, y alimentan los chips
+   * del filtro—. Se llaman parecido y son distintos, así que este viene con
+   * nombre propio.
+   */
+  categoriasApi = [],
+  // Abrir la ficha del evento al pulsar la tarjeta.
+  onEventSelect,
+}) => {
   const { authenticatedFetch, isAuthenticated, user } = useAuth()
   const [savedEvents, setSavedEvents] = useState([])
   const [categories, setCategories] = useState([])
@@ -94,9 +107,25 @@ const SavedEvents = ({ isOpen, onClose }) => {
     })
   }
 
+  /*
+   * Cada guardado con su evento adaptado a la forma del prototipo.
+   *
+   * Se guarda dentro del propio elemento en vez de sustituirlo, porque la
+   * pantalla necesita las dos cosas: el evento con forma de prototipo para la
+   * tarjeta, y `saved_at` del guardado para la línea de «guardado el…».
+   */
+  const conFormato = useMemo(
+    () =>
+      (savedEvents ?? []).map((g) => ({
+        ...g,
+        eventoAdaptado: paraElMapa([g.event], categoriasApi)[0],
+      })),
+    [savedEvents, categoriasApi],
+  )
+
   const filteredEvents = selectedCategory === 'all' 
-    ? savedEvents 
-    : savedEvents.filter(item => item.event?.category?.name === selectedCategory)
+    ? conFormato 
+    : conFormato.filter(item => item.event?.category?.name === selectedCategory)
 
 
   if (!shouldRender) return null
@@ -162,52 +191,33 @@ const SavedEvents = ({ isOpen, onClose }) => {
               <div className="row">
                 {filteredEvents.map(savedEvent => (
                   <div key={savedEvent.id} className="col-md-6 col-lg-4 mb-4">
-                    <Card className="h-100">
-                      {/*
-                        La ruta de respaldo era `/assets/img/default-event.jpg`,
-                        que **no existe** en `public/`: la imagen fallaba y solo
-                        se recuperaba por el `onError`. `CardMedia` usa
-                        `/placeholder-event.svg`, que sí está, así que ya no hay
-                        una petición condenada a 404 en cada tarjeta.
-                      */}
-                      <CardMedia
-                        src={savedEvent.event.image_url || undefined}
-                        alt={savedEvent.event.name}
-                        esquina={savedEvent.event.destacado ? <Badge variant="accent">Destacado</Badge> : undefined}
+                    {/*
+                      La tarjeta del prototipo. `savedEvent.event` es el evento
+                      anidado que devuelve `GET /api/saved/my/events`.
+
+                      El botón de quitar de guardados va fuera: la tarjeta del
+                      prototipo no lo trae porque allí guardar y dejar de guardar
+                      se hace desde la ficha, no desde la lista.
+                    */}
+                    <TarjetaEvento
+                      evento={savedEvent.eventoAdaptado}
+                      promocionado={savedEvent.event.destacado}
+                      registrado
+                      onAbrir={() => onEventSelect?.(savedEvent.event)}
+                    />
+                    <div className="d-flex justify-content-between align-items-center mt-2">
+                      <small className="text-muted">
+                        Guardado el {new Date(savedEvent.saved_at).toLocaleDateString('es-ES')}
+                      </small>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        icon="trash"
+                        onClick={() => handleUnsaveEvent(savedEvent.event.id)}
+                        title="Quitar de guardados"
+                        aria-label="Quitar de guardados"
                       />
-                      <CardBody className="d-flex flex-column">
-                        <CardTitle as="h6">{savedEvent.event.name}</CardTitle>
-                        <CardText>
-                          {savedEvent.event.description.length > 100
-                            ? savedEvent.event.description.substring(0, 100) + '…'
-                            : savedEvent.event.description}
-                        </CardText>
-
-                        <div className="mb-2">
-                          <CardMeta icon="calendar-event">
-                            {formatDate(savedEvent.event.date)} · {formatTime(savedEvent.event.date)}
-                          </CardMeta>
-                          <CardMeta icon="geo-alt">{savedEvent.event.location}</CardMeta>
-                        </div>
-
-                        <div className="d-flex justify-content-between align-items-center mt-auto">
-                          <Badge>{savedEvent.event.category?.name}</Badge>
-                          <div>
-                            <small className="text-muted me-2">
-                              Guardado: {new Date(savedEvent.saved_at).toLocaleDateString('es-ES')}
-                            </small>
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              icon="trash"
-                              onClick={() => handleUnsaveEvent(savedEvent.event.id)}
-                              title="Quitar de guardados"
-                              aria-label="Quitar de guardados"
-                            />
-                          </div>
-                        </div>
-                      </CardBody>
-                    </Card>
+                    </div>
                   </div>
                 ))}
               </div>
