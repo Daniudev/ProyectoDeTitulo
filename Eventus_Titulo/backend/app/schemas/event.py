@@ -3,13 +3,14 @@ from typing import Optional
 from datetime import datetime, timezone
 from app.schemas.category import CategoryResponse
 from app.schemas.user import UsuarioPublico
+from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
 
 class EventBase(BaseModel):
     """Campos base sin validaciones — usado por schemas de respuesta."""
     name: str
     description: str
-    date: datetime
+    date: FechaUTC
     location: str
     latitude: float
     longitude: float
@@ -21,7 +22,7 @@ class EventCreate(BaseModel):
     """Schema de entrada para crear evento, con validaciones completas."""
     name: str = Field(..., min_length=5, max_length=200)
     description: str = Field(..., min_length=20)
-    date: datetime
+    date: FechaUTC
     location: str = Field(..., min_length=5, max_length=200)
     latitude: float = Field(..., ge=-90, le=90)
     longitude: float = Field(..., ge=-180, le=180)
@@ -61,7 +62,7 @@ class EventUpdate(BaseModel):
     """Schema de entrada para actualizar evento, con validaciones opcionales."""
     name: Optional[str] = Field(None, min_length=5, max_length=200)
     description: Optional[str] = Field(None, min_length=20)
-    date: Optional[datetime] = None
+    date: FechaUTCOpcional = None
     location: Optional[str] = Field(None, min_length=5, max_length=200)
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
@@ -93,8 +94,8 @@ class EventResponse(EventBase):
     """Schema de respuesta — sin validaciones de negocio."""
     id: int
     organizer_id: int
-    created_at: datetime
-    updated_at: Optional[datetime] = None
+    created_at: FechaUTC
+    updated_at: FechaUTCOpcional = None
     image_url: Optional[str] = None
     destacado: bool = False
     is_past: bool
@@ -113,7 +114,7 @@ class EventResponseSimple(BaseModel):
     id: int
     name: str
     description: str
-    date: datetime
+    date: FechaUTC
     location: str
     latitude: float
     longitude: float
@@ -121,7 +122,7 @@ class EventResponseSimple(BaseModel):
     category_id: Optional[int] = None
     organizer_id: int
     image_url: Optional[str] = None
-    created_at: datetime
+    created_at: FechaUTC
     destacado: bool = False
     is_past: bool
 
@@ -133,8 +134,8 @@ class EventFilters(BaseModel):
     search: Optional[str] = None
     category_id: Optional[int] = None
     location: Optional[str] = None
-    date_from: Optional[datetime] = None
-    date_to: Optional[datetime] = None
+    date_from: FechaUTCOpcional = None
+    date_to: FechaUTCOpcional = None
     # Ventana del mapa en días. Solo se aplica si no hay fechas explícitas.
     # `None` o 0 = sin ventana, o sea todo el histórico.
     ventana_dias: Optional[int] = None

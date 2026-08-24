@@ -21,6 +21,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from app.models.attendance import ESTADOS
+from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
 
 class AttendanceToggle(BaseModel):
@@ -34,8 +35,8 @@ class AttendanceResponse(BaseModel):
     user_id: int
     event_id: int
     estado: str = Field(..., description=f"Uno de: {', '.join(ESTADOS)}")
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    created_at: FechaUTCOpcional = None
+    updated_at: FechaUTCOpcional = None
 
     class Config:
         from_attributes = True

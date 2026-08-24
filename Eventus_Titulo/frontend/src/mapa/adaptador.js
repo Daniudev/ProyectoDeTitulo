@@ -60,10 +60,60 @@
  *
  * Lo que sí hay que traducir son dos cosas: `images` y el objeto `organizer`.
  */
+/**
+ * Una marca de tiempo del backend, leída como lo que es: UTC.
+ *
+ * ------------------------------------------------------------------------
+ * El fallo que arregla, que estaba a la vista y no se veía
+ * ------------------------------------------------------------------------
+ * Las columnas son `DateTime(timezone=True)`, pero SQLite no guarda zona: lo
+ * que sale por la API es `"2026-08-24T06:06:21"`, un valor UTC **sin sufijo**.
+ *
+ * Y ahí está el problema, porque JavaScript no trata igual las dos formas. Un
+ * `date-time` de ISO 8601 sin desplazamiento se interpreta como **hora local**
+ * —así lo manda la especificación—, mientras que uno con `Z` es UTC. En Chile,
+ * UTC−4, eso corre todas las fechas cuatro horas:
+ *
+ *   - un evento sembrado en la franja de las 20:00 locales se guarda como 00:00
+ *     UTC del día siguiente, y la tarjeta lo anunciaba a las 00:00
+ *   - un comentario escrito hace un rato salía como «en 3 horas», en futuro
+ *   - `yaPaso()` y `haEmpezado()` movían su frontera cuatro horas, así que había
+ *     una franja en la que un evento terminado seguía ofreciendo «Voy a ir»
+ *
+ * Nada de esto lanza un error: es una app que dice horas equivocadas con toda
+ * confianza, que es la clase de fallo que sobrevive a una demo.
+ *
+ * ------------------------------------------------------------------------
+ * Por qué se arregla aquí
+ * ------------------------------------------------------------------------
+ * Podría arreglarse en `formato.js`, que es quien llama a `new Date()`. Pero ese
+ * archivo está portado verbatim del prototipo y su `aFecha` es correcto: el
+ * defecto no es suyo, es del dato que le llega. Este módulo es la capa de
+ * traducción entre nuestra API y los componentes portados, y una marca de tiempo
+ * sin zona es exactamente el tipo de cosa que le toca traducir.
+ *
+ * La otra opción es que el backend emita el sufijo. Es la mejor de las dos y hay
+ * que hacerla —el arreglo de verdad está en el origen—, pero mientras tanto esto
+ * es idempotente: un valor que ya venga con `Z` o con `+00:00` sale igual.
+ */
+const enUtc = (valor) => {
+  if (typeof valor !== 'string' || !valor) return valor
+  // ¿Ya trae zona? `Z` al final, o un ±hh:mm después de la hora.
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/.test(valor)) return valor
+  // Sin `T` no es un date-time, y una fecha suelta ya se lee como UTC.
+  if (!valor.includes('T') && !valor.includes(' ')) return valor
+  return `${valor.replace(' ', 'T')}Z`
+}
+
 function conFormaDelPrototipo(evento, categoria) {
   const organizador = evento.organizer
   return {
     ...evento,
+    // Las fechas, con su zona puesta. Ver la nota de `enUtc`: sin esto la
+    // tarjeta anuncia la hora equivocada sin dar ni un error.
+    date: enUtc(evento.date),
+    created_at: enUtc(evento.created_at),
+    updated_at: enUtc(evento.updated_at),
     // El prototipo espera una lista porque su tarjeta usa un carrusel. Nuestro
     // modelo tiene una sola imagen, y `Carrusel` con una no dibuja controles,
     // así que el mismo camino sirve para las dos formas.
@@ -169,7 +219,7 @@ export function comentariosParaElPrototipo(comentarios, haceCuanto) {
     return {
       id: c.id,
       texto: c.content,
-      hace: haceCuanto ? haceCuanto(c.created_at) : '',
+      hace: haceCuanto ? haceCuanto(enUtc(c.created_at)) : '',
       // Se guarda el id para poder saber si es el comentario de quien mira.
       user_id: c.user_id,
       autor: {
@@ -190,4 +240,57 @@ export function comentariosParaElPrototipo(comentarios, haceCuanto) {
       },
     }
   })
+}
+
+/**
+ * Las reseñas, de la forma del backend a la del prototipo.
+ *
+ * ------------------------------------------------------------------------
+ * Las dos cifras se conservan como dos, y eso es todo el punto
+ * ------------------------------------------------------------------------
+ * Nuestro `ResumenDeNotas` trae `nota`/`total` y `nota_asistentes`/
+ * `total_asistentes`. El prototipo las llama `nota.todas` y `nota.verificadas`.
+ * Son los mismos dos números con otro nombre, y llegaron ahí por separado: el
+ * modelo lo razonó desde «un 4,5 hecho de gente que fue dice algo muy distinto a
+ * un 4,5 de gente que solo miró la ficha», y el prototipo desde «lo único que
+ * separa la opinión de alguien que estuvo de la de alguien que pasaba por ahí».
+ *
+ * Aplanarlas a una media aquí sería tirar por el desagüe la decisión que las dos
+ * mitades del proyecto tomaron por su cuenta, así que la traducción es nombre
+ * por nombre y nada más.
+ *
+ * Mientras no exista control de acceso en puerta, `total_asistentes` es 0 y
+ * `nota_asistentes` nula. La pantalla lo dice como «ninguna verificada todavía»,
+ * que es la respuesta honesta — y no como un cero, que se leería como que a
+ * quienes fueron les pareció malísimo.
+ */
+export function resenasParaElPrototipo(datos) {
+  const r = datos?.resumen ?? {}
+  return {
+    nota: {
+      todas: { nota: r.nota ?? null, cuantas: r.total ?? 0 },
+      verificadas: { nota: r.nota_asistentes ?? null, cuantas: r.total_asistentes ?? 0 },
+    },
+    resenas: (datos?.resenas ?? []).map((x) => {
+      const u = x.user ?? {}
+      return {
+        id: x.id,
+        user_id: x.user_id,
+        nota: x.rating,
+        texto: x.texto ?? '',
+        // `fecha` y no `hace`: el componente llama a `haceCuanto` él mismo, a
+        // diferencia de `Comentarios`, que la recibe ya escrita.
+        fecha: enUtc(x.created_at),
+        // Se deriva de la asistencia y no lo declara quien escribe: es lo único
+        // que separa a quien estuvo de quien pasaba por ahí, así que no puede
+        // ser una casilla del formulario.
+        asistio: Boolean(x.attended),
+        autor:
+          u.full_name ||
+          `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() ||
+          u.username ||
+          'Usuario',
+      }
+    }),
+  }
 }

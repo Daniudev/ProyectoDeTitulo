@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 from app.schemas.event import EventResponse
+from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
 # Esquema para guardar evento
 class SaveEventToggle(BaseModel):
@@ -16,7 +17,7 @@ class SavedEventResponse(BaseModel):
     id: int
     user_id: int
     event_id: int
-    saved_at: datetime
+    saved_at: FechaUTC
     
     # Información del evento (opcional)
     event: Optional[EventResponse] = None
@@ -48,4 +49,4 @@ class MostSavedEvent(BaseModel):
     event_id: int
     event_name: str
     total_saves: int
-    event_date: datetime
+    event_date: FechaUTC

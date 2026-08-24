@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 
 import Button from '../ui/Button'
-import { Comentarios, Compartir, DetalleEvento, yaPaso } from '../eventos'
+import { Comentarios, Compartir, DetalleEvento, Resenas, yaPaso } from '../eventos'
 import { useSobra, velo } from './ayudantes'
 
 /**
@@ -64,6 +64,12 @@ const Ficha = ({
   onCerrar,
   onEntrar,
   onVerPerfil,
+  // Reseñas
+  resenas = [],
+  notaDeResenas = null,
+  miResena = null,
+  onEnviarResena,
+  avisoResena = null,
   // Comentarios
   comentarios = [],
   textoComentario = '',
@@ -72,7 +78,7 @@ const Ficha = ({
   onEnviarComentario,
 }) => {
   const cuerpoRef = useRef(null)
-  const fichaSobra = useSobra(cuerpoRef, 'y', [evento?.id, comentarios.length])
+  const fichaSobra = useSobra(cuerpoRef, 'y', [evento?.id, comentarios.length, resenas.length])
 
   if (!evento) return null
 
@@ -135,14 +141,37 @@ const Ficha = ({
         />
 
         {/*
-          Aquí van las reseñas en el prototipo, **debajo de los comentarios y no
-          mezcladas con ellos**: los comentarios son preguntas de antes y las
-          reseñas opinión de después, y juntarlas sería juntar dos conversaciones
-          que ocurren en momentos distintos.
-
-          `Resenas.jsx` no está portado todavía. Sus endpoints sí existen desde
-          hoy (`/api/reviews/`), así que es lo siguiente que puede entrar aquí.
+          Las reseñas van **debajo de los comentarios y no mezcladas con ellos**:
+          los comentarios son preguntas de antes y las reseñas opinión de
+          después, y juntarlas sería juntar dos conversaciones que ocurren en
+          momentos distintos. Es la misma separación que hay en el backend, donde
+          `Comment` y `Review` son dos tablas y no una con un campo.
         */}
+        {/*
+          El rechazo del servidor, escrito en la pantalla.
+
+          Va aquí y no dentro de `Resenas` porque ese componente está portado
+          verbatim y no tiene por qué saber de códigos HTTP. Y va escrito en vez
+          de en consola porque el 409 es esperable: la pantalla abre el
+          formulario en cuanto el evento empieza y el servicio lo exige
+          terminado, así que hay una franja real en la que pasa.
+        */}
+        {avisoResena && (
+          <p className="ev-resenas__aviso" role="alert">
+            <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+            {avisoResena}
+          </p>
+        )}
+
+        <Resenas
+          evento={evento}
+          resenas={resenas}
+          nota={notaDeResenas}
+          registrado={registrado}
+          miResena={miResena}
+          onEnviar={onEnviarResena}
+          onEntrar={onEntrar}
+        />
       </div>
 
       {registrado ? (

@@ -18,6 +18,7 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 from app.schemas.user import UsuarioPublico
+from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
 
 class ReviewCreate(BaseModel):
@@ -52,8 +53,8 @@ class ReviewResponse(BaseModel):
     rating: int
     texto: Optional[str] = None
     attended: bool = False
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    created_at: FechaUTCOpcional = None
+    updated_at: FechaUTCOpcional = None
     user: Optional[UsuarioPublico] = None
 
     class Config:

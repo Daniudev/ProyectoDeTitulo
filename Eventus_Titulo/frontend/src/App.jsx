@@ -54,7 +54,7 @@ import { Guardados, haceCuanto } from './eventos'
 import { BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
 import ConfirmModal from './components/ConfirmModal'
-import { comentariosParaElPrototipo, paraElMapa } from './mapa/adaptador'
+import { comentariosParaElPrototipo, paraElMapa, resenasParaElPrototipo } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
 import EventCard from './components/EventCard'
 import SavedEvents from './components/SavedEvents'
@@ -146,6 +146,17 @@ function App() {
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [loading, setLoading] = useState(true)
 
+  /*
+   * La portada se va en dos tiempos: `mapaListo` arranca el desvanecido y
+   * `portadaFuera` la saca del DOM cuando termina. Son dos y no uno porque un
+   * elemento a `opacity: 0` **sigue estando ahí**, y este ocupa la pantalla
+   * entera: dejarlo puesto haría el mapa inalcanzable.
+   */
+  const [mapaListo, setMapaListo] = useState(false)
+  const [portadaFuera, setPortadaFuera] = useState(false)
+
+
+
   // Estados de búsqueda
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
@@ -225,6 +236,10 @@ function App() {
   })
   const [textoComentario, setTextoComentario] = useState('')
   const [enviandoComentario, setEnviandoComentario] = useState(false)
+
+  // Las reseñas del evento en ficha: la lista, las dos cifras y la propia.
+  const [resenas, setResenas] = useState({ nota: null, resenas: [] })
+  const [avisoResena, setAvisoResena] = useState(null)
   const [buscando, setBuscando] = useState(false)
 
   /*
@@ -360,6 +375,7 @@ function App() {
    */
   const abrirFicha = async (evento) => {
     setEnFicha(evento)
+    setResenas({ nota: null, resenas: [] })
     // La ficha flota por encima de la hoja, así que con la hoja desplegada en un
     // celular la taparía entera. Se recoge, no se cierra: la lista sigue ahí,
     // asomando, para volver a ella sin tener que pedirla otra vez.
@@ -377,11 +393,15 @@ function App() {
      * pelado es el camino del invitado.
      */
     try {
-      const [asis, coment, like, guard] = await Promise.all([
+      const [asis, coment, rese, like, guard] = await Promise.all([
         isAuthenticated
           ? authenticatedFetch(`${API_BASE}/attendance/event/${evento.id}`)
           : fetch(`${API_BASE}/attendance/event/${evento.id}`),
         fetch(`${API_BASE}/comments/event/${evento.id}`),
+        // Público, como los comentarios: la nota de un evento es información del
+        // evento. Y viene con su resumen en la misma respuesta, para no pedir dos
+        // veces lo que el backend ya calculó junto.
+        fetch(`${API_BASE}/reviews/event/${evento.id}`),
         isAuthenticated ? authenticatedFetch(`${API_BASE}/likes/check/${evento.id}`) : null,
         isAuthenticated ? authenticatedFetch(`${API_BASE}/saved/check/${evento.id}`) : null,
       ])
@@ -389,6 +409,7 @@ function App() {
       const c = coment?.ok ? await coment.json() : []
       const l = like?.ok ? await like.json() : {}
       const g = guard?.ok ? await guard.json() : {}
+      setResenas(rese?.ok ? resenasParaElPrototipo(await rese.json()) : { nota: null, resenas: [] })
       setFichaDatos({
         guardado: Boolean(g.user_saved),
         meGusta: Boolean(l.user_liked),
@@ -444,6 +465,36 @@ function App() {
     }
   }
 
+  /**
+   * Dejar una reseña.
+   *
+   * El rechazo del servidor se escribe en la pantalla y no en consola. Hoy el
+   * 409 solo salta con un evento que aún no ha empezado —la misma puerta que
+   * `resenar.js`, ver su nota—, o sea que el formulario ni siquiera se ofrece;
+   * pero es un 409 de estado del mundo, y esos pueden llegar aunque la pantalla
+   * crea que no toca: entre abrir la ficha y pulsar enviar pasa tiempo.
+   */
+  const enviarResena = async ({ nota, texto }) => {
+    if (!isAuthenticated) { openOverlay('login'); return }
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/reviews/`, {
+        method: 'POST',
+        body: JSON.stringify({ event_id: enFicha.id, rating: nota, texto: texto || null }),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        setAvisoResena(d.detail || 'No se pudo guardar la reseña.')
+        return
+      }
+      setAvisoResena(null)
+      const lista = await fetch(`${API_BASE}/reviews/event/${enFicha.id}`)
+      if (lista.ok) setResenas(resenasParaElPrototipo(await lista.json()))
+    } catch (error) {
+      console.error('Error enviando la reseña:', error)
+      setAvisoResena('No se pudo guardar la reseña.')
+    }
+  }
+
   // Manejar selección de evento en el mapa
   const handleEventSelect = (event) => {
     setSelectedEvent(event)
@@ -451,20 +502,18 @@ function App() {
   }
 
 
-  if (loading) {
-    return (
-      <div className="d-flex justify-content-center align-items-center vh-100">
-        <div className="text-center">
-          {/* El logo del prototipo. `apilado` pone el isotipo sobre la palabra,
-              que es la variante para un espacio vertical como esta pantalla. */}
-          <Logo variante="apilado" size={56} />
-          <div className="mt-4 d-flex justify-content-center">
-            <Cargando size={40} etiqueta="Cargando Eventus" />
-          </div>
-        </div>
-      </div>
-    )
-  }
+  /*
+   * El retorno temprano de `loading` se quitó, y no es solo estética.
+   *
+   * Era `if (loading) return <pantalla de carga/>`, así que el árbol principal
+   * no existía hasta que llegaba la API. Eso hacía que `comprobar-montaje.mjs`
+   * diera VERDE con la app rota: `renderToString` se quedaba en la pantalla de
+   * carga y nunca tocaba el mapa, la barra ni los modales. Pasó dos veces.
+   *
+   * Ahora la carga es la **portada del prototipo**: una capa por encima, con el
+   * árbol montado debajo. Se comprueba de verdad y además es lo que hace el
+   * prototipo, que cubre la espera con la marca en vez de con un rectángulo.
+   */
 
   return (
     /*
@@ -599,6 +648,7 @@ function App() {
           tema={theme}
           enfoque={enfoqueMapa}
           onSeleccionar={abrirFicha}
+          onListo={() => setMapaListo(true)}
         />
       ) : (
         <MapComponent
@@ -609,6 +659,31 @@ function App() {
       )}
 
       </div>{/* fin va__mapa */}
+
+      {/*
+        La portada. Se retira cuando hay mapa de verdad detrás y no a los tantos
+        milisegundos: si la conexión va lenta dura más, y si el mapa ya estaba en
+        caché apenas se ve. Es una espera que existe, cubierta con la marca.
+
+        Espera las dos cosas —los datos (`loading`) y el mapa (`onListo`)—,
+        porque irse con una sola dejaría ver un mapa sin pines o unos pines sin
+        mapa. Con `MapComponent` no hay señal de listo, así que ahí basta con los
+        datos: es el camino de comparación y se retira con él.
+      */}
+      {!portadaFuera && (
+        <div
+          className={`va__portada${
+            // Con el mapa de comparación no hay `onListo`, así que ahí la
+            // portada se va solo con los datos.
+            (mapaPortado ? mapaListo && !loading : !loading) ? ' va__portada--saliendo' : ''
+          }`}
+          onTransitionEnd={() => setPortadaFuera(true)}
+          aria-hidden={!loading}
+        >
+          <Logo variante="apilado" size={64} titulo="Eventus" />
+          <Cargando size={28} etiqueta="Cargando el mapa" />
+        </div>
+      )}
 
       {/*
         La lista como HOJA del prototipo, no como modal.
@@ -650,6 +725,16 @@ function App() {
         voyAIr={fichaDatos.voyAIr}
         cuposDisponibles={fichaDatos.cupos}
         dijeronQueIran={fichaDatos.dijeronQueIran}
+        resenas={resenas.resenas}
+        notaDeResenas={resenas.nota}
+        /*
+         * La propia reseña se resuelve aquí y no en el componente: `Resenas`
+         * «no sabe quién es nadie» —lo dice su comentario— y la recibe resuelta.
+         * Con la lista ya en mano no hace falta pedir `/reviews/my`.
+         */
+        miResena={resenas.resenas.find((x) => x.user_id === user?.id) ?? null}
+        onEnviarResena={enviarResena}
+        avisoResena={avisoResena}
         comentarios={fichaDatos.comentarios}
         textoComentario={textoComentario}
         onTextoComentario={setTextoComentario}

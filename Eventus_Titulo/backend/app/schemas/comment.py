@@ -6,6 +6,7 @@ from pydantic import BaseModel, validator, Field
 from typing import Optional
 from datetime import datetime
 from app.schemas.user import UsuarioPublico
+from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
 # Esquema base
 class CommentBase(BaseModel):
@@ -39,8 +40,8 @@ class CommentResponse(CommentBase):
     id: int
     event_id: int
     user_id: int
-    created_at: datetime
-    updated_at: Optional[datetime]
+    created_at: FechaUTC
+    updated_at: FechaUTCOpcional
     
     # Información del usuario (opcional)
     # Pública: `GET /api/comments/event/{id}` no pide token, así que aquí iba
@@ -56,8 +57,8 @@ class CommentResponseSimple(BaseModel):
     content: str
     event_id: int
     user_id: int
-    created_at: datetime
-    updated_at: Optional[datetime]
+    created_at: FechaUTC
+    updated_at: FechaUTCOpcional
     
     class Config:
         from_attributes = True

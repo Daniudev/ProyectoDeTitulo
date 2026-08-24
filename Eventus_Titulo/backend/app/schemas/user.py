@@ -6,6 +6,7 @@ from pydantic import AliasChoices, BaseModel, EmailStr, Field, validator
 from typing import Optional
 from datetime import datetime
 import re
+from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
 # Esquema base con campos comunes
 class UserBase(BaseModel):
@@ -153,7 +154,7 @@ class UserResponse(UserBase):
     organization_website: Optional[str] = None
     documents_verified: bool
     is_admin: bool = False
-    created_at: datetime
+    created_at: FechaUTC
     full_name: str
     
     class Config:

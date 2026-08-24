@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime
 from enum import Enum
+from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
 class TicketTypeEnum(str, Enum):
     FRAUD = "fraude"
@@ -37,8 +38,8 @@ class SupportTicketResponse(SupportTicketBase):
     id: int
     user_id: int
     resolved: bool
-    created_at: datetime
-    resolved_at: Optional[datetime]
+    created_at: FechaUTC
+    resolved_at: FechaUTCOpcional
     
     # Información básica del usuario (para administradores)
     user_username: Optional[str] = None

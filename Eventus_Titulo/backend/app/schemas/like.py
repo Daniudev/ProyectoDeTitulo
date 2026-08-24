@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 from app.schemas.user import UsuarioPublico
+from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
 # Esquema para toggle like (dar o quitar like)
 class LikeToggle(BaseModel):
@@ -16,7 +17,7 @@ class LikeResponse(BaseModel):
     id: int
     user_id: int
     event_id: int
-    created_at: datetime
+    created_at: FechaUTC
     
     # Información del usuario (opcional)
     # `GET /api/likes/event/{id}/users` es pública.
