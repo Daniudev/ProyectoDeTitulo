@@ -1,3 +1,4 @@
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, and_
 from app.models.support_ticket import SupportTicket, TicketType, TicketPriority
@@ -117,6 +118,37 @@ class SupportTicketService:
         db.refresh(ticket)
         return ticket
     
+    @staticmethod
+    def reabrir_ticket(db: Session, ticket_id: int) -> Optional[SupportTicket]:
+        """
+        Reabrir un ticket que se resolvió y no estaba resuelto.
+
+        Existe porque **resolver es una opinión, no un hecho**. Un administrador
+        marca «resuelto» según lo que entendió del reporte, y a veces se
+        equivoca: el problema no era el que creía, o volvió a pasar. Sin reabrir,
+        la única salida es que la persona abra un ticket nuevo, y entonces se
+        pierde el hilo — el reporte original, lo que ya se probó y lo que se
+        descartó quedan en otro sitio.
+
+        No se borra `resolved_at`: se conserva como registro de que **hubo** un
+        cierre y de cuándo. Un ticket reabierto no es un ticket que nunca se
+        cerró, y la diferencia importa para saber si el equipo de soporte cierra
+        cosas antes de tiempo.
+        """
+        ticket = db.query(SupportTicket).filter(SupportTicket.id == ticket_id).first()
+        if not ticket:
+            return None
+        if not ticket.resolved:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este ticket no está resuelto, así que no hay nada que reabrir"
+            )
+
+        ticket.resolved = False
+        db.commit()
+        db.refresh(ticket)
+        return ticket
+
     @staticmethod
     def delete_ticket(db: Session, ticket_id: int, user_id: int) -> bool:
         """Eliminar un ticket (solo por el creador y solo si no está resuelto)"""

@@ -188,6 +188,29 @@ def resolve_support_ticket(
     
     return SupportTicketResponse(**response_data)
 
+@router.post("/{ticket_id}/reabrir", response_model=SupportTicketResponse)
+def reabrir_ticket(
+    ticket_id: int = Path(..., ge=1, description="ID del ticket"),
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Reabrir un ticket resuelto. Solo administradores.
+
+    Devuelve 409 si el ticket no estaba resuelto. Resolver es una opinión, no un
+    hecho: a veces el problema no era el que se creía o volvió a pasar, y sin
+    reabrir la única salida es abrir otro ticket y perder el hilo del original.
+    """
+    ticket = SupportTicketService.reabrir_ticket(db, ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket no encontrado")
+    return SupportTicketResponse(**{
+        **ticket.__dict__,
+        "user_username": ticket.user.username,
+        "user_email": ticket.user.email,
+    })
+
+
 @router.delete("/{ticket_id}", status_code=204)
 def delete_support_ticket(
     ticket_id: int = Path(..., ge=1, description="ID del ticket"),
