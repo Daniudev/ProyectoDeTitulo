@@ -10,12 +10,19 @@ import Button from '../ui/Button'
 import Card, { CardBody } from '../ui/Card'
 
 const EventCard = ({ isOpen, event, onClose }) => {
-  const { authenticatedFetch, isAuthenticated, user } = useAuth()
+  const { authenticatedFetch, isAuthenticated, user, token } = useAuth()
   const [eventDetail, setEventDetail] = useState(event)
   const [imgSrc, setImgSrc] = useState(event?.image_url || '/placeholder-event.svg')
   const [likes, setLikes] = useState(0)
   const [isLiked, setIsLiked] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
+  // RSVP. `dijeronQueIran` y nunca «asistentes»: una intención declarada
+  // sobreestima siempre, y un organizador que monta logística creyendo que este
+  // número es aforo comprometido fue dañado por la pantalla.
+  const [dijeronQueIran, setDijeronQueIran] = useState(0)
+  const [voyAIr, setVoyAIr] = useState(false)
+  const [cupos, setCupos] = useState(null)
+  const [aforo, setAforo] = useState(null)
   const [comments, setComments] = useState([])
   const [newComment, setNewComment] = useState('')
   const [loadingComments, setLoadingComments] = useState(false)
@@ -44,6 +51,7 @@ const EventCard = ({ isOpen, event, onClose }) => {
       loadEventDetail()
       loadComments()
       loadEventStats()
+      cargarAsistencia()
     }
   }, [event?.id])
 
@@ -57,6 +65,35 @@ const EventCard = ({ isOpen, event, onClose }) => {
       }
     } catch (error) {
       console.error('Error cargando detalle del evento:', error)
+    }
+  }
+
+  const cargarAsistencia = async () => {
+    /*
+     * Este endpoint es **público**, así que la carga va fuera del `if
+     * (isAuthenticated)` de abajo.
+     *
+     * Es deliberado y corrige el patrón que tiene al lado:
+     * `GET /api/likes/check/{id}` exige token, así que un visitante anónimo ve
+     * siempre «0 Me gusta». Cuánta gente dijo que irá es información del evento,
+     * no del usuario, y esconderla a quien todavía está decidiendo si le
+     * interesa solo hace que la pantalla mienta.
+     *
+     * Con sesión, la misma respuesta marca además si esta persona dijo que iba.
+     */
+    try {
+      const r = await fetch(`${API_BASE}/attendance/event/${event.id}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (r.ok) {
+        const d = await r.json()
+        setDijeronQueIran(d.dijeron_que_iran)
+        setVoyAIr(d.usuario_dijo_que_iba)
+        setCupos(d.cupos_disponibles)
+        setAforo(d.aforo)
+      }
+    } catch (error) {
+      console.error('Error cargando asistencia:', error)
     }
   }
 
@@ -159,6 +196,40 @@ const EventCard = ({ isOpen, event, onClose }) => {
     }
   }
 
+  const handleRsvp = async () => {
+    if (!isAuthenticated) {
+      showToast('Debes iniciar sesión para decir que vas a ir.', 'warning')
+      return
+    }
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/attendance/toggle`, {
+        method: 'POST',
+        body: JSON.stringify({ event_id: event.id }),
+      })
+      const data = await response.json()
+
+      // 409: el aforo se llenó mientras la persona lo pensaba. Es el único caso
+      // en que el backend dice «no» a algo que la pantalla ofrecía, así que hay
+      // que contarlo con sus palabras y refrescar la cifra.
+      if (response.status === 409) {
+        showToast(data.detail ?? 'Este evento ya alcanzó su aforo.', 'warning')
+        cargarAsistencia()
+        return
+      }
+      if (!response.ok) {
+        showToast('No se pudo registrar tu asistencia.', 'danger')
+        return
+      }
+
+      setVoyAIr(data.usuario_dijo_que_iba)
+      setDijeronQueIran(data.dijeron_que_iran)
+      setCupos(data.cupos_disponibles)
+      showToast(data.message, data.usuario_dijo_que_iba ? 'success' : 'secondary')
+    } catch (error) {
+      console.error('Error con el RSVP:', error)
+    }
+  }
+
   const handleSave = async () => {
     if (!isAuthenticated) {
       showToast('Debes iniciar sesión para guardar eventos.', 'warning')
@@ -237,6 +308,51 @@ const EventCard = ({ isOpen, event, onClose }) => {
                   >
                     {isSaved ? 'Guardado' : 'Guardar'}
                   </Button>
+                </div>
+
+                {/*
+                  El RSVP. El backend lo tiene desde el 23 de agosto y la pantalla
+                  no lo ofrecía: era funcionalidad construida y sin usar.
+
+                  `accent` cuando no has dicho que vas, porque es LA acción de
+                  esta ficha —decidir si vas es más que dar un me gusta— y baja a
+                  `outline` cuando ya lo dijiste, que es cuando deja de ser una
+                  decisión pendiente.
+
+                  Si el aforo está lleno el botón queda inerte y lo dice, en vez
+                  de ofrecerlo y recibir un 409. Y quien ya dijo que va puede
+                  cancelar aunque esté lleno: liberar un cupo no puede estar
+                  prohibido por falta de cupos.
+                */}
+                <div className="mb-3">
+                  <Button
+                    variant={voyAIr ? 'outline' : 'accent'}
+                    icon={voyAIr ? 'check-circle-fill' : 'calendar-check'}
+                    block
+                    disabled={!voyAIr && cupos === 0}
+                    onClick={handleRsvp}
+                  >
+                    {voyAIr
+                      ? 'Dijiste que irás'
+                      : cupos === 0
+                        ? 'Aforo completo'
+                        : 'Voy a ir'}
+                  </Button>
+
+                  {/*
+                    «Dijeron que irán» y nunca «asistentes». Una intención
+                    declarada sobreestima siempre, y quien monte logística
+                    creyendo que esto es aforo comprometido fue dañado por la
+                    pantalla. El texto lo dice con esas palabras a propósito.
+                  */}
+                  <div className="ev-field__ayuda mt-1 text-center">
+                    {dijeronQueIran === 0
+                      ? 'Nadie ha dicho que irá todavía'
+                      : `${dijeronQueIran} ${dijeronQueIran === 1 ? 'persona dijo' : 'personas dijeron'} que irá${dijeronQueIran === 1 ? '' : 'n'}`}
+                    {aforo !== null && cupos !== null && (
+                      <> · {cupos} de {aforo} {cupos === 1 ? 'cupo' : 'cupos'} libres</>
+                    )}
+                  </div>
                 </div>
 
                 {isAuthenticated && (

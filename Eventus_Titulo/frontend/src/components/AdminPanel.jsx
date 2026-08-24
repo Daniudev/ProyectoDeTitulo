@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
 import { Cargando } from '../marca'
+import Button from '../ui/Button'
 
 const TYPE_LABELS = {
   fraude:      'Evento fraudulento',
@@ -46,6 +47,31 @@ const AdminPanel = ({ isOpen, onClose }) => {
       console.error('Error cargando tickets:', e)
     } finally {
       setLoading(false)
+    }
+  }
+
+  /*
+   * Reabrir un ticket resuelto.
+   *
+   * El backend lo tiene desde el 24 de agosto y la pantalla no lo ofrecía: era
+   * funcionalidad construida y sin usar. Y hace falta porque **resolver es una
+   * opinión, no un hecho**: a veces el problema no era el que se creía o volvió
+   * a pasar, y sin reabrir la única salida es que la persona abra otro ticket y
+   * se pierda el hilo del original.
+   */
+  const handleReabrir = async (ticketId) => {
+    setActionLoading(ticketId)
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/support/${ticketId}/reabrir`, {
+        method: 'POST',
+      })
+      if (response.ok) {
+        setTickets((prev) => prev.map((t) => (t.id === ticketId ? { ...t, resolved: false } : t)))
+      }
+    } catch (e) {
+      console.error('Error reabriendo ticket:', e)
+    } finally {
+      setActionLoading(null)
     }
   }
 
@@ -195,17 +221,26 @@ const AdminPanel = ({ isOpen, onClose }) => {
                               }
                             </td>
                             <td>
-                              {!ticket.resolved && (
-                                <button
-                                  className="btn btn-sm btn-outline-success"
-                                  onClick={() => handleResolve(ticket.id)}
-                                  disabled={actionLoading === ticket.id}
+                              {ticket.resolved ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon="arrow-counterclockwise"
+                                  loading={actionLoading === ticket.id}
+                                  onClick={() => handleReabrir(ticket.id)}
+                                  title="Volver a abrir este ticket"
                                 >
-                                  {actionLoading === ticket.id
-                                    ? <Cargando size="1.15em" />
-                                    : <><i className="bi bi-check-lg me-1"></i>Resolver</>
-                                  }
-                                </button>
+                                  Reabrir
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  icon="check-lg"
+                                  loading={actionLoading === ticket.id}
+                                  onClick={() => handleResolve(ticket.id)}
+                                >
+                                  Resolver
+                                </Button>
                               )}
                             </td>
                           </tr>
