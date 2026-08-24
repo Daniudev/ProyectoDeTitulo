@@ -48,17 +48,15 @@ import './App.css'
  */
 
 // Componentes
-import MapComponent from './components/MapComponent'
 import MapaPortado from './mapa/MapaPortado'
 import { Guardados, haceCuanto } from './eventos'
-import { BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
+import { ASOMO, BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
 import Entrar from './cuenta/Entrar'
 import Soporte from './soporte/Soporte'
 import ConfirmModal from './components/ConfirmModal'
 import { comentariosParaElPrototipo, paraElMapa, resenasParaElPrototipo } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
-import EventCard from './components/EventCard'
 import SavedEvents from './components/SavedEvents'
 import ProfileModal from './components/ProfileModal'
 import CreateEventModal from './components/CreateEventModal'
@@ -92,41 +90,6 @@ function App() {
    */
   const { preferencia: preferenciaTema, tema: theme, cambiar: cambiarTema } = useTheme()
 
-  /*
-   * Los dos mapas conviven, y el interruptor es deliberado.
-   *
-   * La semana 4 es el punto de no retorno del plan, y su punto de control
-   * pregunta si el mapa portado renderiza contra la API con datos sembrados.
-   * Con los dos montados, esa pregunta se responde **comparando** los mismos
-   * 372 eventos en uno y en otro, en vez de con una impresión. Y si la
-   * respuesta es no, retirar el nuevo es cambiar un booleano y no revertir un
-   * commit.
-   *
-   * El viejo (`MapComponent`) se retira cuando el nuevo gane, no antes.
-   *
-   * La preferencia se recuerda en `localStorage` para no perderla al recargar
-   * mientras se compara; se envuelve en try/catch porque en una ventana privada
-   * el acceso puede lanzar.
-   */
-  const [mapaPortado, setMapaPortado] = useState(() => {
-    try {
-      return localStorage.getItem('eventus.mapaPortado') === 'true'
-    } catch {
-      return false
-    }
-  })
-
-  const alternarMapa = () => {
-    setMapaPortado((valor) => {
-      const nuevo = !valor
-      try {
-        localStorage.setItem('eventus.mapaPortado', String(nuevo))
-      } catch {
-        /* sin persistencia, pero el interruptor sigue funcionando en la sesión */
-      }
-      return nuevo
-    })
-  }
 
   
   // Estados principales
@@ -145,7 +108,6 @@ function App() {
     () => paraElMapa(events, categories),
     [events, categories],
   )
-  const [selectedEvent, setSelectedEvent] = useState(null)
   const [loading, setLoading] = useState(true)
 
   /*
@@ -182,8 +144,8 @@ function App() {
    * `listaAbierta` no arranca en true a propósito: en el prototipo «la pantalla
    * de entrada es el mapa y nada más», y la lista se pide desde el menú.
    *
-   * `enFicha` es el evento abierto. Va aparte de `selectedEvent` —que alimenta
-   * al `EventCard` viejo— mientras los dos conviven.
+   * `enFicha` es el evento abierto. Sustituyó a `selectedEvent` y a `EventCard`,
+   * que era el modal: con la ficha, el mapa sigue vivo detrás.
    */
   const [listaAbierta, setListaAbierta] = useState(false)
   const [enFicha, setEnFicha] = useState(null)
@@ -192,6 +154,30 @@ function App() {
    * La posición de la hoja vive aquí y no dentro de `Hoja`, igual que en el
    * prototipo. Ver la nota de `Hoja.jsx`: quien la mueve casi nunca es el asa.
    */
+  /*
+   * El punto compartido que se está mirando, y si su panel está a la vista.
+   *
+   * Son **dos cosas distintas y hacen falta las dos**, y esto es del prototipo.
+   * El grupo se recuerda mientras estás dentro de él aunque su panel no se vea:
+   * es lo que permite volver en vez de tener que buscar el racimo otra vez. Y el
+   * panel se esconde en dos situaciones que no son «ya no hay grupo»: cuando lo
+   * releva la ficha de uno de sus eventos, y cuando has pedido ver el punto en el
+   * mapa y taparlo sería contradecir lo que acabas de pedir.
+   *
+   * Derivarlo de `enFicha` no basta: al centrar un evento en un celular la ficha
+   * se cierra, y el panel reaparecería encima del mapa justo entonces.
+   */
+  const [grupo, setGrupo] = useState(null)
+  const [panelDeGrupo, setPanelDeGrupo] = useState(false)
+
+  /*
+   * El evento al que se centró el mapa con la ficha ya cerrada.
+   *
+   * Sin esto, en un celular, cerrar la ficha apagaría el marcador que se acaba de
+   * señalar — o sea que «llévame ahí» dejaba de decir dónde era «ahí».
+   */
+  const [resaltado, setResaltado] = useState(null)
+
   const [posicionHoja, setPosicionHoja] = useState('maxima')
   const esCompacta = useEsCompacta()
 
@@ -219,6 +205,55 @@ function App() {
     if (!esCompacta || nueva === 'minima') return
     setEnFicha(null)
     closeOverlay()
+  }
+
+  /*
+   * Un grupo deja de valer cuando sus eventos dejan de estar en el mapa: eso pasa
+   * al cambiar de categoría o de ventana, **no al acercarse**.
+   *
+   * La diferencia importa y era el origen de un error en el prototipo. Centrar un
+   * evento sube el zoom a 16.5 y `clusterMaxZoom` es 15, así que el racimo se
+   * deshace; cuando el grupo se soltaba por eso, la vuelta al grupo desde la
+   * ficha se quedaba sin destino y no hacía más que cerrar la ficha. Un grupo no
+   * es un racimo dibujado, es la lista de lo que hay en un punto, y eso no cambia
+   * con el zoom.
+   */
+  useEffect(() => {
+    if (!grupo) return
+    const enElMapa = new Set(eventosParaMapa.map((e) => e.id))
+    if (grupo.eventos?.some((e) => enElMapa.has(e.id))) return
+    setGrupo(null)
+    setPanelDeGrupo(false)
+  }, [eventosParaMapa, grupo])
+
+  /**
+   * Abrir el panel de un punto compartido.
+   *
+   * `conPanel` en falso es lo que usa el abanico de una pila: el punto queda
+   * registrado —para que las fichas de sus eventos traigan la vuelta— pero sin
+   * sacar el panel, porque los eventos ya están a la vista separados en el mapa.
+   */
+  const abrirGrupo = (g, { conPanel = true } = {}) => {
+    setGrupo(g)
+    setPanelDeGrupo(Boolean(g) && conPanel)
+    if (!g || !conPanel) return
+    setEnFicha(null)
+    // Misma regla que en `moverHoja`: en un celular el panel del punto también
+    // quedaría por detrás de la hoja desplegada, así que ésta se recoge.
+    if (esCompacta) setPosicionHoja('minima')
+  }
+
+  /**
+   * Volver del evento al punto compartido.
+   *
+   * Se cierra la ficha y vuelve el panel, con el evento que venías de ver
+   * resaltado: el panel es el índice del punto, y decir «este ya lo miraste» es
+   * la mitad de su utilidad.
+   */
+  const volverAlGrupo = () => {
+    setResaltado(enFicha)
+    setEnFicha(null)
+    setPanelDeGrupo(true)
   }
 
   /** Abrir la lista desde el menú: entera, que es a lo que se ha ido. */
@@ -392,9 +427,38 @@ function App() {
    * es público: así un visitante ve cuánta gente dijo que irá, que es
    * información del evento y no del usuario.
    */
-  const abrirFicha = async (evento) => {
-    setEnFicha(evento)
+  const abrirFicha = async (evento, { deGrupo = false } = {}) => {
+    /*
+     * El evento **entero**, y esto no es una optimización: es lo que evita abrir
+     * una ficha vacía.
+     *
+     * El panel del punto y el abanico de una pila no entregan el evento: entregan
+     * las `properties` del `Feature` de MapLibre, que son seis campos planos
+     * —id, nombre, fecha, lugar y la categoría— porque cruzan a un worker y solo
+     * pueden ir datos serializables. Con eso la ficha saldría sin descripción,
+     * sin organizador, sin imagen y sin `destacado`, y **sin dar ningún error**:
+     * los componentes portados están escritos a la defensiva y simplemente no
+     * pintan lo que no reciben.
+     *
+     * Así que se recompone desde la lista que ya está en memoria. Cero peticiones.
+     */
+    const completo = eventosParaMapa.find((x) => x.id === evento.id) ?? evento
+    setEnFicha(completo)
+    setResaltado(null)
     setResenas({ nota: null, resenas: [] })
+    /*
+     * `deGrupo` lo manda el panel del punto, y es lo único que distingue «este
+     * evento lo abriste desde el punto» de «pulsaste un pin cualquiera».
+     *
+     * En el primer caso el grupo se conserva para poder volver; en el segundo se
+     * suelta. El grupo también se conserva si el evento resulta ser uno de los
+     * suyos, aunque se haya llegado por su pin: es el mismo punto, y ahí seguir
+     * dentro del grupo es lo que uno espera.
+     */
+    if (!deGrupo && !grupo?.eventos?.some((x) => x.id === completo.id)) setGrupo(null)
+    // El panel siempre se aparta: ocupa el mismo sitio de la pantalla que la
+    // ficha, y son dos superficies que quieren los mismos píxeles.
+    setPanelDeGrupo(false)
     // La ficha flota por encima de la hoja, así que con la hoja desplegada en un
     // celular la taparía entera. Se recoge, no se cierra: la lista sigue ahí,
     // asomando, para volver a ella sin tener que pedirla otra vez.
@@ -637,13 +701,6 @@ function App() {
     }
   }
 
-  // Manejar selección de evento en el mapa
-  const handleEventSelect = (event) => {
-    setSelectedEvent(event)
-    openOverlay('eventCard')
-  }
-
-
   /*
    * El retorno temprano de `loading` se quitó, y no es solo estética.
    *
@@ -782,24 +839,60 @@ function App() {
         </div>
       )}
 
-      {/* Mapa principal. Ver la nota del interruptor arriba. */}
+      {/*
+        El mapa. Ya no hay dos.
+
+        Aquí hubo un interruptor entre `MapComponent` —el mapa de la app
+        heredada— y el portado del prototipo, y existía para responder el punto de
+        control de la semana 4: «¿el mapa portado renderiza contra la API con
+        datos sembrados?». Comparando los mismos 372 eventos en uno y en otro, en
+        vez de con una impresión.
+
+        La respuesta fue sí y Daniel la confirmó en pantalla, así que el andamio
+        se retira: mantener dos mapas significa mantener dos formas de los datos,
+        dos manejadores de selección y dos caminos por los que puede romperse algo
+        — y uno de los dos ya no se mira nunca.
+      */}
       <div className="va__mapa">
-        {mapaPortado ? (
         <MapaPortado
           eventos={eventosParaMapa}
           tema={theme}
           enfoque={enfoqueMapa}
           onSeleccionar={abrirFicha}
           onListo={() => setMapaListo(true)}
-        />
-      ) : (
-        <MapComponent
-          events={events}
-          categories={categories}
-          onEventSelect={handleEventSelect}
-        />
-      )}
+          /*
+            El panel del punto compartido: la tarjeta que sale por cada grupo que
+            se forma en el mapa. Vive dentro de `MapaEventos` y estaba portada
+            desde el principio; lo que faltaba era darle su estado.
 
+            Al pulsar un grupo **no se hace zoom, se abre la lista**, y eso es
+            deliberado: varios eventos en la MISMA coordenada no se separan nunca
+            por mucho que se acerque el mapa. Acercarse solo los deja
+            inalcanzables, apilados uno sobre otro. La lista es la única forma de
+            llegar a todos, y «Acercar» queda como opción secundaria — y solo
+            aparece en racimos, porque en una pila no podría cumplir lo que
+            ofrece.
+
+            El mapa solo recibe el grupo cuando su panel toca estar a la vista:
+            con la ficha abierta se le pasa `null`, así los dos no pueden
+            solaparse ni por descuido.
+          */
+          grupo={panelDeGrupo && !enFicha ? grupo : null}
+          onGrupo={abrirGrupo}
+          /* Para que el pin del evento que se está mirando salga resaltado, y
+             para que su pila se abra sola en abanico — si no, el resaltado queda
+             escondido debajo del pin de la pila. */
+          eventoActivo={enFicha ?? resaltado}
+          /* Los píxeles ocupados por el asomo de la hoja recogida. El mapa no
+             sabe qué flota encima, así que se lo dice quien lo coloca, y el panel
+             del punto se aparta en vez de taparlo. */
+          huecoAbajo={esCompacta && listaAbierta ? ASOMO : 0}
+          /* Han pulsado el mapa donde no había nada: recoger es cosa nuestra. */
+          onFondo={() => {
+            setPanelDeGrupo(false)
+            setGrupo(null)
+          }}
+        />
       </div>{/* fin va__mapa */}
 
       {/*
@@ -809,16 +902,11 @@ function App() {
 
         Espera las dos cosas —los datos (`loading`) y el mapa (`onListo`)—,
         porque irse con una sola dejaría ver un mapa sin pines o unos pines sin
-        mapa. Con `MapComponent` no hay señal de listo, así que ahí basta con los
-        datos: es el camino de comparación y se retira con él.
+        mapa.
       */}
       {!portadaFuera && (
         <div
-          className={`va__portada${
-            // Con el mapa de comparación no hay `onListo`, así que ahí la
-            // portada se va solo con los datos.
-            (mapaPortado ? mapaListo && !loading : !loading) ? ' va__portada--saliendo' : ''
-          }`}
+          className={`va__portada${mapaListo && !loading ? ' va__portada--saliendo' : ''}`}
           onTransitionEnd={() => setPortadaFuera(true)}
           aria-hidden={!loading}
         >
@@ -895,32 +983,10 @@ function App() {
         onReportar={() => openOverlay('reportIncident')}
         onCerrar={() => setEnFicha(null)}
         onEntrar={() => openOverlay('login')}
+        grupo={grupo}
+        onVolverAlGrupo={volverAlGrupo}
       />
       )}
-
-      {/* Interruptor de comparación. Provisional: se va con el mapa viejo. */}
-      <button
-        type="button"
-        onClick={alternarMapa}
-        title="Alternar entre el mapa actual y el portado del prototipo"
-        style={{
-          position: 'fixed', bottom: 12, left: 12, zIndex: 'var(--ev-z-map-overlay)',
-          padding: '6px 10px', borderRadius: 8, border: '1px solid #8888',
-          background: mapaPortado ? '#1E3A8A' : '#fff',
-          color: mapaPortado ? '#fff' : '#333',
-          font: '500 12px/1 system-ui, sans-serif', cursor: 'pointer',
-        }}
-      >
-        {mapaPortado ? 'mapa portado' : 'mapa actual'}
-      </button>
-
-      {/* Card de evento seleccionado */}
-      <EventCard
-        isOpen={activeOverlay === 'eventCard'}
-        event={selectedEvent}
-        onClose={closeOverlay}
-        onRequireLogin={() => openOverlay('login')}
-      />
 
       {/*
         Entrar y crear cuenta, en la pantalla del prototipo.
@@ -970,7 +1036,7 @@ function App() {
         guardados el filtro no aporta. Si con muchos molesta, se le añade.
 
         `SavedEvents.jsx` se queda en el repositorio sin usar por si hay que
-        volver, y se retira junto con `MapComponent`.
+        volver.
       */}
       {activeOverlay === 'savedEvents' && (
         /*

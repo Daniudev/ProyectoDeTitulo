@@ -64,6 +64,20 @@ const Ficha = ({
   onCerrar,
   onEntrar,
   onVerPerfil,
+  /*
+   * La vuelta al punto compartido, cuando se llegó desde uno.
+   *
+   * `{ total }` y `onVolver`. Va **encima de la cabecera** y no como un botón más
+   * del pie: es navegación, no una acción sobre el evento, y mezclarla con
+   * guardar y me gusta la convertiría en una de ellas.
+   *
+   * La ✕ cierra —es «ya está», no «llévame un paso atrás»—, y para lo segundo
+   * está esto. Sin esta vuelta, entrar en uno de los cinco eventos del Estadio
+   * Nacional significaba perder los otros cuatro y tener que encontrar el racimo
+   * otra vez.
+   */
+  grupo = null,
+  onVolverAlGrupo,
   // Reseñas
   resenas = [],
   notaDeResenas = null,
@@ -94,6 +108,14 @@ const Ficha = ({
 
   return (
     <aside className={clase} aria-label={`Ficha de ${evento.name}`}>
+      {grupo && (
+        <button type="button" className="va__ficha-volver" onClick={onVolverAlGrupo}>
+          <i className="bi bi-chevron-left" aria-hidden="true" />
+          Eventos aquí
+          <span className="va__ficha-volver-cuenta">{grupo.total}</span>
+        </button>
+      )}
+
       <div className="va__ficha-cabecera">
         <div>
           <h2 className="va__ficha-titulo">{evento.name}</h2>

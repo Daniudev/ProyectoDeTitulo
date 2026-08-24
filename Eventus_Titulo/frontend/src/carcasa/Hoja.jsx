@@ -1,6 +1,6 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 
-import { TarjetaEvento } from '../eventos'
+import { repartirPromocionados, TarjetaEvento } from '../eventos'
 import { ANCHO_PANEL, useEsCompacta, useSobra, velo } from './ayudantes'
 
 /** Cuánto asoma la hoja recogida. Es por donde se vuelve a subirla. */
@@ -75,6 +75,36 @@ const Hoja = ({
 
   const esCompacta = useEsCompacta()
   const listaSobra = useSobra(listaRef, 'y', [eventos.length, posicion])
+
+  /*
+   * Cómo se reparten los eventos pagados por la lista.
+   *
+   * La regla vive en `eventos/recomendar.js` y no aquí: es negocio, no pintado,
+   * así que se puede medir sin abrir un navegador. Hace dos colocaciones a la
+   * vez —los tres primeros huecos reservados, y luego uno cada diez orgánicos,
+   * al estilo de las aplicaciones que intercalan publicidad en un hilo—.
+   *
+   * Y **cada pagado aparece una sola vez**, que es la diferencia con «1 cada 10»
+   * a secas: una app de vídeos tiene miles de anunciantes, así que uno cada diez
+   * son siempre distintos. Eventus tiene tantos pagados como organizadores que
+   * hayan pagado, hoy uno o dos. Repitiendo, una lista de cincuenta enseñaría la
+   * misma tarjeta cinco veces, y eso no se lee como publicidad: se lee como que
+   * la lista está rota.
+   *
+   * El sobrante no se pierde ni se apila al final: entra en su sitio de la lista
+   * como cualquier otro evento, solo sin el rótulo. Nadie deja de ver su evento y
+   * la cuenta de la cabecera sigue cuadrando.
+   */
+  const listados = useMemo(
+    () =>
+      repartirPromocionados({
+        visibles: eventos,
+        // `destacado` es lo que compra el plan en nuestro backend. El prototipo
+        // llevaba la lista de ids en el estado porque no tenía dónde guardarla.
+        promocionados: eventos.filter((e) => e.destacado).map((e) => e.id),
+      }),
+    [eventos],
+  )
 
   const desplazamientoDe = useCallback((estado, alto) => {
     if (estado === 'maxima') return 0
@@ -177,14 +207,14 @@ const Hoja = ({
         bajado, y nada en una lista que cabe entera.
       */}
       <div className="va__hoja-lista" style={velo(listaSobra)} ref={listaRef}>
-        {eventos.map((e) => (
+        {listados.map(({ evento: e, pagado }) => (
           <TarjetaEvento
             key={e.id}
             evento={e}
             onAbrir={() => onAbrirEvento?.(e)}
             onVer={onVerEnElMapa}
             registrado={registrado}
-            promocionado={Boolean(e.destacado)}
+            promocionado={pagado}
             onReportar={registrado ? onReportar : undefined}
           />
         ))}
