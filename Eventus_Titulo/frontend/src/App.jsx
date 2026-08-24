@@ -17,6 +17,36 @@ import './ui/ui.css'
 import './marca/marca.css'
 import './App.css'
 
+/*
+ * ------------------------------------------------------------------------
+ * Sobre los z-index: hay UNA escala, y está en `styles/tokens.css`
+ * ------------------------------------------------------------------------
+ * Hasta el 24 de agosto de 2026 convivían dos. La de la aplicación era ad-hoc
+ * —1999, 2000, 2100, 3000, 3500, 9999— y la del sistema de diseño llega hasta
+ * 1090. El resultado fue un error concreto y grave: el menú lateral estaba en
+ * 2000 y `ui/Modal` en 1050, así que **la confirmación de cerrar sesión quedaba
+ * detrás del menú y no se podía cerrar sesión**.
+ *
+ * No era un problema de ese botón: afectaba a cualquier modal abierto desde el
+ * menú lateral, y a cualquiera que se abriera después.
+ *
+ * Ahora todo usa los tokens, que están ordenados por lo que tiene que tapar a
+ * qué:
+ *
+ *     --ev-z-map            1     el mapa
+ *     --ev-z-map-overlay    400   lo que flota sobre el mapa (barra, botones)
+ *     --ev-z-dropdown      1000   sugerencias de un campo
+ *     --ev-z-drawer-backdrop 1040 el fondo del menú lateral
+ *     --ev-z-drawer        1045   el menú lateral
+ *     --ev-z-modal-backdrop 1050  el fondo de un modal   ← por encima del menú
+ *     --ev-z-modal         1055   el modal
+ *     --ev-z-toast         1090   avisos: por encima de todo, incluido un modal
+ *
+ * La regla, si hay que añadir algo: **no se escribe un número**. Si ninguna
+ * capa sirve, se añade un token a `tokens.css` en su lugar del orden. Un 9999
+ * suelto es la forma de ganar esta discusión hoy y perderla la próxima vez.
+ */
+
 // Componentes
 import SearchBar from './components/SearchBar'
 import SideMenu from './components/SideMenu'
@@ -257,7 +287,7 @@ function App() {
       {sesionCaducada && (
         <div
           className="alert alert-warning d-flex align-items-center gap-2 shadow"
-          style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 3500, maxWidth: 460 }}
+          style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 'var(--ev-z-toast)', maxWidth: 460 }}
           role="alert"
         >
           <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
@@ -287,7 +317,7 @@ function App() {
         onClick={alternarMapa}
         title="Alternar entre el mapa actual y el portado del prototipo"
         style={{
-          position: 'fixed', bottom: 12, left: 12, zIndex: 3000,
+          position: 'fixed', bottom: 12, left: 12, zIndex: 'var(--ev-z-map-overlay)',
           padding: '6px 10px', borderRadius: 8, border: '1px solid #8888',
           background: mapaPortado ? '#1E3A8A' : '#fff',
           color: mapaPortado ? '#fff' : '#333',

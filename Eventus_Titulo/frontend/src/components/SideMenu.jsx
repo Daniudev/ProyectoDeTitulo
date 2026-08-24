@@ -67,7 +67,8 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
           top: 0,
           left: 0,
           backgroundColor: 'rgba(0,0,0,0.5)',
-          zIndex: 1999
+          // Escala de tokens, no números al azar: ver la nota de App.jsx.
+          zIndex: 'var(--ev-z-drawer-backdrop)'
         }}
         onClick={onClose}
       ></div>
@@ -80,7 +81,7 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
           right: 0,
           height: '100vh',
           width: '300px',
-          zIndex: 2000,
+          zIndex: 'var(--ev-z-drawer)',
           boxShadow: '-2px 0 10px rgba(0,0,0,0.2)',
         }}
       >

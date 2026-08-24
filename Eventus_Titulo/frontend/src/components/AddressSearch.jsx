@@ -90,7 +90,7 @@ const AddressSearch = ({ value, onChange, placeholder = 'Busca el lugar del even
 
       {open && suggestions.length > 0 && (
         <ul className="list-group shadow" style={{
-          position: 'absolute', zIndex: 9999, width: '100%',
+          position: 'absolute', zIndex: 'var(--ev-z-dropdown)', width: '100%',
           maxHeight: 220, overflowY: 'auto', top: '100%', left: 0
         }}>
           {suggestions.map((s, i) => (
@@ -113,7 +113,7 @@ const AddressSearch = ({ value, onChange, placeholder = 'Busca el lugar del even
 
       {open && suggestions.length === 0 && !loading && query.length >= 3 && (
         <div className="list-group shadow" style={{
-          position: 'absolute', zIndex: 9999, width: '100%', top: '100%', left: 0
+          position: 'absolute', zIndex: 'var(--ev-z-dropdown)', width: '100%', top: '100%', left: 0
         }}>
           <div className="list-group-item text-muted small py-2">
             No se encontraron resultados para "{query}"

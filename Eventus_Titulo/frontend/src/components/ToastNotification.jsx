@@ -14,7 +14,7 @@ const ToastNotification = ({ message, type = 'danger', onClose }) => {
   }, [onClose])
 
   return (
-    <div style={{ position: 'fixed', top: 24, right: 24, zIndex: 9999, minWidth: 280, maxWidth: 380 }}>
+    <div style={{ position: 'fixed', top: 24, right: 24, zIndex: 'var(--ev-z-toast)', minWidth: 280, maxWidth: 380 }}>
       <div className={`toast show align-items-center text-white bg-${type} border-0 shadow`} role="alert">
         <div className="d-flex">
           <div className="toast-body d-flex align-items-center gap-2">

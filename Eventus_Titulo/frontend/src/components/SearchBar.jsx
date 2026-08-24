@@ -145,7 +145,7 @@ const SearchBar = ({
       right: '16px',
       maxWidth: '400px',
       margin: '0 auto',
-      zIndex: 1000
+      zIndex: 'var(--ev-z-map-overlay)'
     }}>
       <div className="search-pill">
         <button
