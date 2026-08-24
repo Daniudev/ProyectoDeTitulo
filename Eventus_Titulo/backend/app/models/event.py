@@ -19,6 +19,47 @@ class Event(Base):
     description = Column(Text, nullable=False)
     date = Column(DateTime(timezone=True), nullable=False, index=True)
     location = Column(String(200), nullable=False)
+
+    # ------------------------------------------------------------------
+    # Cuándo termina
+    # ------------------------------------------------------------------
+    # Nullable, y su ausencia **significa algo**: «no se ha declarado hora de
+    # término». `formato.js` ya lo trata así —enseña solo la hora de inicio, y
+    # para saber si algo pasó usa la medianoche de su día— así que un evento sin
+    # esto sigue funcionando entero.
+    #
+    # Hacía falta por dos cosas concretas que hoy se responden mal:
+    #
+    #   - `yaPaso()` decide si se ofrece «Voy a ir» y si se puede reseñar. Sin
+    #     hora de término, un festival de tres días se comportaba como si acabara
+    #     la medianoche del primero.
+    #   - Y el docstring de `review_service._evento_reseñable` dice «ya ocurrió»
+    #     mientras comprueba `date > utcnow()`, o sea el inicio. Las dos frases
+    #     coincidían por accidente **porque no había fecha de fin**; ahora que la
+    #     hay, hay que decidir cuál de las dos se quiere. La regla acordada sigue
+    #     siendo la del inicio (ver `eventos/resenar.js`), así que el servicio no
+    #     cambia — pero ya no es un accidente, es una decisión.
+    ends_at = Column(DateTime(timezone=True), nullable=True)
+
+    # ------------------------------------------------------------------
+    # Cuánto cuesta entrar
+    # ------------------------------------------------------------------
+    # Tres columnas y no una, porque hay tres formas de cobrar y se distinguen:
+    # gratis, un valor fijo, o un rango. Un valor fijo se guarda con el mínimo y
+    # el máximo iguales.
+    #
+    # `is_free` es un booleano aparte y no «precio 0» a propósito: cero puede
+    # significar «gratis» o «todavía no lo he puesto», y esa diferencia es la que
+    # hace que la ficha pueda decir «Gratis» en vez de «Valor no declarado». Que
+    # algo sea gratis tiene que ser una afirmación de alguien, no la ausencia de
+    # un dato.
+    #
+    # Los tres admiten nulo porque los 373 eventos ya sembrados no los tienen, y
+    # `entrada()` en `formato.js` responde «Valor no declarado» ante la ausencia
+    # — que es la verdad y no un error.
+    is_free = Column(Boolean, nullable=True)
+    price_min = Column(Integer, nullable=True)
+    price_max = Column(Integer, nullable=True)
     
     # Geolocalización
     latitude = Column(Float, nullable=False)

@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
-import EditEventModal from './EditEventModal'
 import { API_BASE } from '../config'
 import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
@@ -11,11 +10,10 @@ import { cuando, yaPaso } from '../eventos'
 import { paraElMapa } from '../mapa/adaptador'
 import Modal from '../ui/Modal'
 
-const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
+const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged, onEditar }) => {
   const { authenticatedFetch } = useAuth()
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
-  const [editingEvent, setEditingEvent] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const shouldRender = useMountTransition(isOpen, 200)
@@ -23,7 +21,6 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
   useEffect(() => {
     if (isOpen) {
       loadMyEvents()
-      setEditingEvent(null)
       setConfirmDelete(null)
     }
   }, [isOpen])
@@ -93,25 +90,21 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
     })
   }
 
-  const handleEditSuccess = () => {
-    setEditingEvent(null)
-    loadMyEvents()
-    onEventsChanged?.()
-  }
-
-
   if (!shouldRender) return null
 
-  if (editingEvent) {
-    return (
-      <EditEventModal
-        event={editingEvent}
-        categories={categories}
-        onClose={() => setEditingEvent(null)}
-        onEventUpdated={handleEditSuccess}
-      />
-    )
-  }
+  /*
+   * Editar ya no se abre desde aquí.
+   *
+   * Aquí había un `EditEventModal` propio, y con él el problema de fondo: dos
+   * formularios para el mismo dato. Ahora editar y crear son **el mismo**
+   * (`eventos/CrearEvento.jsx`), así que esta pantalla solo pide abrirlo —
+   * `onEditar`— y quien lo monta es `App`, igual que cuando se crea uno nuevo.
+   *
+   * La razón no es de aspecto: con dos formularios se arregla un mínimo en uno,
+   * nadie se acuerda del otro, y el evento editado admite lo que el creado
+   * rechaza. Ya pasó con el largo de la contraseña entre el formulario y el
+   * backend.
+   */
 
   return (
     <>
@@ -178,7 +171,7 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
                         <button
                           type="button"
                           className="ev-perfil__evento"
-                          onClick={() => setEditingEvent(event)}
+                          onClick={() => onEditar?.(event)}
                         >
                           <span className="ev-perfil__evento-cuerpo">
                             <span className="ev-perfil__evento-nombre">
@@ -202,7 +195,7 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
                         <button
                           type="button"
                           className="ev-panel__fila-accion"
-                          onClick={() => setEditingEvent(event)}
+                          onClick={() => onEditar?.(event)}
                           /* El nombre del evento en la etiqueta: en una lista de
                              cinco hay cinco lápices, y «editar» a secas no dice
                              cuál se está pulsando. */
@@ -242,7 +235,7 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
                           type="button"
                           className="ev-perfil__evento ev-perfil__evento--pasado"
                           key={event.id}
-                          onClick={() => setEditingEvent(event)}
+                          onClick={() => onEditar?.(event)}
                         >
                           <span className="ev-perfil__evento-cuerpo">
                             <span className="ev-perfil__evento-nombre">{event.name}</span>

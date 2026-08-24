@@ -49,6 +49,15 @@ class EventService:
             max_attendees=event_data.max_attendees,
             category_id=event_data.category_id,
             image_url=event_data.image_url,
+            # Los cuatro se enumeran uno a uno, como el resto: este constructor no
+            # usa `**dict` a propósito —así un campo nuevo del esquema no entra
+            # solo—, y la contrapartida es que añadir uno al esquema y no aquí lo
+            # deja **descartado sin dar ningún error**. Fue justo lo que pasó al
+            # añadirlos: el evento se creaba con 201 y los cuatro en nulo.
+            ends_at=event_data.ends_at,
+            is_free=event_data.is_free,
+            price_min=event_data.price_min,
+            price_max=event_data.price_max,
             organizer_id=organizer_id,
             # El plan Productora destaca todos sus eventos sin tener que pedirlo:
             # es parte de lo que paga. Un organizador del plan gratuito puede
@@ -305,7 +314,29 @@ class EventService:
         update_data = event_update.dict(exclude_unset=True)
         for field, value in update_data.items():
             setattr(event, field, value)
-        
+
+        # ------------------------------------------------------------------
+        # Gratis y con precio a la vez no puede quedar guardado
+        # ------------------------------------------------------------------
+        # El esquema ya lo rechaza cuando las tres cosas llegan juntas, pero al
+        # editar no siempre llegan: marcar «gratuito» sin mandar los precios pasa
+        # la validación —no hay nada con qué contradecirse en esa petición— y deja
+        # el precio anterior escrito debajo de un evento anunciado como gratis.
+        #
+        # Ese es exactamente el error que esta pantalla tiene que hacer imposible,
+        # y solo se puede cerrar aquí: un validador de esquema no ve lo que ya
+        # había en la base.
+        #
+        # Y al revés también: poner un precio a algo marcado gratis lo deja de
+        # ser. Si no, alguien pone $8.000 y la ficha sigue diciendo «Gratis».
+        if event.is_free:
+            if "price_min" in update_data or "price_max" in update_data:
+                if update_data.get("price_min") or update_data.get("price_max"):
+                    event.is_free = False
+            else:
+                event.price_min = None
+                event.price_max = None
+
         db.commit()
         db.refresh(event)
         return event

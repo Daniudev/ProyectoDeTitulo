@@ -34,6 +34,19 @@ class EventCreate(BaseModel):
     category_id: int = Field(..., gt=0)
     image_url: Optional[str] = None
 
+    # ------------------------------------------------------------------
+    # Cuándo termina y cuánto cuesta
+    # ------------------------------------------------------------------
+    # Todos opcionales, y su ausencia significa «no declarado» y no un valor por
+    # defecto. Ver las notas del modelo: `is_free` es un booleano y no «precio 0»
+    # porque cero puede querer decir gratis o «no lo he puesto todavía», y esa
+    # diferencia es la que permite que la ficha diga «Gratis» en vez de «Valor no
+    # declarado».
+    ends_at: FechaUTCOpcional = None
+    is_free: Optional[bool] = None
+    price_min: Optional[int] = Field(None, ge=0)
+    price_max: Optional[int] = Field(None, ge=0)
+
     @validator('date')
     def validate_future_date(cls, v):
         if v <= datetime.now(timezone.utc):
@@ -57,6 +70,63 @@ class EventCreate(BaseModel):
             raise ValueError('La URL de la imagen debe ser válida')
         return v
 
+    @validator('ends_at')
+    def validar_termino(cls, v, values):
+        """
+        Termina después de empezar.
+
+        Sin esto se puede guardar un evento que acaba antes de comenzar, y eso no
+        da un error en ninguna parte: `rango()` devuelve el par al revés,
+        `yaPaso()` mira el segundo elemento y el evento aparece como terminado
+        desde el momento de publicarlo. O sea que se publica y desaparece.
+        """
+        inicio = values.get('date')
+        if v and inicio and v <= inicio:
+            raise ValueError('El evento no puede terminar antes de empezar')
+        return v
+
+    @validator('price_max')
+    def validar_rango_de_precio(cls, v, values):
+        """
+        El máximo no es menor que el mínimo.
+
+        Y **no se corrige dando la vuelta al par**: un rango «de $20.000 a
+        $8.000» probablemente sea un dedazo en una de las dos cifras, y ordenarlo
+        en silencio publica un precio que su organizador no escribió. Se rechaza
+        para que lo revise.
+        """
+        minimo = values.get('price_min')
+        if v is not None and minimo is not None and v < minimo:
+            raise ValueError('El valor máximo no puede ser menor que el mínimo')
+        return v
+
+    @validator('price_min', 'price_max')
+    def validar_gratis_sin_precio(cls, v, values):
+        """
+        Gratis y con precio a la vez no es un estado válido.
+
+        Es el error que esta pantalla tiene que hacer imposible: un evento de pago
+        anunciado como gratis. Se comprueba aquí y no solo en el formulario, porque
+        el formulario es una cortesía y esto es la regla.
+
+        ------------------------------------------------------------------
+        Va en los precios y no en `is_free`, y esto lo tuve mal
+        ------------------------------------------------------------------
+        Lo puse primero en `is_free` con un comentario que decía que los precios ya
+        estaban en `values`. **Es al revés.** Un `validator` de pydantic v1 solo ve
+        en `values` los campos declarados **antes** que él, y el orden aquí es
+        `is_free, price_min, price_max`. Así que la comprobación no veía ningún
+        precio y no comprobaba nada: probado, `{is_free: true, price_min: 8000}`
+        devolvía 201.
+
+        Es la peor clase de validación —la que existe, no da error y no valida—, y
+        solo salió al medirla con una petición de verdad. Puesta en los precios, sí
+        ve `is_free`, que se declara antes.
+        """
+        if v and values.get('is_free'):
+            raise ValueError('Un evento gratuito no puede llevar precio')
+        return v
+
 
 class EventUpdate(BaseModel):
     """Schema de entrada para actualizar evento, con validaciones opcionales."""
@@ -69,11 +139,43 @@ class EventUpdate(BaseModel):
     max_attendees: Optional[int] = Field(None, gt=0)
     category_id: Optional[int] = None
     image_url: Optional[str] = None
+    # Los mismos cuatro que al crear. **Y tienen que ser los mismos**: es el mismo
+    # formulario el que crea y edita, así que un campo que uno acepta y el otro
+    # ignora vacía el dato al guardar, en silencio y por ese lado nada más.
+    ends_at: FechaUTCOpcional = None
+    is_free: Optional[bool] = None
+    price_min: Optional[int] = Field(None, ge=0)
+    price_max: Optional[int] = Field(None, ge=0)
 
     @validator('date')
     def validate_future_date(cls, v):
         if v and v <= datetime.now(timezone.utc):
             raise ValueError('La fecha del evento debe ser en el futuro')
+        return v
+
+    @validator('price_max')
+    def validar_rango_de_precio(cls, v, values):
+        """El máximo no es menor que el mínimo. Ver la nota de `EventCreate`."""
+        minimo = values.get('price_min')
+        if v is not None and minimo is not None and v < minimo:
+            raise ValueError('El valor máximo no puede ser menor que el mínimo')
+        return v
+
+    @validator('price_min', 'price_max')
+    def validar_gratis_sin_precio(cls, v, values):
+        """
+        Gratis y con precio a la vez no es un estado válido.
+
+        En los precios y no en `is_free`, por el orden de declaración: ver la nota
+        de `EventCreate`.
+
+        Al editar tiene además un matiz: aquí solo se ve lo que llega en **esta**
+        petición, así que marcar gratis sin mandar los precios pasa, y hay que
+        limpiarlos en el servicio. Está hecho ahí, y anotado, porque un esquema no
+        puede consultar la base.
+        """
+        if v and values.get('is_free'):
+            raise ValueError('Un evento gratuito no puede llevar precio')
         return v
 
     @validator('name')
@@ -117,6 +219,12 @@ class EventResponse(EventBase):
     updated_at: FechaUTCOpcional = None
     image_url: Optional[str] = None
     destacado: bool = False
+    # Cuándo termina y cuánto cuesta. Su ausencia significa «no declarado»:
+    # `entrada()` en el frontend responde «Valor no declarado», que es la verdad.
+    ends_at: FechaUTCOpcional = None
+    is_free: Optional[bool] = None
+    price_min: Optional[int] = None
+    price_max: Optional[int] = None
     # El anuncio, para que la tarjeta de recomendación pueda usar el texto del
     # organizador en vez de la descripción del evento. Van en las dos respuestas
     # porque el recomendador de la apertura lee el listado, no la ficha.
@@ -148,6 +256,12 @@ class EventResponseSimple(BaseModel):
     image_url: Optional[str] = None
     created_at: FechaUTC
     destacado: bool = False
+    # Cuándo termina y cuánto cuesta. Su ausencia significa «no declarado»:
+    # `entrada()` en el frontend responde «Valor no declarado», que es la verdad.
+    ends_at: FechaUTCOpcional = None
+    is_free: Optional[bool] = None
+    price_min: Optional[int] = None
+    price_max: Optional[int] = None
     # El anuncio, para que la tarjeta de recomendación pueda usar el texto del
     # organizador en vez de la descripción del evento. Van en las dos respuestas
     # porque el recomendador de la apertura lee el listado, no la ficha.

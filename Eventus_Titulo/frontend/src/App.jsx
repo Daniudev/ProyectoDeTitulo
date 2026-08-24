@@ -49,7 +49,7 @@ import './App.css'
 
 // Componentes
 import MapaPortado from './mapa/MapaPortado'
-import { Guardados, haceCuanto, ParaTi, paraTi, yaPaso } from './eventos'
+import { CrearEvento, Guardados, haceCuanto, ParaTi, paraTi, yaPaso } from './eventos'
 import { ASOMO, BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
 import { useUbicacion } from './ui/useUbicacion'
@@ -57,11 +57,12 @@ import Entrar from './cuenta/Entrar'
 import Soporte from './soporte/Soporte'
 import { Promocionar } from './crecer'
 import ConfirmModal from './components/ConfirmModal'
-import { comentariosParaElPrototipo, paraElMapa, resenasParaElPrototipo } from './mapa/adaptador'
+import {
+  comentariosParaElPrototipo, paraElMapa, resenasParaElPrototipo, unoParaElPrototipo,
+} from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
 import SavedEvents from './components/SavedEvents'
 import ProfileModal from './components/ProfileModal'
-import CreateEventModal from './components/CreateEventModal'
 import MyEventsPage from './components/MyEventsPage'
 import AdminPanel from './components/AdminPanel'
 
@@ -334,6 +335,21 @@ function App() {
    * «guardando» global pondría todos los botones a girar por pulsar uno, y un
    * aviso global pegaría el 402 de un evento debajo de otro.
    */
+  /*
+   * El formulario de crear y editar. `editando` es el evento o `null`.
+   *
+   * **Es el mismo formulario para las dos cosas**, y eso es la corrección de
+   * fondo: aquí había `CreateEventModal` y `EditEventModal` por separado, que es
+   * cómo dos formularios del mismo dato acaban validando distinto — se arregla un
+   * mínimo en uno, nadie se acuerda del otro, y el evento editado admite lo que
+   * el creado rechaza. Ahora hay una sola composición y una sola descomposición.
+   */
+  const [editando, setEditando] = useState(null)
+  const [avisoDeCrear, setAvisoDeCrear] = useState(null)
+  const [guardandoEvento, setGuardandoEvento] = useState(false)
+  // A qué lugar se pide llevar el mapa desde el paso «Dónde», y el pin propuesto.
+  const [pinPropuesto, setPinPropuesto] = useState(null)
+
   const [misEventos, setMisEventos] = useState([])
   const [estadosDePromo, setEstadosDePromo] = useState({})
   const [avisosDePromo, setAvisosDePromo] = useState({})
@@ -860,6 +876,97 @@ function App() {
     }
   }
 
+  /*
+   * Los lugares que ya están en Eventus, con su coordenada y cuántos eventos
+   * tienen.
+   *
+   * Es la primera de las dos fuentes del paso «Dónde», y la buena: un lugar del
+   * catálogo **ya tiene coordenada**, así que el nombre y el punto salen de la
+   * misma fuente por construcción. La segunda es la búsqueda de direcciones.
+   *
+   * Y por eso no hay un tercer camino en el que se escriba un lugar suelto: «Cómo
+   * llegar» entrega la coordenada a Google Maps y a Waze, así que un nombre
+   * escrito a mano que no corresponde al punto manda a la gente al sitio
+   * equivocado — y nada lo detecta, porque los dos datos son válidos por
+   * separado.
+   *
+   * Se derivan de los eventos que ya hay en vez de tener su propia tabla. Es lo
+   * que hacía el prototipo y aquí sale igual de bien: el catálogo de lugares de
+   * Eventus **es** dónde se ha hecho algo.
+   */
+  const lugares = useMemo(() => {
+    const porNombre = new Map()
+    for (const e of eventosParaMapa) {
+      if (!Number.isFinite(Number(e.latitude))) continue
+      const ya = porNombre.get(e.location)
+      if (ya) {
+        ya.cuantos += 1
+        continue
+      }
+      porNombre.set(e.location, {
+        nombre: e.location,
+        latitude: e.latitude,
+        longitude: e.longitude,
+        cuantos: 1,
+      })
+    }
+    // De más usados a menos: los que salen primero al escribir son los que más
+    // probablemente se estén buscando.
+    return [...porNombre.values()].sort((a, b) => b.cuantos - a.cuantos)
+  }, [eventosParaMapa])
+
+  /**
+   * Publicar o guardar un evento.
+   *
+   * `armado` ya llega con la forma de nuestra API —el propio formulario compone
+   * `is_free`, `price_min`, `price_max`, `ends_at` e `image_url`— así que aquí solo
+   * se elige el método y se limpia lo que no es del modelo: `images` es la lista
+   * que necesita el carrusel de la vista previa, y `id` con `'previa'` es de la
+   * tarjeta de mentira.
+   */
+  const guardarEvento = async ({ evento }) => {
+    setGuardandoEvento(true)
+    setAvisoDeCrear(null)
+    const { id, images, category, organizer, starts_at, ...cuerpo } = evento
+    void id; void images; void category; void organizer; void starts_at
+    try {
+      const esNuevo = !editando
+      const r = await authenticatedFetch(
+        `${API_BASE}/events/${esNuevo ? '' : editando.id}`,
+        { method: esNuevo ? 'POST' : 'PUT', body: JSON.stringify(cuerpo) },
+      )
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        /*
+         * El 402 del cupo llega aquí, y lleva el precio dentro. Se escribe en la
+         * pantalla y no en consola por lo mismo que el de promocionar: es
+         * exactamente lo que esa persona necesita leer y es el momento en que lo
+         * necesita.
+         *
+         * `detail` puede ser una lista cuando es un 422 de pydantic, así que se
+         * distingue: pintar el objeto daría «[object Object]» en pantalla.
+         */
+        setAvisoDeCrear(
+          typeof d.detail === 'string'
+            ? d.detail
+            : Array.isArray(d.detail)
+              ? d.detail.map((x) => x.msg).join('. ')
+              : 'No se pudo guardar el evento.',
+        )
+        return
+      }
+      closeOverlay()
+      setEditando(null)
+      setPinPropuesto(null)
+      await loadInitialData()
+    } catch (error) {
+      console.error('Error guardando el evento:', error)
+      setAvisoDeCrear('No se pudo conectar.')
+    } finally {
+      setGuardandoEvento(false)
+    }
+  }
+
   /** Lo que esta persona ha reportado. */
   const cargarMisTickets = async () => {
     if (!isAuthenticated) { setMisTickets([]); return }
@@ -1105,6 +1212,23 @@ function App() {
             setPanelDeGrupo(false)
             setGrupo(null)
           }}
+          /*
+            El pin del lugar propuesto, del paso «Confirma» de crear evento.
+            **Sustituyó a una retícula fija en el centro** con la que se colocaba
+            el punto a ojo, y ese cambio no es de estilo: con la retícula, el
+            nombre lo escribía una persona y la coordenada la ponía otra mano, así
+            que «Cómo llegar» podía mandar a la gente a un sitio distinto del que
+            decía el evento.
+
+            Ahora la coordenada viene de la misma búsqueda que el nombre, y el
+            mapa **no se usa para elegir sino para confirmar**: se va al sitio, se
+            pone el pin, y lo único que se decide mirándolo es si es ahí.
+          */
+          pinPropuesto={pinPropuesto}
+          /* Los pines ajenos bajan a contexto mientras se elige dónde publicar:
+             la pregunta cambió de «qué puedo hacer» a «dónde pongo esto». No se
+             quitan, porque los eventos de otros son parte de la respuesta. */
+          atenuarPines={Boolean(pinPropuesto)}
         />
       </div>{/* fin va__mapa */}
 
@@ -1342,16 +1466,67 @@ function App() {
         onClose={closeOverlay}
       />
 
-      <CreateEventModal
-        isOpen={activeOverlay === 'createEvent'}
-        onClose={closeOverlay}
-        onEventCreated={loadInitialData}
-        categories={categories}
-      />
+      {/*
+        Crear y editar, en el formulario de cuatro pasos del prototipo.
+
+        Sustituye a `CreateEventModal` y a `EditEventModal`, que eran dos
+        formularios del mismo dato — y ahí está la corrección de fondo, no en el
+        aspecto: con dos, se arregla un mínimo en uno, nadie se acuerda del otro,
+        y el evento editado admite lo que el creado rechaza.
+
+        El cuarto paso es la vista previa y **se pinta con `TarjetaEvento`**, el
+        mismo componente de la lista. Así que no es una maqueta de cómo se verá:
+        es cómo se verá.
+
+        Y el paso 1 es lo que arregla el fallo que Daniel señaló en el prototipo:
+        el nombre del lugar y su coordenada salen **siempre de la misma fuente**,
+        o del catálogo de Eventus o de la búsqueda de direcciones. No se puede
+        escribir un lugar suelto, porque «Cómo llegar» entrega esa coordenada a
+        Google Maps y a Waze.
+      */}
+      {(activeOverlay === 'createEvent' || editando) && (
+        <aside
+          className="va__ficha va__ficha--sola"
+          aria-label={editando ? 'Editar evento' : 'Crear evento'}
+        >
+          <CrearEvento
+            lugares={lugares}
+            categorias={categories}
+            organizador={user}
+            evento={editando}
+            cuantosGuardados={0}
+            onIrAlLugar={(lugar) => {
+              // El mapa se usa para **confirmar** el punto, no para elegirlo: se
+              // va al sitio y se pone el pin, y lo único que se decide mirándolo
+              // es si es ahí.
+              setPinPropuesto(lugar)
+              if (lugar) setEnfoqueMapa({ evento: lugar })
+            }}
+            onLimpiarPin={() => setPinPropuesto(null)}
+            onPublicar={guardarEvento}
+            onGuardar={guardarEvento}
+            onCerrar={() => {
+              closeOverlay()
+              setEditando(null)
+              setPinPropuesto(null)
+              setAvisoDeCrear(null)
+            }}
+            aviso={avisoDeCrear}
+            guardando={guardandoEvento}
+          />
+        </aside>
+      )}
 
       <MyEventsPage
         isOpen={activeOverlay === 'myEvents'}
         onClose={closeOverlay}
+        /* Editar abre el mismo formulario que crear, no un editor aparte. Y
+           entra directo en «Detalles»: el lugar ya está elegido, y hacer que se
+           busque otra vez sería pedir que se repita una decisión ya tomada. */
+        onEditar={(evento) => {
+          closeOverlay()
+          setEditando(unoParaElPrototipo(evento, categories))
+        }}
         categories={categories}
         onEventsChanged={loadInitialData}
       />
