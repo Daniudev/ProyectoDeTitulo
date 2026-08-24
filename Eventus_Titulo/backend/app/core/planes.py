@@ -9,11 +9,12 @@ seis archivos es una decisión que la próxima vez se cambia mal.
 ------------------------------------------------------------------------
 El modelo, en tres líneas
 ------------------------------------------------------------------------
-    gratis        1 evento activo a la vez, ventana estándar, sin prioridad
+    gratis        1 evento activo a la vez, ventana estándar, sin prioridad,
+                  1 imagen por evento
     por evento    se paga un evento suelto: se publica además del gratuito,
-                  y va destacado con ventana ampliada
-    productora    suscripción mensual: eventos ilimitados, todos destacados,
-                  más el recomendador de zonas y asesoría
+                  va destacado con ventana ampliada y admite 5 imágenes
+    productora    suscripción mensual: eventos ilimitados, todos destacados
+                  con 5 imágenes, más el recomendador de zonas y asesoría
 
 El plan es de la **cuenta**; el destacado es del **evento**. Son dos cosas
 distintas a propósito: un organizador gratuito puede pagar por un evento concreto
@@ -118,6 +119,7 @@ PLANES = {
         "destaca_eventos": False,
         "recomendador": False,
         "asesoria": False,
+        "imagenes": 1,
         "descripcion": "Publica un evento a la vez, siempre visible en el mapa y en la búsqueda.",
     },
     POR_EVENTO: {
@@ -131,6 +133,7 @@ PLANES = {
         "destaca_eventos": True,
         "recomendador": False,
         "asesoria": False,
+        "imagenes": 5,
         "descripcion": "Un evento adicional, destacado y visible en el mapa dos meses antes.",
     },
     PRODUCTORA: {
@@ -142,6 +145,7 @@ PLANES = {
         "destaca_eventos": True,
         "recomendador": True,
         "asesoria": True,
+        "imagenes": 5,
         "descripcion": (
             "Eventos ilimitados y destacados, recomendador de zonas y asesoría."
         ),
@@ -166,6 +170,44 @@ def limite_de_eventos_activos(plan: str) -> int | None:
 def ventana_de(plan: str) -> int:
     """Cuántos días antes entra al mapa un evento de este plan."""
     return PLANES.get(plan, PLANES[GRATIS])["ventana_dias"]
+
+
+def limite_de_imagenes(plan: str, evento_destacado: bool = False) -> int:
+    """
+    Cuántas imágenes admite un evento: **1 gratis, 5 pagando.**
+
+    ------------------------------------------------------------------------
+    Es un extra pequeño a propósito
+    ------------------------------------------------------------------------
+    Decisión de Daniel del 24 de agosto de 2026, y sus palabras describen bien lo
+    que tiene que ser: «algo como un mini extra, no muy influyente pero puede
+    ayudar a captar».
+
+    Y esa medida importa. Cuatro imágenes más ayudan a que una feria se explique
+    —se ve el sitio, la gente, los puestos— pero **no cambian nada de lo que el
+    mapa muestra o esconde**, ni el orden de nadie, ni la posición. O sea que
+    encaja en el principio del que cuelga la credibilidad del producto entero: lo
+    pagado puede añadir, nunca quitar; puede enfatizar, nunca esconder.
+
+    Si esto fuera «gratis publica sin imagen», sería otra cosa: sería vender la
+    existencia, y un evento sin ninguna imagen en una lista donde los demás la
+    tienen queda invisible de hecho. Por eso el plan gratuito tiene **una** y no
+    cero.
+
+    ------------------------------------------------------------------------
+    Vale la vía por la que se pagó, no el plan
+    ------------------------------------------------------------------------
+    `evento_destacado` está para eso. Un organizador del plan gratuito que compra
+    la promoción de **un** evento suelto tiene sus cinco imágenes en ese evento —
+    pagó por él— y sigue con una en el resto. Mirar solo el plan de la cuenta le
+    cobraría la suscripción entera para conseguir lo que ya compró.
+
+    Es la misma forma que tiene el resto del modelo: el plan es de la cuenta y el
+    destacado es del evento, y son dos cosas distintas a propósito.
+    """
+    if evento_destacado:
+        return PLANES[POR_EVENTO]["imagenes"]
+    return PLANES.get(plan, PLANES[GRATIS])["imagenes"]
 
 
 def tiene_recomendador(plan: str) -> bool:

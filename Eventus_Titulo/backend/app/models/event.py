@@ -139,6 +139,24 @@ class Event(Base):
     # Relaciones con otros modelos
     category = relationship("Category", backref="events")
     organizer = relationship("User", foreign_keys=[organizer_id], backref="organized_events")
+
+    # Las imágenes, ordenadas: la primera es la portada.
+    #
+    # `cascade="all, delete-orphan"` y no un borrado en cascada de la base, porque
+    # los eventos **no se borran** —se dan de baja con `deleted_at`— así que la
+    # cascada solo actúa cuando se borra una fila de verdad, en un script o una
+    # limpieza. Y ahí sí tiene que llevarse las filas de imágenes, porque una
+    # imagen de un evento que ya no existe no le sirve a nadie.
+    #
+    # Los **archivos** en disco no los borra esto: eso lo hace el servicio, que es
+    # quien sabe de disco. Una cascada de SQLAlchemy no toca el sistema de
+    # ficheros y creer que sí es cómo se dejan huérfanos.
+    imagenes = relationship(
+        "EventImage",
+        back_populates="evento",
+        cascade="all, delete-orphan",
+        order_by="EventImage.orden",
+    )
     
     # Relaciones many-to-many (las crearemos después)
     # likes = relationship("User", secondary="event_likes", backref="liked_events")

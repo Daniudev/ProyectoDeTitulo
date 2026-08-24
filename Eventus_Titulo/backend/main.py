@@ -12,9 +12,12 @@ import uvicorn
 
 from app.core.config import settings
 from app.core.database import engine, Base
+from fastapi.staticfiles import StaticFiles
+
+from app.core import almacen
 from app.models import (  # Importar para que SQLAlchemy lo reconozca
     user, category, event, comment, like, saved_event, support_ticket,
-    attendance, review,
+    attendance, review, event_image,
 )
 from app.routes import (
     users, categories, events, comments, likes, saved_events, support_tickets,
@@ -54,6 +57,24 @@ app.add_middleware(
     # Sin esto el navegador no deja leer la cabecera desde JavaScript, aunque el
     # servidor la mande: por defecto CORS solo expone un puñado de cabeceras.
     expose_headers=["X-Total-Count"],
+)
+
+# ------------------------------------------------------------------------------
+# Los archivos que sube la gente, servidos como estáticos.
+#
+# `check_dir=False` a propósito: sin él, arrancar sin la carpeta creada lanza al
+# montar y la API entera no levanta. La carpeta se versiona con su `.gitignore`,
+# pero un despliegue nuevo o un contenedor sin volumen puede no tenerla, y quedarse
+# sin API por no tener imágenes es peor que no tener imágenes.
+#
+# **Sin volumen, un contenedor pierde estos archivos al recrearse.** Es exactamente
+# lo que pasó con la base de datos antes de ponerle el suyo: 12 eventos que se
+# quedaron en 0. Está anotado en `docker-compose.yml`.
+# ------------------------------------------------------------------------------
+app.mount(
+    "/uploads",
+    StaticFiles(directory=almacen.RAIZ / "uploads", check_dir=False),
+    name="uploads",
 )
 
 app.include_router(users.router)

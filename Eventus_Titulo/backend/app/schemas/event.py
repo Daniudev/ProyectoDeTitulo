@@ -1,5 +1,5 @@
 from pydantic import BaseModel, validator, Field
-from typing import Optional
+from typing import List, Optional
 from datetime import datetime, timezone
 from app.schemas.category import CategoryResponse
 from app.schemas.user import UsuarioPublico
@@ -192,6 +192,30 @@ class EventUpdate(BaseModel):
         return v
 
 
+class ImagenDelEvento(BaseModel):
+    """Una imagen de un evento. La de `orden` 0 es la portada."""
+    id: int
+    url: str
+    orden: int
+
+    class Config:
+        from_attributes = True
+
+
+class ImagenesDelEvento(BaseModel):
+    """
+    Las imágenes de un evento, con su cupo.
+
+    `limite` y `puede_subir` van en la respuesta para que la pantalla no tenga que
+    conocer el catálogo de planes. Si lo calculara el cliente, habría dos copias de
+    la regla de negocio y se contradirían el día que el precio cambie — que es la
+    razón de que `planes.py` exista.
+    """
+    imagenes: List[ImagenDelEvento] = Field(default_factory=list)
+    limite: int
+    puede_subir: bool
+
+
 class AnuncioDelEvento(BaseModel):
     """
     El anuncio de un evento promocionado: el gancho y qué imagen se ve.
@@ -219,6 +243,10 @@ class EventResponse(EventBase):
     updated_at: FechaUTCOpcional = None
     image_url: Optional[str] = None
     destacado: bool = False
+    # Las imágenes, ordenadas. La primera es la portada, y coincide con
+    # `image_url` — que se queda porque es lo que leen los eventos sembrados y
+    # todo lo portado. Ver la nota de `models/event_image.py`.
+    imagenes: List[ImagenDelEvento] = Field(default_factory=list)
     # Cuándo termina y cuánto cuesta. Su ausencia significa «no declarado»:
     # `entrada()` en el frontend responde «Valor no declarado», que es la verdad.
     ends_at: FechaUTCOpcional = None
@@ -256,6 +284,10 @@ class EventResponseSimple(BaseModel):
     image_url: Optional[str] = None
     created_at: FechaUTC
     destacado: bool = False
+    # Las imágenes, ordenadas. La primera es la portada, y coincide con
+    # `image_url` — que se queda porque es lo que leen los eventos sembrados y
+    # todo lo portado. Ver la nota de `models/event_image.py`.
+    imagenes: List[ImagenDelEvento] = Field(default_factory=list)
     # Cuándo termina y cuánto cuesta. Su ausencia significa «no declarado»:
     # `entrada()` en el frontend responde «Valor no declarado», que es la verdad.
     ends_at: FechaUTCOpcional = None

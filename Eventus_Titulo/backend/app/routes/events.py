@@ -5,7 +5,7 @@ Funcionalidad completa del sistema principal
 from datetime import datetime
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,7 +13,7 @@ from app.core import planes
 from app.services.event_service import EventService
 from app.schemas.event import (
     AnuncioDelEvento, EventCreate, EventUpdate, EventResponse, EventResponseSimple,
-    EventFilters, EventStats
+    EventFilters, EventStats, ImagenDelEvento, ImagenesDelEvento,
 )
 from app.models.user import User
 from app.routes.users import get_current_user, require_admin, require_organizador_acreditado
@@ -157,6 +157,75 @@ async def quitar_promocion_evento(
 ):
     """Quitar la promoción de un evento propio. Siempre se puede, y el anuncio se queda."""
     return EventService.quitar_promocion(db, event_id, current_user)
+
+
+@router.get("/{event_id}/imagenes", response_model=ImagenesDelEvento)
+async def imagenes_del_evento(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Las imágenes de un evento propio, con su cupo.
+
+    Pide sesión aunque las imágenes en sí sean públicas —se sirven como estáticos—
+    porque lo que **no** es público es el cupo: cuántas imágenes admite un evento
+    dice qué plan tiene su organizador, y eso es información de su cuenta.
+    """
+    evento = EventService._evento_propio(db, event_id, current_user.id)
+    limite = EventService.limite_de_imagenes(evento, current_user)
+    imagenes = sorted(evento.imagenes, key=lambda i: i.orden)
+    return ImagenesDelEvento(
+        imagenes=imagenes,
+        limite=limite,
+        puede_subir=len(imagenes) < limite,
+    )
+
+
+@router.post(
+    "/{event_id}/imagenes",
+    response_model=ImagenDelEvento,
+    status_code=status.HTTP_201_CREATED,
+)
+async def subir_imagen(
+    event_id: int,
+    archivo: UploadFile = File(..., description="La imagen. JPG, PNG, WebP o AVIF."),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Subir una imagen a un evento propio.
+
+    **1 imagen con el plan gratuito, 5 pagando** — y vale la vía por la que se
+    pagó: un evento promocionado admite cinco aunque la cuenta sea gratuita, porque
+    se pagó por ese evento. Pasado el cupo devuelve **402** con lo que hay que
+    hacer para subirlo.
+
+    El nombre del archivo que llega **no se usa**, solo su extensión, y el tipo se
+    comprueba por los primeros bytes y no por el `Content-Type`. Las razones están
+    en `core/almacen.py`, y las dos son de seguridad.
+    """
+    datos = await archivo.read()
+    return EventService.subir_imagen(
+        db, event_id, current_user, datos, archivo.filename
+    )
+
+
+@router.delete("/{event_id}/imagenes/{image_id}", status_code=204)
+async def borrar_imagen(
+    event_id: int,
+    image_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Quitar una imagen de un evento propio, con su archivo.
+
+    Si era la portada, la portada pasa a la siguiente que quede: dejar `image_url`
+    apuntando a un archivo borrado deja la tarjeta con la imagen rota y el evento
+    pierde su imagen sin que nadie lo pidiera.
+    """
+    EventService.borrar_imagen(db, event_id, image_id, current_user)
 
 
 @router.put("/{event_id}/anuncio", response_model=EventResponse)

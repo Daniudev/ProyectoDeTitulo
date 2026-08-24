@@ -58,7 +58,8 @@ import Soporte from './soporte/Soporte'
 import { Promocionar } from './crecer'
 import ConfirmModal from './components/ConfirmModal'
 import {
-  comentariosParaElPrototipo, paraElMapa, resenasParaElPrototipo, unoParaElPrototipo,
+  comentariosParaElPrototipo, conOrigen, paraElMapa, resenasParaElPrototipo,
+  unoParaElPrototipo,
 } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
 import SavedEvents from './components/SavedEvents'
@@ -349,6 +350,18 @@ function App() {
   const [guardandoEvento, setGuardandoEvento] = useState(false)
   // A qué lugar se pide llevar el mapa desde el paso «Dónde», y el pin propuesto.
   const [pinPropuesto, setPinPropuesto] = useState(null)
+
+  /*
+   * Las imágenes del evento que se está editando, con su cupo.
+   *
+   * El límite lo dice el backend y no se calcula aquí: depende del plan de la
+   * cuenta y de si el evento está promocionado, y tener dos copias de esa regla
+   * es tenerlas contradiciéndose el día que el precio cambie. Por eso
+   * `GET /api/events/{id}/imagenes` devuelve `limite` junto con la lista.
+   */
+  const [imagenes, setImagenes] = useState({ imagenes: [], limite: 1 })
+  const [subiendoImagen, setSubiendoImagen] = useState(false)
+  const [avisoDeImagen, setAvisoDeImagen] = useState(null)
 
   const [misEventos, setMisEventos] = useState([])
   const [estadosDePromo, setEstadosDePromo] = useState({})
@@ -914,6 +927,94 @@ function App() {
     // probablemente se estén buscando.
     return [...porNombre.values()].sort((a, b) => b.cuantos - a.cuantos)
   }, [eventosParaMapa])
+
+  /** Las imágenes del evento en edición, con su cupo. */
+  const cargarImagenes = async (eventoId) => {
+    if (!eventoId) { setImagenes({ imagenes: [], limite: 1 }); return }
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/events/${eventoId}/imagenes`)
+      if (!r.ok) return
+      const d = await r.json()
+      // Con su origen: la API las guarda relativas —el host cambia entre
+      // desarrollo, Docker y producción— y el frontend vive en otro puerto. Sin
+      // esto, `<img>` pediría `/uploads/…` al 5173 y su `onError` las
+      // sustituiría por el marcador de posición, sin un solo mensaje.
+      setImagenes({
+        ...d,
+        imagenes: (d.imagenes ?? []).map((i) => ({ ...i, url: conOrigen(i.url) })),
+      })
+    } catch (error) {
+      console.error('Error cargando las imágenes:', error)
+    }
+  }
+
+  /**
+   * Subir imágenes.
+   *
+   * **De una en una y no en paralelo**, y es a propósito: el cupo se comprueba en
+   * el servidor contra cuántas hay, así que cinco peticiones simultáneas con una
+   * imagen libre pueden pasar todas la comprobación antes de que ninguna haya
+   * escrito su fila. En serie, la segunda ya ve la primera.
+   *
+   * Es la misma clase de carrera que el aforo de un evento, y aquí se cierra en el
+   * cliente porque el coste de la alternativa —bloquear la tabla en cada subida—
+   * no lo vale para cinco archivos.
+   */
+  const subirImagenes = async (archivos) => {
+    if (!editando || !archivos?.length) return
+    setSubiendoImagen(true)
+    setAvisoDeImagen(null)
+    try {
+      for (const archivo of [...archivos]) {
+        const cuerpo = new FormData()
+        cuerpo.append('archivo', archivo)
+        /*
+         * `authenticatedFetch` pone `Content-Type: application/json`, y con
+         * `FormData` eso rompe la petición: el navegador tiene que poner él el
+         * `multipart/form-data` **con su boundary**, que solo él conoce. De ahí
+         * la cabecera a mano y el `fetch` pelado.
+         */
+        const r = await fetch(`${API_BASE}/events/${editando.id}/imagenes`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+          body: cuerpo,
+        })
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}))
+          setAvisoDeImagen(
+            typeof d.detail === 'string' ? d.detail : 'No se pudo subir la imagen.',
+          )
+          break
+        }
+      }
+      await cargarImagenes(editando.id)
+      // El listado del mapa lleva la portada, así que hay que volver a pedirlo:
+      // si no, la tarjeta sigue con la imagen de antes hasta recargar la página.
+      await handleSearch(searchQuery, selectedCategory, ventanaDias)
+    } catch (error) {
+      console.error('Error subiendo la imagen:', error)
+      setAvisoDeImagen('No se pudo conectar.')
+    } finally {
+      setSubiendoImagen(false)
+    }
+  }
+
+  const quitarImagen = async (imagen) => {
+    if (!editando) return
+    setAvisoDeImagen(null)
+    try {
+      const r = await authenticatedFetch(
+        `${API_BASE}/events/${editando.id}/imagenes/${imagen.id}`,
+        { method: 'DELETE' },
+      )
+      if (!r.ok) { setAvisoDeImagen('No se pudo quitar la imagen.'); return }
+      await cargarImagenes(editando.id)
+      await handleSearch(searchQuery, selectedCategory, ventanaDias)
+    } catch (error) {
+      console.error('Error quitando la imagen:', error)
+      setAvisoDeImagen('No se pudo conectar.')
+    }
+  }
 
   /**
    * Publicar o guardar un evento.
@@ -1510,9 +1611,17 @@ function App() {
               setEditando(null)
               setPinPropuesto(null)
               setAvisoDeCrear(null)
+              setAvisoDeImagen(null)
+              setImagenes({ imagenes: [], limite: 1 })
             }}
             aviso={avisoDeCrear}
             guardando={guardandoEvento}
+            imagenes={imagenes.imagenes}
+            limiteDeImagenes={imagenes.limite}
+            subiendoImagen={subiendoImagen}
+            avisoDeImagen={avisoDeImagen}
+            onSubirImagenes={subirImagenes}
+            onQuitarImagen={quitarImagen}
           />
         </aside>
       )}
@@ -1526,6 +1635,8 @@ function App() {
         onEditar={(evento) => {
           closeOverlay()
           setEditando(unoParaElPrototipo(evento, categories))
+          setAvisoDeImagen(null)
+          cargarImagenes(evento.id)
         }}
         categories={categories}
         onEventsChanged={loadInitialData}

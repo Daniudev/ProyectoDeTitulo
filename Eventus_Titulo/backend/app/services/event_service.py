@@ -10,9 +10,10 @@ from fastapi import HTTPException, status
 from typing import List, Optional, Tuple
 
 from app.core.time import utcnow
-from app.core import planes
+from app.core import almacen, planes
 from app.core.planes import PLANES
 from app.models.event import Event
+from app.models.event_image import EventImage
 from app.models.category import Category
 from app.models.user import User
 from app.schemas.event import EventCreate, EventUpdate, EventFilters
@@ -502,6 +503,167 @@ class EventService:
         db.commit()
         db.refresh(event)
         return event
+
+    # ------------------------------------------------------------------
+    # Las imágenes del evento
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def limite_de_imagenes(event: Event, organizador: User) -> int:
+        """
+        Cuántas imágenes admite **este** evento.
+
+        Vale la vía por la que se pagó y no solo el plan de la cuenta: un
+        organizador gratuito que compró la promoción de un evento suelto tiene sus
+        cinco en ese evento. Ver la nota de `planes.limite_de_imagenes`.
+        """
+        plan = (organizador.plan if organizador else None) or planes.GRATIS
+        return planes.limite_de_imagenes(plan, bool(event.destacado))
+
+    @staticmethod
+    def subir_imagen(
+        db: Session, event_id: int, organizador: User, datos: bytes, nombre: str
+    ) -> EventImage:
+        """
+        Guardar una imagen de un evento propio.
+
+        Cuatro comprobaciones y las cuatro hacen falta:
+
+          1. **El evento es tuyo.** `_evento_propio` responde 404 y no 403 a un
+             evento de otro, para no confirmar de quién es lo que no se ve.
+          2. **La extensión está permitida**, y solo se conserva ella del nombre
+             original. Ver `core/almacen.py`: un nombre de archivo que llega de
+             fuera puede escribir donde no debe.
+          3. **Los primeros bytes corresponden.** El `Content-Type` lo escribe el
+             cliente, así que decir «esto es un JPEG» es gratis.
+          4. **Cabe en el cupo del plan.** 402 y no 400, la misma distinción que en
+             el resto: no es que la petición esté mal, es que ese hueco se compra.
+
+        El archivo se escribe **antes** de la fila y, si el `commit` falla, se
+        borra. Al revés dejaría filas apuntando a archivos que no existen, que es
+        la clase de inconsistencia que no se nota hasta que alguien mira la tarjeta.
+        """
+        event = EventService._evento_propio(db, event_id, organizador.id)
+
+        extension = almacen.extension_de(nombre)
+        if not extension:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Formato no admitido. Se aceptan "
+                    + ", ".join(e.lstrip(".").upper() for e in almacen.EXTENSIONES)
+                    + "."
+                ),
+            )
+
+        if len(datos) > almacen.TOPE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=(
+                    f"La imagen pesa {len(datos) // 1024 // 1024} MB y el máximo es "
+                    f"{almacen.TOPE_BYTES // 1024 // 1024} MB."
+                ),
+            )
+
+        if not almacen._parece_imagen(datos, extension):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "El archivo no parece una imagen. La extensión dice que sí, pero "
+                    "su contenido no empieza como una."
+                ),
+            )
+
+        limite = EventService.limite_de_imagenes(event, organizador)
+        cuantas = db.query(EventImage).filter(EventImage.event_id == event_id).count()
+        if cuantas >= limite:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=(
+                    f"Este evento admite {limite} "
+                    f"{'imagen' if limite == 1 else 'imágenes'} y ya "
+                    f"{'la tiene' if limite == 1 else 'las tiene'}. "
+                    f"Promocionarlo por {planes.en_pesos(planes.PRECIO_POR_EVENTO_CLP)} "
+                    f"sube el límite a {planes.PLANES[planes.POR_EVENTO]['imagenes']}, "
+                    f"y el plan Productora lo deja en "
+                    f"{planes.PLANES[planes.PRODUCTORA]['imagenes']} para todos tus "
+                    f"eventos."
+                ),
+            )
+
+        archivo, url = almacen.guardar(datos, extension)
+        imagen = EventImage(
+            event_id=event_id,
+            url=url,
+            archivo=archivo,
+            # Al final de la fila. `cuantas` sirve como orden porque las imágenes
+            # solo se añaden y se quitan, no se insertan por el medio.
+            orden=cuantas,
+        )
+        db.add(imagen)
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            # El archivo ya está en disco: si la fila no entra, se retira. Si no,
+            # queda un archivo que nada referencia y nadie va a borrar.
+            almacen.borrar(archivo)
+            raise
+        db.refresh(imagen)
+
+        # La portada del evento sigue siendo `image_url`, porque es lo que leen los
+        # 373 eventos sembrados y todo lo portado. La primera imagen que se sube la
+        # rellena si estaba vacía: así subir una imagen hace lo que quien la sube
+        # espera —que se vea— sin tener que tocar otro campo.
+        if not event.image_url:
+            event.image_url = url
+            db.commit()
+
+        return imagen
+
+    @staticmethod
+    def borrar_imagen(db: Session, event_id: int, image_id: int, organizador: User) -> None:
+        """
+        Quitar una imagen de un evento propio, con su archivo.
+
+        El archivo se borra **después** del `commit`, no antes: si el `commit`
+        fallara con el archivo ya fuera, la fila seguiría apuntando a nada. Al
+        revés, lo peor que puede pasar es un archivo huérfano en disco, que no
+        rompe ninguna pantalla.
+        """
+        EventService._evento_propio(db, event_id, organizador.id)
+        imagen = (
+            db.query(EventImage)
+            .filter(EventImage.id == image_id, EventImage.event_id == event_id)
+            .first()
+        )
+        if not imagen:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Imagen no encontrada",
+            )
+
+        archivo = imagen.archivo
+        era_la_portada = imagen.url
+
+        db.delete(imagen)
+        db.commit()
+        almacen.borrar(archivo)
+
+        # Si era la portada, la portada pasa a ser la siguiente que quede — o nada.
+        # Dejar `image_url` apuntando a un archivo borrado deja la tarjeta con la
+        # imagen rota, y el respaldo del `onError` la sustituye por el marcador de
+        # posición: o sea que el evento pierde su imagen sin que nadie lo pidiera.
+        event = EventService._consulta_base(db).filter(Event.id == event_id).first()
+        if event and event.image_url == era_la_portada:
+            siguiente = (
+                db.query(EventImage)
+                .filter(EventImage.event_id == event_id)
+                .order_by(EventImage.orden)
+                .first()
+            )
+            event.image_url = siguiente.url if siguiente else None
+            db.commit()
 
     @staticmethod
     def get_event_stats(db: Session) -> dict:

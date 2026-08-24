@@ -87,9 +87,6 @@ const VACIO = {
   valor: '',
   valorHasta: '',
   aforo: '',
-  // La dirección de la imagen. Ver el bloque de «Imagen» más abajo: no hay subida
-  // de archivos, así que es una URL y no un fichero.
-  imagen: '',
 }
 
 /**
@@ -138,9 +135,6 @@ const camposDe = (evento) => {
     diaFin: fin.dia,
     ...cobroDe(evento),
     aforo: evento.max_attendees == null ? '' : String(evento.max_attendees),
-    // `images[0]` para lo portado y `image_url` para nuestro modelo: el primero
-    // que haya. Es la misma traducción que hace el adaptador del mapa.
-    imagen: evento.images?.[0] ?? evento.image_url ?? '',
   }
 }
 
@@ -190,6 +184,21 @@ const CrearEvento = ({
    */
   aviso = null,
   guardando = false,
+  /*
+   * Las imágenes ya subidas, su cupo y lo que pasa al subir.
+   *
+   * Vienen de fuera y no se leen aquí porque el cupo depende del plan de la cuenta
+   * y de si el evento está promocionado, y eso lo sabe el backend: calcularlo en
+   * el cliente sería tener dos copias de la regla de negocio, y se contradirían el
+   * día que el precio cambie. `GET /api/events/{id}/imagenes` devuelve el límite
+   * junto con la lista, justo para eso.
+   */
+  imagenes = [],
+  limiteDeImagenes = 1,
+  subiendoImagen = false,
+  avisoDeImagen = null,
+  onSubirImagenes,
+  onQuitarImagen,
 }) => {
   const editando = Boolean(evento)
 
@@ -360,8 +369,15 @@ const CrearEvento = ({
        * dos nombres del mismo dato, y el adaptador del mapa hace la misma
        * traducción al revés.
        */
-      images: datos.imagen.trim() ? [datos.imagen.trim()] : [],
-      image_url: datos.imagen.trim() || null,
+      /*
+       * Las imágenes para la vista previa. Salen de las ya subidas, así que la
+       * tarjeta del paso 4 enseña las de verdad y no una aproximación.
+       *
+       * `image_url` **no se manda**: la portada la mantiene el backend al subir y
+       * al borrar imágenes, y mandarla desde aquí la pisaría con lo que el
+       * formulario creyera recordar. Es el mismo criterio que con el orden.
+       */
+      images: imagenes.map((i) => i.url),
     }
   }, [datos, elegida, categorias, organizador, evento])
 
@@ -830,46 +846,112 @@ const CrearEvento = ({
               Vacío significa <strong>sin límite de público</strong>, no cero.
             </p>
 
-            {/* ------------------------------------------------- imagen */}
-            {/*
-              Aquí el prototipo tenía un selector de archivos para hasta cinco
-              imágenes, con miniaturas y portada. **No se porta, y no es por
-              pereza.**
+            {/* ------------------------------------------------ imágenes */}
+            <fieldset className="ev-crear__cuando">
+              <legend>
+                Imágenes
+                {limiteDeImagenes > 1 ? (
+                  <Badge variant="brand" icon="megaphone">
+                    {limiteDeImagenes} por promocionar
+                  </Badge>
+                ) : null}
+              </legend>
 
-              Sus imágenes eran `URL.createObjectURL(file)`, o sea referencias que
-              solo existen en esa pestaña: no se pueden mandar a ninguna API ni
-              sobreviven a recargar. Funcionaba porque el prototipo no tenía
-              backend al que mandarlas — su propio comentario lo decía: «ni dónde
-              guardar las imágenes ni el documento».
+              {/*
+                Cuándo se puede subir, y por qué a veces no.
+                ------------------------------------------------------------------
+                **Solo con el evento ya creado.** Una imagen se sube contra
+                `POST /api/events/{id}/imagenes`, así que hasta que el evento
+                exista no hay `id` al que subirla. Se podría guardar el archivo en
+                memoria y mandarlo después de publicar, pero entonces publicar
+                haría dos cosas y el fallo de la segunda dejaría un evento
+                publicado sin sus imágenes y sin forma de saberlo.
 
-              Aquí sí hay backend, y lo que tiene es **una** columna `image_url`.
-              No hay almacenamiento de archivos, ni endpoint de subida, ni bucket:
-              subir un archivo necesita las tres cosas y ninguna existe.
+                Así que al crear se dice, y al editar se sube. Es un paso más y es
+                honesto: el evento existe primero, sus imágenes después.
+              */}
+              {editando ? (
+                <>
+                  {imagenes.length > 0 && (
+                    <div className="ev-crear__miniaturas">
+                      {imagenes.map((im, indice) => (
+                        <div className="ev-crear__miniatura" key={im.id}>
+                          <img src={im.url} alt="" draggable={false} />
+                          {/* La primera es la portada, y se dice: si no, el orden
+                              en el que alguien eligió los archivos decide su
+                              portada sin que lo sepa. */}
+                          {indice === 0 && <span className="ev-crear__portada">Portada</span>}
+                          <button
+                            type="button"
+                            className="ev-crear__quitar"
+                            onClick={() => onQuitarImagen?.(im)}
+                            aria-label="Quitar esta imagen"
+                          >
+                            <i className="bi bi-x" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-              Así que el campo es la URL, que es lo que el backend sabe guardar y
-              lo que la tarjeta sabe pintar. Y **es un control que funciona**, que
-              es la diferencia con dejar el selector de archivos puesto: ése se
-              vería, aceptaría el archivo, pintaría la miniatura y perdería la
-              imagen al publicar, sin dar un solo error.
+                  {imagenes.length < limiteDeImagenes ? (
+                    <label className="ev-crear__soltar">
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        multiple
+                        onChange={(e) => {
+                          onSubirImagenes?.(e.target.files)
+                          // Se limpia para que elegir el mismo archivo dos veces
+                          // vuelva a disparar el `change`.
+                          e.target.value = ''
+                        }}
+                      />
+                      <i className="bi bi-images" aria-hidden="true" />
+                      <span>
+                        {subiendoImagen ? 'Subiendo…' : 'Añadir imágenes'}
+                        <span className="ev-crear__elegida-dir">
+                          {imagenes.length} de {limiteDeImagenes}
+                          {limiteDeImagenes > 1 ? ' · con dos o más se pasan en carrusel' : ''}
+                        </span>
+                      </span>
+                    </label>
+                  ) : (
+                    /*
+                      Lleno. Se dice **qué se gana** y no solo que no cabe más: un
+                      límite sin salida es un muro, y con la salida escrita es una
+                      decisión. Y solo cuando el límite es 1, porque en 5 ya no hay
+                      nada que vender.
+                    */
+                    <p className="ev-crear__ayuda">
+                      <i className="bi bi-info-circle" aria-hidden="true" />
+                      {limiteDeImagenes === 1
+                        ? 'Una imagen con el plan gratuito. Promocionar este evento sube el límite a cinco.'
+                        : `Llegaste a ${limiteDeImagenes}, que es el máximo.`}
+                    </p>
+                  )}
 
-              `Carrusel` con una sola imagen no dibuja controles, así que el
-              camino de una imagen es el mismo que el de varias. El día que haya
-              subida y una tabla de imágenes, este bloque vuelve entero.
-            */}
-            <label className="ev-punto__campo">
-              <span>Imagen</span>
-              <input
-                type="url"
-                value={datos.imagen}
-                onChange={(e) => setDatos((d) => ({ ...d, imagen: e.target.value }))}
-                placeholder="https://…"
-              />
-            </label>
-            <p className="ev-crear__ayuda">
-              <i className="bi bi-info-circle" aria-hidden="true" />
-              La dirección de una imagen que ya esté publicada en internet. Todavía
-              no se pueden subir archivos.
-            </p>
+                  {avisoDeImagen && (
+                    <p className="ev-resenas__aviso" role="alert">
+                      <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                      <span>{avisoDeImagen}</span>
+                    </p>
+                  )}
+
+                  <p className="ev-crear__ayuda">
+                    JPG, PNG, WebP o AVIF, hasta 4 MB cada una. La primera es la que
+                    se ve en la lista y en el mapa.
+                  </p>
+                </>
+              ) : (
+                <p className="ev-crear__ayuda">
+                  <i className="bi bi-info-circle" aria-hidden="true" />
+                  Las imágenes se añaden en cuanto el evento esté publicado, desde
+                  «Mis eventos». Con el plan gratuito va una; promocionando un
+                  evento, cinco.
+                </p>
+              )}
+            </fieldset>
 
             {/* --------------------------------------------- acreditación */}
             {/*
@@ -928,8 +1010,12 @@ const CrearEvento = ({
                   <strong>{elegida?.nombre}</strong>
                 </li>
                 <li>
-                  <span>Imagen</span>
-                  <strong>{datos.imagen.trim() ? 'puesta' : 'ninguna'}</strong>
+                  <span>Imágenes</span>
+                  <strong>
+                    {imagenes.length === 0
+                      ? 'ninguna todavía'
+                      : `${imagenes.length} de ${limiteDeImagenes}`}
+                  </strong>
                 </li>
                 <li>
                   <span>Acreditación</span>
