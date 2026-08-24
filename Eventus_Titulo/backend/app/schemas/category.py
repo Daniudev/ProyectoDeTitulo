@@ -15,7 +15,13 @@ class CategoryBase(BaseModel):
     def validate_name(cls, v):
         if len(v.strip()) < 2:
             raise ValueError('El nombre debe tener al menos 2 caracteres')
-        return v.strip().title()  # Capitalizar nombre
+        # Se guarda tal como lo escribieron, solo sin espacios sobrantes.
+        #
+        # Antes había un `.title()`. Dos problemas: `.title()` es incorrecto en
+        # español —«Arte y Cultura» salía «Arte Y Cultura»— y, al vivir en
+        # `CategoryBase`, `CategoryResponse` lo heredaba y lo aplicaba **en la
+        # respuesta**, así que la API devolvía un nombre distinto al de la base.
+        return v.strip()
 
 # Esquema para crear categoría
 class CategoryCreate(CategoryBase):
@@ -31,7 +37,7 @@ class CategoryUpdate(BaseModel):
     def validate_name(cls, v):
         if v and len(v.strip()) < 2:
             raise ValueError('El nombre debe tener al menos 2 caracteres')
-        return v.strip().title() if v else v
+        return v.strip() if v else v
 
 # Esquema de respuesta
 class CategoryResponse(CategoryBase):
