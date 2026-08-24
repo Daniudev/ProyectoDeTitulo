@@ -1,0 +1,50 @@
+# Compose de desarrollo. Semana 2, laboratorio de Docker.
+#
+#     docker compose up --build      levantar
+#     docker compose down            parar (los datos sobreviven, están en el volumen)
+#     docker compose down -v         parar Y BORRAR los datos
+#
+# En la semana 6 este archivo gana un servicio `db` con PostgreSQL y el backend
+# deja de usar SQLite. La forma ya está preparada para eso: el backend lee
+# `DATABASE_URL` de la configuración, así que cambiar de motor es cambiar una
+# variable, no el código (`app/core/database.py`).
+
+services:
+  backend:
+    build: ./backend
+    # Nombre fijo para que `docker compose exec backend ...` sea predecible.
+    container_name: eventus-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # El código, montado desde el disco. Con `--reload` esto da recarga en
+      # caliente: se edita en el editor y el contenedor lo ve.
+      #
+      # Es SOLO para desarrollo. La imagen de producción de la semana 6 lleva el
+      # código dentro y no monta nada: una imagen que depende de una carpeta del
+      # host no es reproducible, que es justo lo que se buscaba con Docker.
+      - ./backend:/app
+      # La base, en un volumen con nombre, y montada DENTRO del anterior.
+      #
+      # El orden no es lo que decide: Docker resuelve los montajes anidados por
+      # ruta más específica, así que `/app/database` gana sobre `/app`. Si no
+      # estuviera, la base del contenedor sería el archivo del host y `docker
+      # compose down -v` no la limpiaría.
+      #
+      # Comprobado en el laboratorio del 23 de agosto: con volumen, 86 eventos
+      # sobreviven a destruir el contenedor; sin volumen, los mismos 12 eventos
+      # de prueba pasaron a 0. La capa de escritura de un contenedor muere con él.
+      - eventus-db:/app/database
+    env_file:
+      # Las variables salen del `.env`, que NO está en la imagen (ver
+      # `backend/.dockerignore`). Un secreto dentro de una imagen es un secreto
+      # publicado, y no se puede quitar de una capa ya construida.
+      - ./backend/.env
+    environment:
+      # Dentro del contenedor la base va al volumen, no a la ruta del host.
+      DATABASE_URL: sqlite:////app/database/eventus.db
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    restart: unless-stopped
+
+volumes:
+  eventus-db:

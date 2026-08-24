@@ -1,0 +1,37 @@
+# Lo que NO entra en la imagen.
+#
+# No es limpieza: es corrección y es seguridad.
+#
+# `venv_linux/` son ~200 MB de paquetes compilados para el Linux de esta máquina.
+# Copiarlos dentro haría la imagen enorme y, peor, dejaría dos instalaciones de
+# Python pisándose. El contenedor instala las suyas con pip.
+#
+# `.env` es la razón de seguridad. Contiene la SECRET_KEY real. Una imagen se
+# sube a un registro y se comparte, y un secreto dentro de una imagen es un
+# secreto publicado — y no se puede "quitar" de una capa ya construida, igual que
+# no se quita de un commit. Las variables se pasan al arrancar, nunca se copian.
+venv_linux/
+.venv/
+.env
+.env.*
+!.env.example
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# La base de datos de desarrollo. Va en un volumen, no en la imagen: si se
+# copiara, cada contenedor nuevo arrancaría con los datos congelados del día en
+# que se construyó la imagen.
+database/
+*.db
+*.sqlite3
+
+.git/
+.gitignore
+Dockerfile
+.dockerignore
+README.md
