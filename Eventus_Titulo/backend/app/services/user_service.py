@@ -2,6 +2,8 @@
 Servicios para operaciones CRUD de usuarios
 Lógica de negocio para el manejo de usuarios
 """
+from datetime import timedelta
+
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, status
@@ -10,6 +12,8 @@ from typing import Optional
 from app.models.user import User
 from app.schemas.user import UserCreate, UserUpdate, BecomeOrganizer
 from app.core.auth import get_password_hash, verify_password
+from app.core import planes
+from app.core.time import utcnow
 
 class UserService:
     """
@@ -172,6 +176,45 @@ class UserService:
                 detail="Este usuario no es organizador, así que no hay nada que acreditar"
             )
         user.documents_verified = acreditado
+        db.commit()
+        db.refresh(user)
+        return user
+
+    @staticmethod
+    def definir_plan(db: Session, user_id: int, plan: str) -> User:
+        """
+        Cambia el plan de cuenta de un organizador.
+
+        Solo acepta planes **de cuenta**: `por_evento` no es un plan, es una
+        compra suelta que destaca un evento concreto. Aceptarlo aquí dejaría una
+        cuenta en un estado que el catálogo no sabe interpretar.
+        """
+        user = UserService.get_user_by_id(db, user_id)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Usuario no encontrado"
+            )
+        if not planes.plan_valido(plan):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"«{plan}» no es un plan de cuenta. "
+                    f"Opciones: {', '.join(planes.PLANES_DE_CUENTA)}. "
+                    f"«{planes.POR_EVENTO}» se compra por evento, no por cuenta."
+                )
+            )
+        if not user.is_organizer:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Los planes son para organizadores; este usuario no lo es"
+            )
+
+        user.plan = plan
+        # La suscripción dura un mes desde ahora; el gratuito no expira.
+        user.plan_hasta = (
+            utcnow() + timedelta(days=30) if plan != planes.GRATIS else None
+        )
         db.commit()
         db.refresh(user)
         return user

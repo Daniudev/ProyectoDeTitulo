@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.auth import create_access_token, verify_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.services.user_service import UserService
+from app.core.planes import PLANES
 from app.schemas.user import (
     UserCreate, UserResponse, UserLogin, UserUpdate, 
     BecomeOrganizer, Token
@@ -228,3 +229,47 @@ async def revocar_acreditacion(
     la capacidad de publicar nuevos.
     """
     return UserService.definir_acreditacion(db, user_id, False)
+
+
+# ---------------------------------------------------------------------------
+# Planes comerciales (administración)
+# ---------------------------------------------------------------------------
+#
+# Hoy el plan lo cambia un administrador. Cuando exista la pasarela de pago
+# simulada, será ella la que llame a `definir_plan` **después de confirmar la
+# transacción**, y no antes: el derecho adquirido se entrega contra una
+# confirmación exitosa, nunca contra una intención de pago.
+#
+# Que estos endpoints existan ya no es adelantarse: son la operación de soporte
+# que hace falta de todos modos (un cobro que falló, una cortesía, una
+# corrección), y son el punto donde la pasarela se va a enchufar sin tocar nada
+# más.
+
+@router.get("/planes")
+async def listar_planes():
+    """
+    El catálogo de planes con sus precios y límites. Público.
+
+    Sale de `app/core/planes.py`, que es el único sitio donde viven los precios.
+    Público porque la pantalla de planes tiene que poder mostrarlos sin que
+    nadie haya iniciado sesión: quien está decidiendo si registrarse necesita
+    saber cuánto cuesta antes de registrarse.
+    """
+    return {
+        "planes": [
+            {"clave": clave, **datos} for clave, datos in PLANES.items()
+        ],
+        "moneda": "CLP",
+        "nota": "Precios sin IVA. Valores de referencia, pendientes de validación con organizadores.",
+    }
+
+
+@router.post("/{user_id}/plan/{plan}", response_model=UserResponse)
+async def definir_plan_de_usuario(
+    user_id: int,
+    plan: str,
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """Poner a un organizador en un plan de cuenta. Solo administradores."""
+    return UserService.definir_plan(db, user_id, plan)

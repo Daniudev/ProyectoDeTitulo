@@ -253,16 +253,68 @@ BOLSA_DE_FRANJAS = [hora for hora, peso in FRANJAS for _ in range(peso)]
 # Desiguales en tipo y en acreditación a propósito: un municipio y un colectivo
 # sin acreditar no son lo mismo, y el modelo tiene una variable de calidad latente
 # del organizador que necesita variedad para significar algo.
+#
+# El `plan` va con lo que cada uno es, no repartido al azar: un municipio que hace
+# veinte eventos al año no cabe en el plan gratuito de un evento activo, y un
+# colectivo que hace tres sí. Sembrar planes incoherentes con el volumen dejaría
+# en la base estados que las reglas del producto no permiten —una cuenta gratuita
+# con veinte eventos activos— y una demo que enseña un estado imposible es peor
+# que una demo vacía.
+#
+# Dos de ocho en Productora. El número está calibrado hacia abajo a propósito: con
+# tres salía el 50% de los eventos destacados, y con la mitad del mapa destacada el
+# destacado no distingue nada. Con dos queda alrededor del 25%.
+#
+# Sigue siendo **generoso** frente a un freemium real, donde la oferta de pago
+# suele ser el 5-20%. Es deliberado: en una demo hay que poder ver los dos estados
+# sin ir a buscarlos. Conviene decirlo al presentar los datos en vez de dejar que
+# alguien tome el 25% por una proyección de negocio, porque no lo es.
 ORGANIZADORES_HISTORICOS = [
-    {"nombre": "Municipalidad de Maipú",              "tipo": "municipio",   "acreditado": True},
-    {"nombre": "Corporación Cultural de La Florida",  "tipo": "corporacion", "acreditado": True},
-    {"nombre": "Productora Sur Sonoro",               "tipo": "productora",  "acreditado": True},
-    {"nombre": "Colectivo Plaza Viva",                "tipo": "colectivo",   "acreditado": False},
-    {"nombre": "Municipalidad de Puente Alto",        "tipo": "municipio",   "acreditado": True},
-    {"nombre": "Red de Ferias Libres RM",             "tipo": "colectivo",   "acreditado": False},
-    {"nombre": "Fundación Escena Abierta",            "tipo": "corporacion", "acreditado": True},
-    {"nombre": "Eventos Cordillera",                  "tipo": "productora",  "acreditado": False},
+    {"nombre": "Municipalidad de Maipú",              "tipo": "municipio",   "acreditado": True,  "plan": "productora"},
+    {"nombre": "Corporación Cultural de La Florida",  "tipo": "corporacion", "acreditado": True,  "plan": "productora"},
+    {"nombre": "Productora Sur Sonoro",               "tipo": "productora",  "acreditado": True,  "plan": "gratis"},
+    {"nombre": "Colectivo Plaza Viva",                "tipo": "colectivo",   "acreditado": False, "plan": "gratis"},
+    {"nombre": "Municipalidad de Puente Alto",        "tipo": "municipio",   "acreditado": True,  "plan": "gratis"},
+    {"nombre": "Red de Ferias Libres RM",             "tipo": "colectivo",   "acreditado": False, "plan": "gratis"},
+    {"nombre": "Fundación Escena Abierta",            "tipo": "corporacion", "acreditado": True,  "plan": "gratis"},
+    {"nombre": "Eventos Cordillera",                  "tipo": "productora",  "acreditado": False, "plan": "gratis"},
 ]
+
+# Qué proporción de los eventos de un organizador del plan gratuito está
+# destacada, o sea pagada de a uno. Es el camino de monetización más común —pagar
+# por el evento que importa, no por una suscripción— y sin sembrarlo el destacado
+# solo se vería en las cuentas Productora.
+PROPORCION_DESTACADOS_SUELTOS = 0.08
+
+# La cola larga de organizadores: colectivos, juntas de vecinos, un local, alguien
+# que organiza una cosa al año.
+#
+# Existen porque **sin ellos el modelo de negocio no cuadra en los datos**. Con
+# solo los ocho de arriba y un límite de un evento activo en el plan gratuito, las
+# productoras acababan publicando el 84% de los eventos futuros y —como su plan
+# destaca todo— el mapa salía casi entero destacado. La promesa de que pagar
+# compra «antes y más arriba, nunca existir» se cumplía en el código y se
+# incumplía en la pantalla.
+#
+# La ciudad real tiene ocho productoras y cientos de colectivos. El inventario
+# gratuito es el que hace que la plataforma valga la pena para quien busca algo
+# que hacer, y por tanto el que hace que la visibilidad se pueda vender. Es una
+# conclusión del modelo de negocio que salió de sembrar los datos, no de pensarlo.
+NOMBRES_ORGANIZADORES_PEQUENOS = [
+    "Junta de Vecinos", "Colectivo", "Club Deportivo", "Centro Cultural",
+    "Agrupación", "Taller", "Feria", "Escuela", "Biblioteca", "Peña",
+]
+APELLIDOS_ORGANIZADORES_PEQUENOS = [
+    "Los Aromos", "Villa Bonita", "El Sauce", "Santa Julia", "Nuevo Amanecer",
+    "La Pradera", "San Luis", "Los Nogales", "El Mirador", "Las Rosas",
+    "Bellavista", "Chacabuco", "Lo Espejo", "El Bosque", "La Palma",
+]
+# Sesenta, y el número no es estético: es lo que hace que el inventario gratuito
+# domine el mapa. Con 30 salía el 60% de los eventos futuros destacados, porque
+# los organizadores gratuitos se agotan a un evento cada uno y el resto cae en las
+# productoras, que no tienen tope. Para una ciudad como Santiago, sesenta
+# organizadores vecinales sigue siendo una estimación conservadora.
+CANTIDAD_ORGANIZADORES_PEQUENOS = 60
 
 # Aforos posibles. `None` es aforo ilimitado, y tiene que existir en los datos
 # porque es lo que declara una plaza abierta.

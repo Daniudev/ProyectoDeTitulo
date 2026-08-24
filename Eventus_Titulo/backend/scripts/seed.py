@@ -82,7 +82,8 @@ from datetime import timedelta
 
 from app.core.auth import get_password_hash
 from app.core.database import Base, SessionLocal, engine
-from app.core.time import utcnow
+from app.core.planes import PLANES
+from app.core.time import ZONA_LOCAL, desde_local, utcnow
 
 # Importar todos los modelos para que `Base.metadata` los conozca: sin esto,
 # `create_all` y `drop_all` solo verían las tablas de los modelos importados.
@@ -99,8 +100,10 @@ from app.models.saved_event import SavedEvent
 from app.models.user import User
 
 from scripts.generador import (
-    AFOROS, BOLSA_DE_FRANJAS, CATEGORIA_DEL_PROTOTIPO, LUGARES_HISTORICOS, MESES,
-    NOMBRES, ORGANIZADORES_HISTORICOS, SUELTOS, Azar, antelacion_de, calidad_para,
+    AFOROS, APELLIDOS_ORGANIZADORES_PEQUENOS, BOLSA_DE_FRANJAS,
+    CANTIDAD_ORGANIZADORES_PEQUENOS, CATEGORIA_DEL_PROTOTIPO, LUGARES_HISTORICOS,
+    MESES, NOMBRES, NOMBRES_ORGANIZADORES_PEQUENOS, ORGANIZADORES_HISTORICOS,
+    PROPORCION_DESTACADOS_SUELTOS, SUELTOS, Azar, antelacion_de, calidad_para,
 )
 
 SEMILLA_POR_DEFECTO = 20260805  # la misma del generador del prototipo
@@ -194,6 +197,10 @@ USUARIOS = [
         "username": "organizadora", "email": "organizadora@eventus.cl",
         "first_name": "Camila", "last_name": "Rojas", "cuerpo_rut": 12345678,
         "is_admin": False, "is_organizer": True, "documents_verified": True,
+        # Publica 12 eventos, así que no cabe en el plan gratuito de 1 activo.
+        # Sembrarla como gratuita dejaría en la base un estado que las reglas del
+        # producto no permiten.
+        "plan": "productora",
         "organization_name": "Productora Sur", "organization_type": "empresa",
         "organization_description": "Productora de eventos culturales y musicales en Santiago.",
     },
@@ -316,19 +323,21 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
             continue
         recinto, lat, lng = RECINTOS[indice % len(RECINTOS)]
         aforo = azar.choice([None, 80, 150, 300, 500, 1200])
+        dia_local = (hoy + timedelta(days=dias)).astimezone(ZONA_LOCAL)
         db.add(Event(
             name=nombre,
             description=(
                 f"{nombre} en {recinto.split(',')[0]}. Evento sembrado por "
                 f"scripts/seed.py para desarrollo y pruebas."
             ),
-            date=hoy + timedelta(days=dias, hours=azar.randint(9, 22)),
+            date=desde_local(dia_local.year, dia_local.month, dia_local.day, azar.randint(9, 22)),
             location=recinto,
             latitude=lat,
             longitude=lng,
             max_attendees=aforo,
             category_id=categorias[nombre_categoria].id,
             organizer_id=organizadora.id,
+            destacado=PLANES[organizadora.plan]["destaca_eventos"],
         ))
         creados += 1
 
@@ -376,12 +385,49 @@ def sembrar_organizadores_historicos(db) -> list[User]:
             clave_hash=clave,
             is_organizer=True,
             documents_verified=o["acreditado"],
+            plan=o["plan"],
             organization_name=o["nombre"],
             organization_type=o["tipo"],
             organization_description=f"{o['nombre']} — organizador del histórico sembrado.",
         ))
     db.commit()
     print(f"  organizadores del histórico  {len(creados)}")
+    return creados
+
+
+def sembrar_organizadores_pequenos(db, azar) -> list[User]:
+    """
+    La cola larga de organizadores del plan gratuito.
+
+    Son los que hacen que el inventario gratuito exista. Ver la nota de
+    `NOMBRES_ORGANIZADORES_PEQUENOS` en `scripts/generador.py`: sin ellos el mapa
+    salía casi entero destacado y la promesa de que pagar no compra existir se
+    incumplía en la pantalla, aunque el código la respetara.
+    """
+    clave = get_password_hash(CLAVE_DE_DESARROLLO)
+    creados = []
+    for i in range(CANTIDAD_ORGANIZADORES_PEQUENOS):
+        tipo = NOMBRES_ORGANIZADORES_PEQUENOS[i % len(NOMBRES_ORGANIZADORES_PEQUENOS)]
+        lugar = APELLIDOS_ORGANIZADORES_PEQUENOS[
+            (i // len(NOMBRES_ORGANIZADORES_PEQUENOS)) % len(APELLIDOS_ORGANIZADORES_PEQUENOS)
+        ]
+        creados.append(_crear_usuario(
+            db,
+            username=f"peq{i + 1:02d}",
+            email=f"peq{i + 1:02d}@eventus.cl",
+            nombre=tipo,
+            apellido=lugar,
+            cuerpo_rut=16000000 + i * 7919,
+            clave_hash=clave,
+            is_organizer=True,
+            documents_verified=True,
+            plan="gratis",
+            organization_name=f"{tipo} {lugar}",
+            organization_type="colectivo",
+            organization_description=f"{tipo} {lugar} — organizador vecinal.",
+        ))
+    db.commit()
+    print(f"  organizadores pequeños       {len(creados)} (plan gratuito)")
     return creados
 
 
@@ -412,7 +458,29 @@ def sembrar_asistentes_simulados(db, cuantos: int) -> list[User]:
     return creados
 
 
-def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros):
+def _elegir_organizador(organizadores, azar, cupos):
+    """
+    Elige quién publica, respetando el cupo de eventos activos de su plan.
+
+    Solo hace falta al sembrar **futuros**: el límite es sobre eventos activos, y
+    un evento pasado no lo es. Por eso el histórico se puede repartir entre todos
+    y solo la siembra hacia adelante tiene que respetar el cupo.
+
+    Sin esto la base quedaba con organizadores del plan gratuito con trece eventos
+    activos, o sea un estado que las reglas del producto prohíben. Una demo que
+    enseña un estado imposible es peor que una demo vacía: la primera pregunta que
+    va a hacer alguien atento es por qué ese señor tiene trece.
+    """
+    disponibles = [o for o in organizadores if cupos.get(o.id, 0) != 0]
+    if not disponibles:
+        return None
+    elegido = azar.uno(disponibles)
+    if cupos.get(elegido.id) is not None:
+        cupos[elegido.id] -= 1
+    return elegido
+
+
+def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros, cupos=None):
     """
     Siembra `cuantos` eventos en un recinto. Devuelve la lista de (evento, calidad).
 
@@ -443,9 +511,25 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
         categoria = categorias[CATEGORIA_DEL_PROTOTIPO[proto_cat]]
         calidad = calidad_para(lugar, proto_cat)
         hora = azar.uno(BOLSA_DE_FRANJAS)
-        fecha = hoy + timedelta(days=dias, hours=hora)
-        nombre = f"{azar.uno(NOMBRES[proto_cat])} · {fecha.day} de {MESES[fecha.month - 1]}"
-        organizador = azar.uno(organizadores)
+        # La franja es hora de reloj de Santiago, no UTC. Se construye el día en
+        # local y se convierte, en vez de sumar horas a un instante: sumar
+        # `timedelta` cruza los cambios de horario de verano y mueve el evento una
+        # hora sin que nadie lo pida. Ver `app/core/time.py`.
+        dia_local = (hoy + timedelta(days=dias)).astimezone(ZONA_LOCAL)
+        fecha = desde_local(dia_local.year, dia_local.month, dia_local.day, hora)
+        nombre = f"{azar.uno(NOMBRES[proto_cat])} · {dia_local.day} de {MESES[dia_local.month - 1]}"
+        if cupos is not None:
+            organizador = _elegir_organizador(organizadores, azar, cupos)
+            if organizador is None:
+                # Nadie con cupo: no se fuerza un estado ilegal, se siembra menos.
+                break
+        else:
+            organizador = azar.uno(organizadores)
+        # Destacado si su plan lo incluye; si no, una parte se pagó de a uno.
+        destacado = (
+            PLANES[organizador.plan]["destaca_eventos"]
+            or azar.siguiente() < PROPORCION_DESTACADOS_SUELTOS
+        )
         ev = Event(
             name=nombre,
             description=(
@@ -459,6 +543,7 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
             max_attendees=azar.uno(AFOROS),
             category_id=categoria.id,
             organizer_id=organizador.id,
+            destacado=destacado,
             # Cuándo se publicó. Se deriva del índice y no se sortea: ninguna
             # cifra de interés se puede leer sin su ventana.
             created_at=fecha - timedelta(days=antelacion_de(len(salida) + cuantos)),
@@ -472,17 +557,24 @@ def sembrar_eventos_del_generador(db, categorias, organizadores, azar, futuros: 
     """Siembra los 15 recintos con señal más los 15 sueltos de la cola larga."""
     hoy = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     sembrados = []
+    # Los futuros respetan el cupo de cada plan; los pasados no lo necesitan.
+    cupos = None
+    if futuros:
+        cupos = {
+            o.id: PLANES[o.plan]["eventos_activos"]  # None = sin límite
+            for o in organizadores
+        }
     for lugar in LUGARES_HISTORICOS:
         cuantos = lugar["por_ano"] if not futuros else max(1, lugar["por_ano"] // 5)
         sembrados += _sembrar_en_recinto(
-            db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros)
+            db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros, cupos)
     for suelto in SUELTOS:
         # La cola larga no tiene afinidad con nada: un sitio donde se hizo algo
         # una vez no ha demostrado que sirva para eso.
         lugar = {**suelto, "cats": [1, 2, 3, 4, 5], "afines": [],
                  "calidad": azar.entre(30, 46) / 10}
         sembrados += _sembrar_en_recinto(
-            db, lugar, azar.entre(1, 3), categorias, organizadores, azar, hoy, futuros)
+            db, lugar, azar.entre(1, 3), categorias, organizadores, azar, hoy, futuros, cupos)
     db.commit()
     etiqueta = "futuros" if futuros else "pasados"
     print(f"  eventos {etiqueta:8}             {len(sembrados)}")
@@ -553,6 +645,10 @@ def resumen(db) -> None:
     ).count()
     print(f"  {admins} administrador · {orgs} organizadores "
           f"({acred} acreditado, {orgs - acred} pendiente)")
+    productoras = db.query(User).filter(User.plan == "productora").count()
+    destacados = db.query(E).filter(E.destacado.is_(True), E.deleted_at.is_(None)).count()
+    print(f"  {productoras} en plan Productora · {destacados} de {total} eventos destacados "
+          f"({destacados * 100 // max(total, 1)}%)")
 
 
 def sembrar(perfil: str, reset: bool, semilla: int) -> int:
@@ -579,6 +675,7 @@ def sembrar(perfil: str, reset: bool, semilla: int) -> int:
         if perfil in ("demo", "historico"):
             azar = Azar(semilla)
             organizadores = sembrar_organizadores_historicos(db)
+            organizadores += sembrar_organizadores_pequenos(db, azar)
             asistentes = sembrar_asistentes_simulados(db, 40)
             futuros = sembrar_eventos_del_generador(
                 db, categorias, organizadores, azar, futuros=True)

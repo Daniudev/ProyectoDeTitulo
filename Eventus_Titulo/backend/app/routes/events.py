@@ -2,26 +2,23 @@
 Endpoints de la API para Eventos
 Funcionalidad completa del sistema principal
 """
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.time import utcnow
+from app.core import planes
 from app.services.event_service import EventService
 from app.schemas.event import (
     EventCreate, EventUpdate, EventResponse, EventResponseSimple, 
     EventFilters, EventStats
 )
-from app.routes.users import get_current_user, require_organizador_acreditado
+from app.routes.users import get_current_user, require_admin, require_organizador_acreditado
 
 # Crear router
 router = APIRouter(prefix="/api/events", tags=["eventos"])
-
-VENTANA_POR_DEFECTO_DIAS = 14
-
 
 @router.get("/", response_model=List[EventResponseSimple])
 async def get_events(
@@ -33,9 +30,10 @@ async def get_events(
     date_from: datetime = Query(None, description="Desde esta fecha (ISO 8601)"),
     date_to: datetime = Query(None, description="Hasta esta fecha (ISO 8601)"),
     ventana_dias: int = Query(
-        VENTANA_POR_DEFECTO_DIAS, ge=0, le=365,
+        planes.VENTANA_ESTANDAR_DIAS, ge=0, le=365,
         description=(
             "Cuántos días hacia adelante mirar cuando no se dan fechas explícitas. "
+            "Los eventos destacados usan una ventana ampliada. "
             "0 desactiva la ventana y devuelve todo el histórico."
         ),
     ),
@@ -63,15 +61,17 @@ async def get_events(
     concreto, o `ventana_dias=0` para el histórico completo (que es lo que usan
     las estadísticas y, más adelante, el pipeline de ML).
 
+    **Son dos ventanas, no una.** Un evento normal entra al mapa dentro de la
+    ventana estándar; uno destacado, dentro de la ampliada — eso es parte de lo
+    que se compra al destacarlo. Lo que no cambia nunca es que el evento
+    aparezca: el destacado adelanta su entrada y lo sube en la lista, no decide
+    si existe. Ver `app/core/planes.py`.
+
     El total sin paginar va en la cabecera `X-Total-Count`. En la cabecera y no en
     el cuerpo a propósito: el frontend espera una lista en `response.data`
     (`App.jsx:61`), y envolverla en un objeto para meter el total rompería la
     pantalla principal por un dato de paginación.
     """
-    if date_from is None and date_to is None and ventana_dias:
-        date_from = utcnow()
-        date_to = date_from + timedelta(days=ventana_dias)
-
     filters = EventFilters(
         search=search,
         category_id=category_id,
@@ -79,6 +79,7 @@ async def get_events(
         organizer_id=organizer_id,
         date_from=date_from,
         date_to=date_to,
+        ventana_dias=ventana_dias,
         skip=skip,
         limit=limit
     )
@@ -99,6 +100,31 @@ async def get_upcoming_events(
     Obtener próximos eventos (no pasados)
     """
     return EventService.get_upcoming_events(db, limit)
+
+@router.post("/{event_id}/destacar", response_model=EventResponse)
+async def destacar_evento(
+    event_id: int,
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Destacar un evento: entra al mapa antes y sube en las listas.
+
+    Solo administradores por ahora. Es el punto donde la pasarela de pago se va a
+    enchufar, llamando a lo mismo tras confirmar la transacción.
+    """
+    return EventService.definir_destacado(db, event_id, True)
+
+
+@router.post("/{event_id}/quitar-destacado", response_model=EventResponse)
+async def quitar_destacado(
+    event_id: int,
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """Quitar el destacado. Solo administradores."""
+    return EventService.definir_destacado(db, event_id, False)
+
 
 @router.get("/stats", response_model=EventStats)
 async def get_event_stats(db: Session = Depends(get_db)):

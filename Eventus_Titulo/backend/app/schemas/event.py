@@ -96,6 +96,7 @@ class EventResponse(EventBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
     image_url: Optional[str] = None
+    destacado: bool = False
     is_past: bool
     category: Optional[CategoryResponse] = None
     organizer: Optional[UserResponse] = None
@@ -118,6 +119,7 @@ class EventResponseSimple(BaseModel):
     organizer_id: int
     image_url: Optional[str] = None
     created_at: datetime
+    destacado: bool = False
     is_past: bool
 
     class Config:
@@ -130,6 +132,9 @@ class EventFilters(BaseModel):
     location: Optional[str] = None
     date_from: Optional[datetime] = None
     date_to: Optional[datetime] = None
+    # Ventana del mapa en días. Solo se aplica si no hay fechas explícitas.
+    # `None` o 0 = sin ventana, o sea todo el histórico.
+    ventana_dias: Optional[int] = None
     organizer_id: Optional[int] = None
     skip: int = Field(0, ge=0)
     # El techo tiene que coincidir con el de la ruta (`routes/events.py`).

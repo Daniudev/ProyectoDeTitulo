@@ -1,0 +1,155 @@
+"""
+El catálogo de planes: precios, límites y qué incluye cada uno.
+
+**Todo lo que se puede negociar vive aquí y en ningún otro sitio.** Los precios y
+los límites son decisiones de negocio que se van a mover —Daniel ya lo dijo al
+fijarlos el 23 de agosto de 2026— y una decisión que se va a mover repartida por
+seis archivos es una decisión que la próxima vez se cambia mal.
+
+------------------------------------------------------------------------
+El modelo, en tres líneas
+------------------------------------------------------------------------
+    gratis        1 evento activo a la vez, ventana estándar, sin prioridad
+    por evento    se paga un evento suelto: se publica además del gratuito,
+                  y va destacado con ventana ampliada
+    productora    suscripción mensual: eventos ilimitados, todos destacados,
+                  más el recomendador de zonas y asesoría
+
+El plan es de la **cuenta**; el destacado es del **evento**. Son dos cosas
+distintas a propósito: un organizador gratuito puede pagar por un evento concreto
+sin suscribirse a nada, que es el caso más común y el que hace que el escalón de
+gratis a pago no sea un salto al vacío.
+
+------------------------------------------------------------------------
+El límite es de eventos ACTIVOS, no de eventos en total
+------------------------------------------------------------------------
+Un evento que ya ocurrió deja de contar. La consecuencia es deliberada: un
+organizador del plan gratuito puede hacer un evento al mes durante años sin pagar
+nunca, y está bien —no es el cliente, es el inventario que hace que la plataforma
+valga la pena para quien busca algo que hacer.
+
+Lo que dispara el pago es necesitar **dos cosas a la vez**, que es exactamente
+cuando alguien deja de ser un vecino organizando algo y empieza a ser un negocio.
+Un límite sobre el total acumulado castigaría al vecino constante y dejaría pasar
+gratis a la productora que hace tres eventos y desaparece: al revés de lo que
+tiene sentido.
+
+------------------------------------------------------------------------
+Pagar compra ANTES y MÁS ARRIBA, nunca EXISTIR
+------------------------------------------------------------------------
+Un evento gratuito **siempre** aparece en la búsqueda, siempre tiene su página y
+siempre entra al mapa dentro de la ventana estándar. Pagar adelanta su entrada al
+mapa y lo sube en las listas. Nadie queda invisible.
+
+No es un escrúpulo, es el negocio: si los eventos gratuitos no se vieran, quien
+busca algo que hacer encontraría menos, volvería menos, y entonces la visibilidad
+que se vende valdría menos. Es la espiral con la que se hunden los marketplaces
+que se monetizan por encima de su propio inventario.
+"""
+from __future__ import annotations
+
+GRATIS = "gratis"
+POR_EVENTO = "por_evento"
+PRODUCTORA = "productora"
+
+# La ventana estándar del mapa, en días. Es el horizonte con el que alguien planea
+# una salida: ver `routes/events.py`.
+VENTANA_ESTANDAR_DIAS = 14
+
+# La ventana que compra un evento pagado. Dos meses es antelación de campaña: da
+# tiempo a que alguien reserve la fecha, que es lo que un organizador está
+# comprando de verdad.
+VENTANA_AMPLIADA_DIAS = 60
+
+# Precios en pesos chilenos, sin IVA.
+#
+# Son **anclas para validar, no datos de mercado**. Fijadas por Daniel el 23 de
+# agosto de 2026 con este razonamiento:
+#
+#   - El evento suelto tiene que costar claramente menos que la pauta de Instagram
+#     que ese mismo organizador pagaría para el mismo evento (~$20-50 mil), o no
+#     hay decisión que tomar.
+#   - El plan mensual equivale a tres eventos sueltos: se paga solo si publicas
+#     más de tres al mes, que es justo el perfil de una productora.
+#   - Lo que sostiene el precio del plan es el recomendador. Su valor no es «más
+#     visitas», es **no arrendar el recinto equivocado**, y eso son entre $200 mil
+#     y $2 millones.
+#
+# Pendiente: validarlos con 3 o 4 organizadores reales (una productora chica, un
+# municipio, un colectivo). Es la misma clase de tarea externa que las 50
+# consultas del buscador, y es la diferencia entre «propusimos estos precios» y
+# «los preguntamos».
+PRECIO_POR_EVENTO_CLP = 12_990
+PRECIO_PRODUCTORA_MENSUAL_CLP = 39_990
+
+PLANES = {
+    GRATIS: {
+        "nombre": "Gratis",
+        "precio_clp": 0,
+        "periodo": None,
+        "eventos_activos": 1,
+        "ventana_dias": VENTANA_ESTANDAR_DIAS,
+        "destaca_eventos": False,
+        "recomendador": False,
+        "asesoria": False,
+        "descripcion": "Publica un evento a la vez, siempre visible en el mapa y en la búsqueda.",
+    },
+    POR_EVENTO: {
+        "nombre": "Evento destacado",
+        "precio_clp": PRECIO_POR_EVENTO_CLP,
+        "periodo": "evento",
+        # No es un plan de cuenta: se compra por evento. El cupo que otorga es
+        # de un evento adicional, y por eso aquí es 1.
+        "eventos_activos": 1,
+        "ventana_dias": VENTANA_AMPLIADA_DIAS,
+        "destaca_eventos": True,
+        "recomendador": False,
+        "asesoria": False,
+        "descripcion": "Un evento adicional, destacado y visible en el mapa dos meses antes.",
+    },
+    PRODUCTORA: {
+        "nombre": "Productora",
+        "precio_clp": PRECIO_PRODUCTORA_MENSUAL_CLP,
+        "periodo": "mes",
+        "eventos_activos": None,          # sin límite
+        "ventana_dias": VENTANA_AMPLIADA_DIAS,
+        "destaca_eventos": True,
+        "recomendador": True,
+        "asesoria": True,
+        "descripcion": (
+            "Eventos ilimitados y destacados, recomendador de zonas y asesoría."
+        ),
+    },
+}
+
+# Los planes que se pueden tener como cuenta. `por_evento` no está: es una compra,
+# no una suscripción.
+PLANES_DE_CUENTA = (GRATIS, PRODUCTORA)
+
+
+def plan_valido(nombre: str) -> bool:
+    """Si es un plan que una cuenta puede tener."""
+    return nombre in PLANES_DE_CUENTA
+
+
+def limite_de_eventos_activos(plan: str) -> int | None:
+    """Cuántos eventos activos permite el plan. `None` es sin límite."""
+    return PLANES.get(plan, PLANES[GRATIS])["eventos_activos"]
+
+
+def ventana_de(plan: str) -> int:
+    """Cuántos días antes entra al mapa un evento de este plan."""
+    return PLANES.get(plan, PLANES[GRATIS])["ventana_dias"]
+
+
+def tiene_recomendador(plan: str) -> bool:
+    """
+    Si el plan incluye el recomendador de zonas.
+
+    Todavía no lo usa nadie: el endpoint del recomendador es de la semana 11.
+    Está escrito ahora porque es la comprobación que va a necesitar, y porque el
+    argumento de la defensa se apoya en ella — el componente de Machine Learning
+    no es un requisito que se rellenó, es lo único del producto por lo que un
+    organizador pagaría.
+    """
+    return PLANES.get(plan, PLANES[GRATIS])["recomendador"]

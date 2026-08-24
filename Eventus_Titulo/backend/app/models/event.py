@@ -42,6 +42,16 @@ class Event(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
+    # Si este evento se pagó: entra al mapa antes y sube en las listas.
+    #
+    # Es del evento y no de la cuenta porque se compra por evento. Un organizador
+    # del plan gratuito puede destacar uno concreto sin suscribirse; uno del plan
+    # productora los tiene todos destacados.
+    #
+    # Lo que NO cambia nunca es que el evento aparezca: pagar compra **antes** y
+    # **más arriba**, nunca **existir**. Ver `app/core/planes.py`.
+    destacado = Column(Boolean, nullable=False, default=False, index=True)
+
     # Borrado suave: cuándo lo dio de baja el organizador. NULL = vigente.
     #
     # Es una fecha y no un booleano porque un booleano solo dice "sí"; la fecha

@@ -39,6 +39,15 @@ class User(Base):
     organization_website = Column(String(200), nullable=True)
     documents_verified = Column(Boolean, default=False)
     
+    # Plan comercial de la cuenta. Ver `app/core/planes.py` para el catálogo.
+    #
+    # Es de la cuenta y no del evento a propósito: el destacado de un evento
+    # concreto se compra suelto y vive en `Event.destacado`. Un organizador
+    # gratuito puede pagar un evento sin suscribirse a nada.
+    plan = Column(String(20), nullable=False, default="gratis", index=True)
+    # Hasta cuándo vale la suscripción. NULL en el gratuito, que no expira.
+    plan_hasta = Column(DateTime(timezone=True), nullable=True)
+
     # Admin
     is_admin = Column(Boolean, default=False)
 

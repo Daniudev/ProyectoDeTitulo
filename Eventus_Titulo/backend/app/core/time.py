@@ -13,6 +13,23 @@ normaliza esa diferencia interpretando como UTC lo que venga sin zona.
 """
 from datetime import datetime, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
+
+# La zona en la que vive el producto. Eventus muestra eventos de Santiago, y la
+# hora que le importa a quien va a ir es la de su reloj, no UTC.
+#
+# Guardar en UTC y **presentar y razonar en local** son dos cosas distintas, y
+# confundirlas costó un error real, encontrado el 23 de agosto de 2026: el
+# generador sembraba las franjas horarias (11 mañana, 17 tarde, 20 noche) como
+# horas UTC, así que en la base quedaron a las 07, 13 y 16 de Chile — madrugada,
+# mediodía y tarde. Las tres franjas fuera de su banda.
+#
+# Y no era un desfase constante que se pudiera ignorar: Chile tiene horario de
+# verano, así que la misma hora UTC caía en dos horas locales distintas según el
+# mes. Como la franja es una de las variables de entrada del modelo y el mes es
+# otra, el horario de verano estaba metiendo una **correlación espuria entre las
+# dos**. Es la clase de defecto que no se diagnostica tres meses después.
+ZONA_LOCAL = ZoneInfo("America/Santiago")
 
 
 def utcnow() -> datetime:
@@ -32,3 +49,30 @@ def as_aware(value: Optional[datetime]) -> Optional[datetime]:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
+
+
+def en_local(value: Optional[datetime]) -> Optional[datetime]:
+    """
+    El mismo instante, visto en hora de Santiago.
+
+    Es lo que hay que usar para cualquier cosa que dependa de la hora del reloj de
+    una persona: la franja horaria, el día de la semana, si algo es «de noche».
+    Leer `.hour` de un valor en UTC responde a otra pregunta.
+    """
+    if value is None:
+        return None
+    return as_aware(value).astimezone(ZONA_LOCAL)
+
+
+def desde_local(anio: int, mes: int, dia: int, hora: int = 0, minuto: int = 0) -> datetime:
+    """
+    Construye un instante UTC a partir de una hora de reloj de Santiago.
+
+    Se pasan los componentes por separado y no un datetime porque es justo lo que
+    evita el error: sumar un `timedelta` a un datetime con zona hace aritmética de
+    instantes, no de reloj de pared. «Mañana a las 20:00» a través de un cambio de
+    horario de verano no son 24 horas exactas, y con la suma directa el evento se
+    movería una hora sin que nadie lo pidiera.
+    """
+    local = datetime(anio, mes, dia, hora, minuto, tzinfo=ZONA_LOCAL)
+    return local.astimezone(timezone.utc)
