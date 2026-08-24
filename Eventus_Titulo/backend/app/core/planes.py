@@ -82,6 +82,32 @@ VENTANA_AMPLIADA_DIAS = 60
 PRECIO_POR_EVENTO_CLP = 12_990
 PRECIO_PRODUCTORA_MENSUAL_CLP = 39_990
 
+def en_pesos(monto: int) -> str:
+    """
+    Un monto en pesos chilenos, escrito como se escribe en Chile: `$12.990`.
+
+    ------------------------------------------------------------------------
+    Por qué existe esta función de tres líneas
+    ------------------------------------------------------------------------
+    Porque lo que había era `f"${monto:,}".replace(",", ".")`, y ese `.replace`
+    **no distingue el separador de miles de una coma del texto**. Metido dentro de
+    un `f-string` largo se llevaba por delante la puntuación de la frase entera.
+    Así salía el 402 del cupo, medido el 24 de agosto de 2026:
+
+        «Puedes esperar a que termine. darlo de baja. publicar este evento por…»
+
+    Tres oraciones donde había una enumeración, con minúscula detrás de cada
+    punto. No es un error que rompa nada: es un mensaje que se lee como escrito a
+    medias, y es el mensaje que ve alguien justo en el momento en que se le está
+    pidiendo pagar.
+
+    La lección, que es la de siempre en este proyecto: un `.replace` sobre el
+    texto ya montado no sabe qué parte es dato y qué parte es prosa. Se formatea el
+    dato, y se formatea antes.
+    """
+    return f"${monto:,}".replace(",", ".")
+
+
 PLANES = {
     GRATIS: {
         "nombre": "Gratis",

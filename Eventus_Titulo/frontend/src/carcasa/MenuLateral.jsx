@@ -71,6 +71,7 @@ const MenuLateral = ({
   onSoporte,
   onCrearEvento,
   onMisEventos,
+  onPromocionar,
   onPanelAdmin,
   onEntrar,
   onRegistrarse,
@@ -125,6 +126,18 @@ const MenuLateral = ({
   const opcionesOrganizador = [
     ['plus-circle', 'Crear evento', onCrearEvento],
     ['calendar-check', 'Mis eventos', onMisEventos],
+    /*
+     * «Promocionar» va aquí, dentro del grupo de organización y **después** de
+     * «Mis eventos», que es el orden en que ocurren las cosas: primero se
+     * publica, después se decide si se paga por que se vea más. Al revés
+     * ofrecería comprar visibilidad para algo que todavía no existe.
+     *
+     * En el prototipo se llegaba a esto desde el panel del organizador, en su
+     * sección «Crecer». Ese panel no está portado —es una pantalla de 374
+     * líneas con métricas que aún no tenemos— así que la puerta es el menú, que
+     * es de donde sale todo lo demás de organizar.
+     */
+    ['megaphone', 'Promocionar', onPromocionar],
   ]
 
   return (

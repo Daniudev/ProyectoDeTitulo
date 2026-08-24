@@ -49,12 +49,13 @@ import './App.css'
 
 // Componentes
 import MapaPortado from './mapa/MapaPortado'
-import { Guardados, haceCuanto, ParaTi, paraTi } from './eventos'
+import { Guardados, haceCuanto, ParaTi, paraTi, yaPaso } from './eventos'
 import { ASOMO, BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
 import { useUbicacion } from './ui/useUbicacion'
 import Entrar from './cuenta/Entrar'
 import Soporte from './soporte/Soporte'
+import { Promocionar } from './crecer'
 import ConfirmModal from './components/ConfirmModal'
 import { comentariosParaElPrototipo, paraElMapa, resenasParaElPrototipo } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
@@ -324,6 +325,19 @@ function App() {
   const [paraTiCerrado, setParaTiCerrado] = useState(false)
   const { ubicacion, pedir: pedirUbicacion } = useUbicacion()
 
+  /*
+   * La pantalla de promocionar: los eventos propios por delante, y qué está
+   * pasando con cada uno.
+   *
+   * `estadosDePromo` y `avisosDePromo` van **por id de evento** y no como un
+   * estado único, porque la pantalla enseña varios eventos a la vez: un
+   * «guardando» global pondría todos los botones a girar por pulsar uno, y un
+   * aviso global pegaría el 402 de un evento debajo de otro.
+   */
+  const [misEventos, setMisEventos] = useState([])
+  const [estadosDePromo, setEstadosDePromo] = useState({})
+  const [avisosDePromo, setAvisosDePromo] = useState({})
+
   // Los tickets de quien mira, para la segunda mitad de la pantalla de soporte.
   const [misTickets, setMisTickets] = useState([])
 
@@ -461,6 +475,11 @@ function App() {
   useEffect(() => {
     if (activeOverlay === 'savedEvents') cargarGuardados()
     if (activeOverlay === 'reportIncident') cargarMisTickets()
+    if (activeOverlay === 'promocionar') {
+      setEstadosDePromo({})
+      setAvisosDePromo({})
+      cargarMisEventos()
+    }
   }, [activeOverlay, isAuthenticated, categories])
 
   /*
@@ -767,16 +786,79 @@ function App() {
       usuario: quienMira,
       promocionados: eventosParaMapa.filter((e) => e.destacado).map((e) => e.id),
       /*
-       * `anuncios` vacío: no hay backend donde el organizador escriba su gancho ni
-       * elija la imagen del anuncio. `paraTi` lo trata bien —sin gancho usa la
-       * descripción del evento, sin imagen la primera del evento— así que la
-       * tarjeta funciona; lo que falta es que el texto sea suyo.
+       * El anuncio de cada evento: el gancho que escribió su organizador y la
+       * imagen que eligió. Sale de `PUT /api/events/{id}/anuncio` y viaja en el
+       * propio listado, así que no hay peticiones nuevas.
        *
-       * Es la banda `va__promo` del prototipo y es lo siguiente de esta pieza.
+       * `paraTi` trata bien lo que falte: sin gancho usa la descripción del
+       * evento y sin imagen la primera del evento. Y por eso el gancho vacío se
+       * guarda como `null` y no como cadena vacía — una cadena vacía taparía la
+       * descripción con nada.
        */
-      anuncios: {},
+      anuncios: Object.fromEntries(
+        eventosParaMapa
+          .filter((e) => e.anuncio_gancho || e.anuncio_imagen)
+          .map((e) => [e.id, { gancho: e.anuncio_gancho, imagen: e.anuncio_imagen }]),
+      ),
     })
   }, [isAuthenticated, eventosParaMapa, quienMira])
+
+  /**
+   * Mis eventos por delante, para la pantalla de promocionar.
+   *
+   * Solo los futuros: promocionar algo que ya pasó no serviría de nada, y una
+   * lista con el histórico entero convertiría la elección en una búsqueda.
+   */
+  const cargarMisEventos = async () => {
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/events/my/events`)
+      if (!r.ok) return
+      const datos = await r.json()
+      setMisEventos(
+        paraElMapa(datos, categories).filter((e) => !yaPaso(e)),
+      )
+    } catch (error) {
+      console.error('Error cargando tus eventos:', error)
+    }
+  }
+
+  /**
+   * Promocionar, quitar la promoción, o guardar el gancho.
+   *
+   * Los tres pasan por aquí porque los tres hacen lo mismo alrededor: marcar la
+   * fila como ocupada, llamar, escribir el rechazo si lo hay y recargar. Tres
+   * funciones casi iguales es tres sitios donde olvidarse de limpiar el aviso.
+   *
+   * El 402 se escribe en la fila y no en consola: **lleva el precio dentro**, o
+   * sea que es exactamente lo que esa persona necesita leer y es el momento en que
+   * lo necesita.
+   */
+  const accionDePromo = async (evento, ruta, opciones = {}) => {
+    setEstadosDePromo((s) => ({ ...s, [evento.id]: 'guardando' }))
+    setAvisosDePromo((a) => ({ ...a, [evento.id]: null }))
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/events/${evento.id}/${ruta}`, opciones)
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        setAvisosDePromo((a) => ({
+          ...a,
+          [evento.id]: d.detail || 'No se pudo completar la operación.',
+        }))
+        return
+      }
+      setEstadosDePromo((s) => ({ ...s, [evento.id]: 'listo' }))
+      await cargarMisEventos()
+      // El destacado cambia la ventana del mapa —14 días pasan a 60— así que el
+      // mapa tiene que volver a pedir: si no, el evento que se acaba de
+      // promocionar no aparecería hasta recargar la página.
+      await handleSearch(searchQuery, selectedCategory, ventanaDias)
+    } catch (error) {
+      console.error('Error en la promoción:', error)
+      setAvisosDePromo((a) => ({ ...a, [evento.id]: 'No se pudo conectar.' }))
+    } finally {
+      setEstadosDePromo((s) => ({ ...s, [evento.id]: s[evento.id] === 'guardando' ? null : s[evento.id] }))
+    }
+  }
 
   /** Lo que esta persona ha reportado. */
   const cargarMisTickets = async () => {
@@ -930,6 +1012,7 @@ function App() {
         onSoporte={() => openOverlay('reportIncident')}
         onCrearEvento={() => openOverlay('createEvent')}
         onMisEventos={() => openOverlay('myEvents')}
+        onPromocionar={() => openOverlay('promocionar')}
         onPanelAdmin={() => openOverlay('adminPanel')}
         onEntrar={() => openOverlay('login')}
         onRegistrarse={() => openOverlay('register')}
@@ -1272,6 +1355,35 @@ function App() {
         categories={categories}
         onEventsChanged={loadInitialData}
       />
+
+      {/*
+        Promocionar un evento: la pantalla donde se compra visibilidad.
+
+        En el prototipo era un interruptor y lo decía: «no hay pasarela de pago en
+        el prototipo». Aquí es una compra de verdad, o su negativa de verdad — el
+        plan Productora la incluye, el gratuito recibe un 402 con el precio.
+
+        Va como capa flotante y no como modal, igual que soporte y que entrar: es
+        algo que se hace mirando Eventus.
+      */}
+      {activeOverlay === 'promocionar' && (
+        <aside className="va__ficha va__ficha--sola" aria-label="Promocionar un evento">
+          <Promocionar
+            eventos={misEventos}
+            estados={estadosDePromo}
+            avisos={avisosDePromo}
+            onPromocionar={(e) => accionDePromo(e, 'promocionar', { method: 'POST' })}
+            onQuitar={(e) => accionDePromo(e, 'promocionar', { method: 'DELETE' })}
+            onGuardarAnuncio={(e, gancho) =>
+              accionDePromo(e, 'anuncio', {
+                method: 'PUT',
+                body: JSON.stringify({ gancho }),
+              })
+            }
+            onCerrar={closeOverlay}
+          />
+        </aside>
+      )}
 
       {/*
         Soporte, en la pantalla del prototipo. Sustituye a `ReportIncidentModal`.

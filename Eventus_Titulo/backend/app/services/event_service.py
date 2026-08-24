@@ -104,9 +104,10 @@ class EventService:
             detail=(
                 f"El plan «{detalle['nombre']}» permite {limite} evento(s) activo(s) a la vez "
                 f"y ya tienes {activos}. Puedes esperar a que termine, darlo de baja, "
-                f"publicar este evento por ${planes.PRECIO_POR_EVENTO_CLP:,} "
-                f"o pasar al plan Productora por ${planes.PRECIO_PRODUCTORA_MENSUAL_CLP:,} al mes."
-            ).replace(",", "."),
+                f"publicar este evento por {planes.en_pesos(planes.PRECIO_POR_EVENTO_CLP)} "
+                f"o pasar al plan Productora por "
+                f"{planes.en_pesos(planes.PRECIO_PRODUCTORA_MENSUAL_CLP)} al mes."
+            ),
         )
 
     @staticmethod
@@ -355,6 +356,118 @@ class EventService:
                 detail="Evento no encontrado"
             )
         event.destacado = destacado
+        db.commit()
+        db.refresh(event)
+        return event
+
+    @staticmethod
+    def _evento_propio(db: Session, event_id: int, organizer_id: int) -> Event:
+        """El evento, si existe, está vigente y es de quien pregunta."""
+        event = EventService._consulta_base(db).filter(Event.id == event_id).first()
+        if not event:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Evento no encontrado",
+            )
+        if event.organizer_id != organizer_id:
+            # 404 y no 403: un 403 confirmaría que el evento existe y es de otro,
+            # y por ahí se puede ir enumerando qué publicó cada organizador. El
+            # listado público ya dice qué eventos hay; esto no tiene por qué
+            # añadir de quién es cada uno que no se ve.
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Evento no encontrado",
+            )
+        return event
+
+    @staticmethod
+    def promocionar(db: Session, event_id: int, organizador: User) -> Event:
+        """
+        Promocionar un evento propio.
+
+        ------------------------------------------------------------------
+        Quién puede, y qué pasa con quien no
+        ------------------------------------------------------------------
+        El plan Productora lo incluye (`destaca_eventos`), así que ahí se enciende
+        y ya. El plan gratuito **no**: promocionar un evento suelto es la compra
+        `por_evento`, y esto devuelve **402 Payment Required** con el precio.
+
+        402 y no 403, la misma distinción que en `comprobar_cupo`: no es que no
+        tengas permiso, es que esto se compra. Un cliente que distingue los dos
+        códigos puede llevar a la pantalla de pago en vez de a un error genérico.
+
+        ------------------------------------------------------------------
+        Aquí se enchufa la pasarela simulada
+        ------------------------------------------------------------------
+        Éste es el punto exacto. Hoy el 402 es el final del camino para un plan
+        gratuito; con la pasarela, el 402 pasa a ser el **principio**: el cliente
+        va a pagar, y la pasarela llama a esto mismo con la transacción
+        confirmada. El derecho se entrega contra una confirmación exitosa, nunca
+        contra una intención de pago.
+
+        Por eso no se «regala» el destacado al plan gratuito ni siquiera para
+        poder demostrarlo: un botón que cobra y no cobra según el día no se puede
+        enseñar en una defensa.
+        """
+        event = EventService._evento_propio(db, event_id, organizador.id)
+
+        plan = organizador.plan or planes.GRATIS
+        if not PLANES.get(plan, PLANES[planes.GRATIS])["destaca_eventos"]:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=(
+                    f"Promocionar «{event.name}» cuesta "
+                    f"{planes.en_pesos(planes.PRECIO_POR_EVENTO_CLP)}, o está incluido "
+                    f"en el plan Productora por "
+                    f"{planes.en_pesos(planes.PRECIO_PRODUCTORA_MENSUAL_CLP)} al mes. "
+                    f"El evento sigue publicado y visible en el mapa dentro de los "
+                    f"{planes.VENTANA_ESTANDAR_DIAS} días de siempre."
+                ),
+            )
+
+        event.destacado = True
+        db.commit()
+        db.refresh(event)
+        return event
+
+    @staticmethod
+    def quitar_promocion(db: Session, event_id: int, organizador: User) -> Event:
+        """
+        Quitar la promoción de un evento propio. **Siempre se puede.**
+
+        Sin comprobar el plan, y sin condiciones: «se puede quitar en cualquier
+        momento» es lo que dice la pantalla, y una pantalla que promete eso y un
+        servicio que lo condiciona es peor que no prometerlo.
+
+        El anuncio **no se borra**. Ver la nota del modelo: apagar y volver a
+        encender no puede costarle a nadie el texto que escribió.
+        """
+        event = EventService._evento_propio(db, event_id, organizador.id)
+        event.destacado = False
+        db.commit()
+        db.refresh(event)
+        return event
+
+    @staticmethod
+    def guardar_anuncio(
+        db: Session, event_id: int, organizador: User, gancho, imagen
+    ) -> Event:
+        """
+        El gancho y la imagen del anuncio.
+
+        **Se puede escribir sin tener el evento promocionado**, y eso es a
+        propósito: es lo que permite preparar el anuncio antes de pagarlo, y es la
+        otra mitad de que apagar la promoción no borre el texto.
+
+        Un gancho en blanco se guarda como `None` y no como cadena vacía, porque
+        `recomendar.js` distingue las dos cosas: sin gancho usa la descripción del
+        evento, y una cadena vacía taparía la descripción con nada.
+        """
+        event = EventService._evento_propio(db, event_id, organizador.id)
+        limpio = (gancho or "").strip()
+        event.anuncio_gancho = limpio or None
+        if imagen is not None:
+            event.anuncio_imagen = (imagen or "").strip() or None
         db.commit()
         db.refresh(event)
         return event

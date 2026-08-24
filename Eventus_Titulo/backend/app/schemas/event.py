@@ -90,6 +90,25 @@ class EventUpdate(BaseModel):
         return v
 
 
+class AnuncioDelEvento(BaseModel):
+    """
+    El anuncio de un evento promocionado: el gancho y qué imagen se ve.
+
+    El gancho es del organizador **porque el anuncio es suyo**. La descripción del
+    evento está escrita para que alguien decida si va; un anuncio está escrito
+    para que alguien se detenga. Son dos textos distintos, y obligar a que sean el
+    mismo hacía que el anuncio sonara a ficha técnica.
+
+    Lo que no elige es el rótulo «Promocionado», que va siempre y en el mismo
+    sitio. Ahí acaba lo que se compra.
+
+    Los dos admiten nulo: vacío significa «usa la descripción del evento» y «usa
+    su primera imagen», que es lo que hace `recomendar.js`.
+    """
+    gancho: Optional[str] = Field(None, max_length=140)
+    imagen: Optional[str] = Field(None, max_length=500)
+
+
 class EventResponse(EventBase):
     """Schema de respuesta — sin validaciones de negocio."""
     id: int
@@ -98,6 +117,11 @@ class EventResponse(EventBase):
     updated_at: FechaUTCOpcional = None
     image_url: Optional[str] = None
     destacado: bool = False
+    # El anuncio, para que la tarjeta de recomendación pueda usar el texto del
+    # organizador en vez de la descripción del evento. Van en las dos respuestas
+    # porque el recomendador de la apertura lee el listado, no la ficha.
+    anuncio_gancho: Optional[str] = None
+    anuncio_imagen: Optional[str] = None
     is_past: bool
     category: Optional[CategoryResponse] = None
     # `UsuarioPublico` y no `UserResponse`: esta respuesta es pública y la
@@ -124,6 +148,11 @@ class EventResponseSimple(BaseModel):
     image_url: Optional[str] = None
     created_at: FechaUTC
     destacado: bool = False
+    # El anuncio, para que la tarjeta de recomendación pueda usar el texto del
+    # organizador en vez de la descripción del evento. Van en las dos respuestas
+    # porque el recomendador de la apertura lee el listado, no la ficha.
+    anuncio_gancho: Optional[str] = None
+    anuncio_imagen: Optional[str] = None
     is_past: bool
 
     class Config:

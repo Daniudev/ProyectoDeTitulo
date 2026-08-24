@@ -12,9 +12,10 @@ from app.core.database import get_db
 from app.core import planes
 from app.services.event_service import EventService
 from app.schemas.event import (
-    EventCreate, EventUpdate, EventResponse, EventResponseSimple, 
+    AnuncioDelEvento, EventCreate, EventUpdate, EventResponse, EventResponseSimple,
     EventFilters, EventStats
 )
+from app.models.user import User
 from app.routes.users import get_current_user, require_admin, require_organizador_acreditado
 
 # Crear router
@@ -124,6 +125,57 @@ async def quitar_destacado(
 ):
     """Quitar el destacado. Solo administradores."""
     return EventService.definir_destacado(db, event_id, False)
+
+
+@router.post("/{event_id}/promocionar", response_model=EventResponse)
+async def promocionar_evento(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Promocionar **un evento propio**. Distinto de `/destacar`, que es del admin.
+
+    Las dos rutas existen y hacen falta las dos: `/destacar` es la palanca
+    administrativa —para arreglar una compra que salió mal, o para una cortesía—
+    y ésta es la del organizador, que comprueba de quién es el evento y qué plan
+    tiene. Colapsarlas en una obligaría a que el admin y el dueño pasaran por la
+    misma comprobación de plan, y el admin no tiene plan.
+
+    Con plan gratuito devuelve **402 Payment Required** y el precio. Es el punto
+    donde la pasarela simulada se enchufa: hoy el 402 es el final del camino, con
+    la pasarela pasa a ser el principio.
+    """
+    return EventService.promocionar(db, event_id, current_user)
+
+
+@router.delete("/{event_id}/promocionar", response_model=EventResponse)
+async def quitar_promocion_evento(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Quitar la promoción de un evento propio. Siempre se puede, y el anuncio se queda."""
+    return EventService.quitar_promocion(db, event_id, current_user)
+
+
+@router.put("/{event_id}/anuncio", response_model=EventResponse)
+async def guardar_anuncio(
+    event_id: int,
+    datos: AnuncioDelEvento,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    El gancho y la imagen del anuncio, que son del organizador porque el anuncio
+    es suyo.
+
+    Se puede guardar **sin tener el evento promocionado**: así se prepara el
+    anuncio antes de pagarlo, y así apagar la promoción no cuesta el texto.
+    """
+    return EventService.guardar_anuncio(
+        db, event_id, current_user, datos.gancho, datos.imagen
+    )
 
 
 @router.get("/stats", response_model=EventStats)

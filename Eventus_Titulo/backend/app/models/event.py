@@ -52,6 +52,35 @@ class Event(Base):
     # **más arriba**, nunca **existir**. Ver `app/core/planes.py`.
     destacado = Column(Boolean, nullable=False, default=False, index=True)
 
+    # ------------------------------------------------------------------
+    # El anuncio: lo que el organizador escribe y elige cuando promociona
+    # ------------------------------------------------------------------
+    # **Van aparte de `destacado` a propósito, y es una decisión del prototipo que
+    # conviene no deshacer:** apagar la promoción y volver a encenderla no debe
+    # borrar el texto que alguien escribió. Si el gancho viviera dentro del propio
+    # `destacado` —o se limpiara al apagarlo— un clic de más costaría el anuncio
+    # entero.
+    #
+    # El gancho es del organizador **porque el anuncio es suyo**. La descripción
+    # del evento está escrita para que alguien decida si va; un anuncio está
+    # escrito para que alguien se detenga. Son dos textos distintos, y obligar a
+    # que sean el mismo hacía que el anuncio sonara a ficha técnica.
+    #
+    # Lo que NO elige es el rótulo «Promocionado», que va siempre y en el mismo
+    # sitio. Ahí acaba lo que se compra.
+    #
+    # 140 caracteres, y el límite se dice antes de llegar a él y no cuando el
+    # campo deja de aceptar letras. Vacío significa «usa la descripción del
+    # evento», que es lo que hace `recomendar.js`: un gancho en blanco no debe
+    # tapar la descripción.
+    anuncio_gancho = Column(String(140), nullable=True)
+
+    # Qué imagen se ve en el anuncio. Con una sola imagen por evento no hay entre
+    # qué elegir todavía, así que hoy es casi siempre nulo; se guarda igual porque
+    # el día que un evento tenga varias, esta columna es la respuesta y no hay que
+    # migrar nada.
+    anuncio_imagen = Column(String(500), nullable=True)
+
     # Borrado suave: cuándo lo dio de baja el organizador. NULL = vigente.
     #
     # Es una fecha y no un booleano porque un booleano solo dice "sí"; la fecha

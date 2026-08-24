@@ -1,0 +1,62 @@
+/*
+ * Lo que esta pantalla añade al `va__promo` del prototipo.
+ *
+ * ------------------------------------------------------------------------
+ * Por qué en su propio archivo y no en `carcasa.css`
+ * ------------------------------------------------------------------------
+ * Porque `carcasa/carcasa.css` es el `vista-app.css` del prototipo **verbatim**,
+ * y eso ha valido la pena: cuando algo no encaja se puede comparar con el
+ * original línea por línea en vez de discutir si lo cambiamos nosotros. Lo que
+ * divergimos vive aparte y con su razón escrita.
+ *
+ * ------------------------------------------------------------------------
+ * Qué diverge, y por qué hacía falta
+ * ------------------------------------------------------------------------
+ * En el prototipo la fila era un `<label>` con un casillero: promocionar era un
+ * interruptor. Aquí es una compra de verdad —con su 402 y su precio— así que la
+ * fila lleva un botón, y con la promoción puesta lleva el rótulo más un «Quitar».
+ *
+ * Y ahí está el problema: `.va__promo-fila > span` es `display: flex;
+ * flex-direction: column`, pensado para el par nombre/fecha. Metiendo el rótulo y
+ * el botón en un segundo `<span>`, **se apilarían en vertical** — que es
+ * exactamente el fallo que el prototipo documenta en otros tres sitios: «este
+ * bloque es `display: flex`, así que cada elemento inline se vuelve una columna
+ * propia».
+ *
+ * Se resuelve con un `<div>` y no un `<span>`, para que la regla del prototipo no
+ * aplique, más su propio `flex-direction: row`.
+ */
+
+.va__promo-fila-acciones {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--ev-space-2);
+  /* A la derecha, separado del nombre. Es la acción de la fila y va donde se
+     buscan las acciones. */
+  margin-left: auto;
+  /* Sin encogerse: el rótulo «Promocionado» partido en dos líneas al lado de un
+     botón se lee como un error de maquetación. */
+  flex-shrink: 0;
+}
+
+/*
+ * El cursor de mano de `.va__promo-fila` venía de ser un `<label>`: pulsar en
+ * cualquier parte de la fila marcaba el casillero. Aquí la fila no es pulsable
+ * —lo pulsable son sus botones— y una mano sobre algo que no responde promete
+ * una acción que no existe.
+ */
+.va__promo-bloque .va__promo-fila {
+  cursor: default;
+}
+
+/*
+ * `.va__promo-anuncio` lleva en el prototipo un `margin-left` de
+ * `calc(space-3 + 1rem)`, y ese `1rem` era el ancho del casillero: el anuncio
+ * quedaba alineado con el texto de la fila, no con su borde.
+ *
+ * Sin casillero la sangría ya no alinea con nada, pero se conserva: sigue
+ * diciendo «esto pertenece a la fila de arriba», que es lo que hacía falta de
+ * ella. Cambiarla a cero pegaría el anuncio al borde y las dos cosas se leerían
+ * como hermanas en vez de como una dentro de otra.
+ */
