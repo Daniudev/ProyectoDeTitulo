@@ -65,6 +65,21 @@ const Sugerencia = ({ opcion, onElegir }) => (
   </button>
 )
 
+/**
+ * Los tipos de permiso, con el nombre que se lee en la pantalla.
+ *
+ * Las claves son las del backend (`models/event_document.py`). `otro` existe
+ * porque la realidad chilena no cabe en tres casillas —hay corporaciones
+ * culturales, comodatos, autorizaciones de Bienes Nacionales— y sin esa salida la
+ * gente elegiría el que menos se parece y quien revisa lo leería mal.
+ */
+const NOMBRE_DEL_TIPO = {
+  municipal: 'Certificado de la municipalidad',
+  arriendo: 'Contrato de arriendo del recinto',
+  junta_de_vecinos: 'Permiso de la junta de vecinos',
+  otro: 'Otro documento',
+}
+
 /** Un formulario en blanco. Fuera del componente para poder comparar contra él. */
 const VACIO = {
   nombre: '',
@@ -199,10 +214,21 @@ const CrearEvento = ({
   avisoDeImagen = null,
   onSubirImagenes,
   onQuitarImagen,
+  /*
+   * El permiso del lugar. Ver la nota de su bloque: responde una pregunta distinta
+   * de la que responde el RUT de la cuenta, y sin él el evento no se puede
+   * entregar a revisión.
+   */
+  documentos = [],
+  subiendoDocumento = false,
+  avisoDeDocumento = null,
+  onSubirDocumento,
+  onQuitarDocumento,
 }) => {
   const editando = Boolean(evento)
 
   const [paso, setPaso] = useState(editando ? 'detalles' : 'buscar')
+  const [tipoDeDocumento, setTipoDeDocumento] = useState('municipal')
   const [texto, setTexto] = useState(editando ? (evento.location ?? '') : '')
   const [delMapa, setDelMapa] = useState([])
   const [buscando, setBuscando] = useState(false)
@@ -953,30 +979,128 @@ const CrearEvento = ({
               )}
             </fieldset>
 
-            {/* --------------------------------------------- acreditación */}
+            {/* ------------------------------------------- el permiso del lugar */}
             {/*
-              El documento de acreditación **tampoco se porta aquí**, y esta vez
-              porque en este proyecto ya está resuelto en otro sitio y mejor.
+              El permiso vuelve, y con la razón corregida.
+              ------------------------------------------------------------------
+              Lo quité al portar el formulario diciendo que «la acreditación es de
+              la cuenta y ya se aprobó». Estaba equivocado, y Daniel lo señaló:
+              **son dos validaciones distintas que responden preguntas distintas.**
 
-              En el prototipo se pedía por evento porque no había registro de
-              organizadores: cada publicación tenía que justificarse sola. Aquí la
-              acreditación es de la **cuenta**: se pide una vez en el paso 2 de
-              «Crear cuenta» —con el RUT, el teléfono y qué organizan—, un
-              administrador la aprueba con `POST /api/users/{id}/acreditar`, y
-              `require_organizador_acreditado` es lo que deja llegar a este
-              formulario.
+              El RUT y los antecedentes de la cuenta responden «¿esta persona o
+              empresa existe legalmente?». Esto responde «¿puede hacer **este**
+              evento en **ese** lugar?», y esa no la contesta un RUT: la contesta
+              el contrato de arriendo del recinto, el certificado de la
+              municipalidad, o el permiso de la junta de vecinos si el evento es
+              gratuito.
 
-              O sea que quien está leyendo esto **ya fue aprobado**. Volver a
-              pedirle el papel por cada evento es pedirle otra vez lo que ya
-              entregó, y su propio comentario del prototipo ya avisaba de ese
-              coste: «exigirlo otra vez convertiría corregir una errata en la
-              descripción en "busca el PDF de la municipalidad"».
-
-              Lo que el prototipo sí quería y aquí queda pendiente es el permiso
-              **de este evento concreto** —el que cambia si el evento se muda de
-              día o de lugar—. Eso necesita almacenamiento de archivos, igual que
-              las imágenes, y va con ellas.
+              Sin ella, un organizador acreditado puede anunciar un evento donde se
+              le antoje — y el daño no es abstracto: alguien va, no hay nada, y el
+              riesgo lo corrió quien confió en la plataforma.
             */}
+            <fieldset
+              className={`ev-crear__cuando${editando ? '' : ' ev-crear__cuando--obligatorio'}`}
+            >
+              <legend>
+                Permiso del lugar
+                {documentos.length > 0 ? (
+                  <Badge variant="success" icon="check-lg">
+                    {documentos.length}
+                    {documentos.length === 1 ? ' adjunto' : ' adjuntos'}
+                  </Badge>
+                ) : (
+                  <Badge variant="warning" icon="asterisk">
+                    Obligatorio
+                  </Badge>
+                )}
+              </legend>
+
+              <p className="ev-crear__ayuda">
+                El contrato de arriendo del recinto, el certificado de la
+                municipalidad, o el permiso de la junta de vecinos si el evento es
+                gratuito. Es lo que se revisa antes de publicar, y es lo que evita
+                que se anuncien eventos que no van a ocurrir.
+              </p>
+
+              {/*
+                Igual que con las imágenes: hasta que el evento exista no hay `id`
+                al que subir un archivo. Al crear se dice y al editar se sube.
+              */}
+              {editando ? (
+                <>
+                  {documentos.map((doc) => (
+                    <div className="ev-crear__documento" key={doc.id}>
+                      <i className="bi bi-file-earmark-check-fill" aria-hidden="true" />
+                      <span className="ev-crear__sugerencia-cuerpo">
+                        <span className="ev-crear__sugerencia-nombre">
+                          {doc.nombre_original}
+                        </span>
+                        <span className="ev-crear__elegida-dir">
+                          {NOMBRE_DEL_TIPO[doc.tipo] ?? doc.tipo}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className="ev-crear__quitar"
+                        onClick={() => onQuitarDocumento?.(doc)}
+                        aria-label={`Quitar ${doc.nombre_original}`}
+                      >
+                        <i className="bi bi-x" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {/* El tipo se declara y no se deduce del archivo: un PDF no dice
+                      si es un contrato o un certificado municipal, y quien revisa
+                      la cola necesita saberlo antes de abrirlo. */}
+                  <label className="ev-punto__campo">
+                    <span>Qué documento es</span>
+                    <select
+                      value={tipoDeDocumento}
+                      onChange={(e) => setTipoDeDocumento(e.target.value)}
+                    >
+                      {Object.entries(NOMBRE_DEL_TIPO).map(([clave, nombre]) => (
+                        <option key={clave} value={clave}>
+                          {nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="ev-crear__soltar ev-crear__soltar--pide">
+                    <input
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png,image/webp,image/avif"
+                      onChange={(e) => {
+                        onSubirDocumento?.(e.target.files?.[0], tipoDeDocumento)
+                        e.target.value = ''
+                      }}
+                    />
+                    <i className="bi bi-file-earmark-arrow-up" aria-hidden="true" />
+                    <span>
+                      {subiendoDocumento ? 'Subiendo…' : 'Subir el documento'}
+                      <span className="ev-crear__elegida-dir">
+                        PDF o imagen, hasta 4 MB
+                      </span>
+                    </span>
+                  </label>
+
+                  {avisoDeDocumento && (
+                    <p className="ev-resenas__aviso" role="alert">
+                      <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                      <span>{avisoDeDocumento}</span>
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="ev-crear__ayuda">
+                  <i className="bi bi-info-circle" aria-hidden="true" />
+                  Se adjunta en cuanto el evento esté creado, desde «Mis eventos».
+                  Hasta entonces queda como borrador y no se ve en el mapa.
+                </p>
+              )}
+            </fieldset>
+
           </>
         )}
 
@@ -1018,35 +1142,45 @@ const CrearEvento = ({
                   </strong>
                 </li>
                 <li>
-                  <span>Acreditación</span>
-                  {/* De la cuenta y no del evento: se aprobó una vez y por eso se
-                      llegó hasta aquí. Se dice para que nadie la busque. */}
-                  <strong>tu cuenta ya está acreditada</strong>
+                  <span>Permiso del lugar</span>
+                  <strong>
+                    {documentos.length === 0
+                      ? 'falta adjuntarlo'
+                      : `${documentos.length} adjunto${documentos.length === 1 ? '' : 's'}`}
+                  </strong>
                 </li>
               </ul>
             </div>
 
             {/*
-              El plazo, **dicho antes de enviar y no después**. Es lo que evita la
-              pregunta «¿por qué no se ve mi evento?» al día siguiente: quien
-              publica ya sabe que hay una revisión humana por delante. Y por eso el
-              botón dice «Enviar a revisión» y no «Publicar»: publicar es lo que
-              hará otra persona si el documento cuadra.
+              Lo que va a pasar, **dicho antes de pulsar y no después**. Es lo que
+              evita la pregunta «¿por qué no se ve mi evento?» al día siguiente.
+
+              Y dice lo que de verdad ocurre, que no es lo que decía el prototipo.
+              Allí crear entregaba a revisión directamente, porque allí el
+              documento se subía en el mismo formulario. Aquí el archivo se sube
+              contra un `id`, así que el evento se crea **como borrador** primero y
+              se entrega después, desde «Mis eventos».
+
+              Un paso más y es honesto: el evento existe primero, su permiso
+              después, y entregar es un acto propio y no un efecto secundario de
+              guardar.
             */}
             <p className="ev-crear__plazo">
               <i className="bi bi-clock-history" aria-hidden="true" />
               {editando ? (
                 <span>
-                  <strong>Los cambios se guardan al momento</strong>, sin pasar otra
-                  vez por revisión: el evento ya está aprobado. Si has subido un
-                  documento nuevo, ese sí lo mira alguien.
+                  <strong>Los cambios se guardan al momento.</strong> Pero cambiar la{' '}
+                  <strong>fecha</strong> o el <strong>lugar</strong> devuelve el
+                  evento a revisión: el permiso que aprobamos era para ese lugar y
+                  esa fecha, así que deja de cubrirlo. Corregir el texto, el precio
+                  o el aforo no lo mueve del mapa.
                 </span>
               ) : (
                 <span>
-                  <strong>Tu evento no se publica al instante.</strong> Alguien revisa
-                  el documento de acreditación y te responde en{' '}
-                  <strong>2 a 5 días hábiles</strong> si queda publicado o no. Mientras
-                  dure, lo verás como «en revisión» en tu panel.
+                  <strong>Se crea como borrador y no se publica todavía.</strong>{' '}
+                  Desde «Mis eventos» le adjuntas el permiso del lugar y lo envías a
+                  revisión; alguien lo mira y te responde si queda publicado o no.
                 </span>
               )}
             </p>
@@ -1164,12 +1298,12 @@ const CrearEvento = ({
               ) : (
                 <Button
                   variant="accent"
-                  icon="send"
+                  icon="file-earmark-plus"
                   loading={guardando}
                   disabled={guardando}
                   onClick={() => onPublicar?.({ evento: armado })}
                 >
-                  Enviar a revisión
+                  Crear el borrador
                 </Button>
               )}
             </div>

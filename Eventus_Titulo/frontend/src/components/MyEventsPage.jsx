@@ -10,7 +10,35 @@ import { cuando, yaPaso } from '../eventos'
 import { paraElMapa } from '../mapa/adaptador'
 import Modal from '../ui/Modal'
 
-const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged, onEditar }) => {
+/**
+ * Cómo se lee cada estado de la revisión.
+ *
+ * `publicado` **no está**, y es a propósito: es lo esperado, así que no lleva
+ * distintivo. Un distintivo en las filas que están bien deja de significar nada;
+ * el que importa es el que se sale de lo normal.
+ */
+const ESTADOS = {
+  borrador: {
+    titulo: 'Borrador',
+    variante: 'neutral',
+    icono: 'file-earmark',
+  },
+  en_revision: {
+    titulo: 'En revisión',
+    variante: 'warning',
+    icono: 'hourglass-split',
+  },
+  rechazado: {
+    titulo: 'Rechazado',
+    variante: 'danger',
+    icono: 'x-circle',
+  },
+}
+
+const MyEventsPage = ({
+  isOpen, onClose, categories, onEventsChanged, onEditar,
+  onEnviarARevision, avisoDeRevision,
+}) => {
   const { authenticatedFetch } = useAuth()
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
@@ -154,6 +182,18 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged, onEditar }
                 miran. En una lista sola quedaban mezclados por fecha.
               */
               <>
+                {/*
+                  El rechazo del servidor al entregar. Lleva dentro qué falta —el
+                  permiso del lugar, casi siempre— así que es justo lo que hace
+                  falta leer aquí.
+                */}
+                {avisoDeRevision && (
+                  <p className="ev-resenas__aviso" role="alert">
+                    <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+                    <span>{avisoDeRevision}</span>
+                  </p>
+                )}
+
                 <section className="ev-perfil__bloque">
                   <p className="ev-perfil__bloque-titulo">Publicados · próximos</p>
                   <div className="ev-perfil__plegado">
@@ -185,10 +225,40 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged, onEditar }
                                   Promocionado
                                 </Badge>
                               )}
+                              {/*
+                                El estado de la revisión, y **es la información
+                                principal de la fila**: para el organizador la
+                                pregunta de esta pantalla no es «qué eventos tengo»
+                                sino «cuál de ellos se está viendo».
+
+                                `publicado` no lleva distintivo. Es lo esperado, y
+                                un distintivo verde en las cinco filas que están
+                                bien deja de significar nada — el que importa es el
+                                que se sale de lo normal.
+                              */}
+                              {ESTADOS[event.estado] && (
+                                <Badge
+                                  variant={ESTADOS[event.estado].variante}
+                                  icon={ESTADOS[event.estado].icono}
+                                >
+                                  {ESTADOS[event.estado].titulo}
+                                </Badge>
+                              )}
                             </span>
                             <span className="ev-perfil__evento-meta">
                               {cuando(event)} · {event.location}
                             </span>
+                            {/*
+                              El motivo del rechazo, en la fila y no detrás de un
+                              clic: es lo único que dice qué corregir, y esconderlo
+                              hace que se vuelva a entregar lo mismo.
+                            */}
+                            {event.estado === 'rechazado' && event.motivo_rechazo && (
+                              <span className="ev-perfil__evento-meta">
+                                <i className="bi bi-exclamation-circle" aria-hidden="true" />{' '}
+                                {event.motivo_rechazo}
+                              </span>
+                            )}
                           </span>
                           <i className="bi bi-chevron-right" aria-hidden="true" />
                         </button>
@@ -207,6 +277,22 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged, onEditar }
                               corta. */}
                           <i className="bi bi-pencil-square" aria-hidden="true" />
                         </button>
+                        {/*
+                          Entregar a revisión. Solo en borrador y en rechazado:
+                          desde publicado no hay nada que entregar, y desde
+                          «en revisión» pulsarlo otra vez reiniciaría el plazo.
+                        */}
+                        {(event.estado === 'borrador' || event.estado === 'rechazado') && (
+                          <button
+                            type="button"
+                            className="ev-panel__fila-accion"
+                            onClick={() => onEnviarARevision?.(event)}
+                            aria-label={`Enviar ${event.name} a revisión`}
+                            title="Enviar a revisión"
+                          >
+                            <i className="bi bi-send" aria-hidden="true" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="ev-panel__fila-accion"

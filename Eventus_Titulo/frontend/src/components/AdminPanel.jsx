@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
 import { Cargando } from '../marca'
+import { conOrigen } from '../mapa/adaptador'
 import Button from '../ui/Button'
 import Card, { CardBody } from '../ui/Card'
 import Modal from '../ui/Modal'
@@ -14,7 +15,7 @@ const TYPE_LABELS = {
   otro:        'Otro',
 }
 
-const AdminPanel = ({ isOpen, onClose }) => {
+const AdminPanel = ({ isOpen, onClose, pendientes = [], onResolver }) => {
   const { authenticatedFetch } = useAuth()
   const [tickets, setTickets] = useState([])
   const [total, setTotal] = useState(0)
@@ -116,6 +117,87 @@ const AdminPanel = ({ isOpen, onClose }) => {
               </div>
             ) : (
               <>
+                {/* ------------------------------------------ la cola de eventos */}
+                {/*
+                  Va **arriba de los incidentes**, y el orden es la decisión: un
+                  evento esperando revisión es alguien que no puede trabajar, y
+                  además tiene fecha — cada día que espera es un día menos de
+                  promoción para un evento que quizá sea la semana que viene. Un
+                  incidente reportado no caduca igual.
+
+                  Y no se enseña vacía: sin nada en la cola, esta sección
+                  desaparece. Una sección permanentemente vacía en la primera
+                  posición entrena a no mirar ahí.
+                */}
+                {pendientes.length > 0 && (
+                  <section className="ev-perfil__bloque mb-4">
+                    <p className="ev-perfil__bloque-titulo">
+                      Eventos esperando revisión
+                      <span className="ev-perfil__cuenta">{pendientes.length}</span>
+                    </p>
+                    <p className="ev-crear__ayuda">
+                      Lo que se revisa es el <strong>permiso del lugar</strong>: que
+                      el documento corresponda a ese recinto y a esa fecha. El RUT
+                      del organizador ya se comprobó al acreditarlo.
+                    </p>
+
+                    <div className="ev-perfil__plegado">
+                      {pendientes.map((ev) => (
+                        <div className="ev-crear__documento" key={ev.id}>
+                          <span className="ev-crear__sugerencia-cuerpo">
+                            <span className="ev-crear__sugerencia-nombre">{ev.name}</span>
+                            <span className="ev-crear__elegida-dir">
+                              {ev.location} · {new Date(ev.date).toLocaleDateString('es-CL', {
+                                day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
+                              })}
+                              {' · '}
+                              {ev.organizer?.organization_name || ev.organizer?.username}
+                            </span>
+                            {/* Los documentos, con su tipo y para abrirlos. Sin
+                                poder abrirlos, aprobar sería firmar a ciegas. */}
+                            <span className="ev-crear__elegida-dir">
+                              {(ev.documentos ?? []).length === 0 ? (
+                                <em>sin documentos — no debería estar aquí</em>
+                              ) : (
+                                (ev.documentos ?? []).map((d) => (
+                                  <a
+                                    key={d.id}
+                                    href={conOrigen(d.url)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="ev-eval__enlace me-2"
+                                  >
+                                    <i className="bi bi-file-earmark-text" aria-hidden="true" />{' '}
+                                    {d.nombre_original}
+                                  </a>
+                                ))
+                              )}
+                            </span>
+                          </span>
+                          <span className="d-flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="accent"
+                              icon="check-lg"
+                              onClick={() => onResolver?.(ev, true)}
+                            >
+                              Aprobar
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              icon="x-lg"
+                              onClick={() => onResolver?.(ev, false)}
+                            >
+                              Rechazar
+                            </Button>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {/* Stats */}
                 <div className="row g-3 mb-4">
                   {[

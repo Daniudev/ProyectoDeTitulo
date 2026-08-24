@@ -360,6 +360,13 @@ function App() {
    * `GET /api/events/{id}/imagenes` devuelve `limite` junto con la lista.
    */
   const [imagenes, setImagenes] = useState({ imagenes: [], limite: 1 })
+  // Los permisos del evento en edición, y qué pasa al entregarlo.
+  const [documentos, setDocumentos] = useState([])
+  const [subiendoDocumento, setSubiendoDocumento] = useState(false)
+  const [avisoDeDocumento, setAvisoDeDocumento] = useState(null)
+  const [avisoDeRevision, setAvisoDeRevision] = useState(null)
+  // La cola de revisión del administrador.
+  const [pendientes, setPendientes] = useState([])
   const [subiendoImagen, setSubiendoImagen] = useState(false)
   const [avisoDeImagen, setAvisoDeImagen] = useState(null)
 
@@ -504,6 +511,7 @@ function App() {
   useEffect(() => {
     if (activeOverlay === 'savedEvents') cargarGuardados()
     if (activeOverlay === 'reportIncident') cargarMisTickets()
+    if (activeOverlay === 'adminPanel') cargarPendientes()
     if (activeOverlay === 'promocionar') {
       setEstadosDePromo({})
       setAvisosDePromo({})
@@ -945,6 +953,152 @@ function App() {
       })
     } catch (error) {
       console.error('Error cargando las imágenes:', error)
+    }
+  }
+
+  /** La cola de revisión. Solo la pide un administrador. */
+  const cargarPendientes = async () => {
+    if (!user?.is_admin) { setPendientes([]); return }
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/events/pendientes`)
+      if (r.ok) setPendientes(await r.json())
+    } catch (error) {
+      console.error('Error cargando la cola de revisión:', error)
+    }
+  }
+
+  /**
+   * Aprobar o rechazar un evento de la cola.
+   *
+   * El motivo se pide con `prompt` y **no es lo definitivo**: es provisional hasta
+   * que el panel de administración se porte con el diseño del prototipo, y está
+   * escrito así para que se vea que falta. Lo que no es provisional es que el
+   * motivo sea obligatorio — sin él, quien recibe el rechazo vuelve a entregar lo
+   * mismo, y eso lo comprueba el servidor además de esta pantalla.
+   */
+  const resolverRevision = async (evento, aprobado) => {
+    let motivo = null
+    if (!aprobado) {
+      // eslint-disable-next-line no-alert
+      motivo = window.prompt(
+        `¿Por qué se rechaza «${evento.name}»?\n\nEs lo que va a leer quien lo entregó, así que dile qué corregir.`,
+      )
+      if (motivo == null) return
+    }
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/events/${evento.id}/resolver`, {
+        method: 'POST',
+        body: JSON.stringify({ aprobado, motivo }),
+      })
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        // eslint-disable-next-line no-alert
+        window.alert(typeof d.detail === 'string' ? d.detail : 'No se pudo resolver.')
+        return
+      }
+      await cargarPendientes()
+      // Aprobar mete el evento en el mapa, así que hay que volver a pedirlo.
+      await loadInitialData()
+    } catch (error) {
+      console.error('Error resolviendo la revisión:', error)
+    }
+  }
+
+  /** Los permisos del evento en edición. */
+  const cargarDocumentos = async (eventoId) => {
+    if (!eventoId) { setDocumentos([]); return }
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/events/${eventoId}/documentos`)
+      if (r.ok) setDocumentos(await r.json())
+    } catch (error) {
+      console.error('Error cargando los documentos:', error)
+    }
+  }
+
+  /**
+   * Subir un permiso.
+   *
+   * `FormData` y `fetch` pelado por lo mismo que las imágenes:
+   * `authenticatedFetch` pone `Content-Type: application/json`, y con `FormData`
+   * eso rompe la petición — el navegador tiene que poner él el
+   * `multipart/form-data` con su boundary, que solo él conoce.
+   */
+  const subirDocumento = async (archivo, tipo) => {
+    if (!editando || !archivo) return
+    setSubiendoDocumento(true)
+    setAvisoDeDocumento(null)
+    try {
+      const cuerpo = new FormData()
+      cuerpo.append('archivo', archivo)
+      cuerpo.append('tipo', tipo)
+      const r = await fetch(`${API_BASE}/events/${editando.id}/documentos`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: cuerpo,
+      })
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        setAvisoDeDocumento(
+          typeof d.detail === 'string' ? d.detail : 'No se pudo subir el documento.',
+        )
+        return
+      }
+      await cargarDocumentos(editando.id)
+    } catch (error) {
+      console.error('Error subiendo el documento:', error)
+      setAvisoDeDocumento('No se pudo conectar.')
+    } finally {
+      setSubiendoDocumento(false)
+    }
+  }
+
+  const quitarDocumento = async (doc) => {
+    if (!editando) return
+    setAvisoDeDocumento(null)
+    try {
+      const r = await authenticatedFetch(
+        `${API_BASE}/events/${editando.id}/documentos/${doc.id}`,
+        { method: 'DELETE' },
+      )
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        setAvisoDeDocumento(
+          typeof d.detail === 'string' ? d.detail : 'No se pudo quitar el documento.',
+        )
+        return
+      }
+      await cargarDocumentos(editando.id)
+    } catch (error) {
+      console.error('Error quitando el documento:', error)
+      setAvisoDeDocumento('No se pudo conectar.')
+    }
+  }
+
+  /**
+   * Entregar un evento a revisión.
+   *
+   * El 400 de «falta el permiso» **lleva dentro qué documento hace falta**, así que
+   * se escribe en la pantalla: es exactamente lo que esa persona necesita leer y es
+   * el momento en que lo necesita.
+   */
+  const enviarARevision = async (evento) => {
+    setAvisoDeRevision(null)
+    try {
+      const r = await authenticatedFetch(
+        `${API_BASE}/events/${evento.id}/enviar-a-revision`,
+        { method: 'POST' },
+      )
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        setAvisoDeRevision(
+          typeof d.detail === 'string' ? d.detail : 'No se pudo enviar a revisión.',
+        )
+        return
+      }
+      await loadInitialData()
+    } catch (error) {
+      console.error('Error enviando a revisión:', error)
+      setAvisoDeRevision('No se pudo conectar.')
     }
   }
 
@@ -1612,7 +1766,9 @@ function App() {
               setPinPropuesto(null)
               setAvisoDeCrear(null)
               setAvisoDeImagen(null)
+              setAvisoDeDocumento(null)
               setImagenes({ imagenes: [], limite: 1 })
+              setDocumentos([])
             }}
             aviso={avisoDeCrear}
             guardando={guardandoEvento}
@@ -1622,6 +1778,11 @@ function App() {
             avisoDeImagen={avisoDeImagen}
             onSubirImagenes={subirImagenes}
             onQuitarImagen={quitarImagen}
+            documentos={documentos}
+            subiendoDocumento={subiendoDocumento}
+            avisoDeDocumento={avisoDeDocumento}
+            onSubirDocumento={subirDocumento}
+            onQuitarDocumento={quitarDocumento}
           />
         </aside>
       )}
@@ -1632,11 +1793,15 @@ function App() {
         /* Editar abre el mismo formulario que crear, no un editor aparte. Y
            entra directo en «Detalles»: el lugar ya está elegido, y hacer que se
            busque otra vez sería pedir que se repita una decisión ya tomada. */
+        onEnviarARevision={enviarARevision}
+        avisoDeRevision={avisoDeRevision}
         onEditar={(evento) => {
           closeOverlay()
           setEditando(unoParaElPrototipo(evento, categories))
           setAvisoDeImagen(null)
+          setAvisoDeDocumento(null)
           cargarImagenes(evento.id)
+          cargarDocumentos(evento.id)
         }}
         categories={categories}
         onEventsChanged={loadInitialData}
@@ -1697,6 +1862,8 @@ function App() {
       <AdminPanel
         isOpen={activeOverlay === 'adminPanel'}
         onClose={closeOverlay}
+        pendientes={pendientes}
+        onResolver={resolverRevision}
       />
     </div>
   )
