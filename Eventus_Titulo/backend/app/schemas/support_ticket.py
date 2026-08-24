@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
 from datetime import datetime
 from enum import Enum
@@ -9,6 +9,23 @@ class TicketTypeEnum(str, Enum):
     INAPPROPRIATE = "inapropiado"
     TECHNICAL = "tecnico"
     OTHER = "otro"
+    # Quinto tipo, añadido al portar la pantalla de entrar.
+    #
+    # `Entrar.jsx` abre un ticket cuando alguien dice «no puedo entrar», y ese
+    # caso no cabía en ninguno de los cuatro: no es fraude, no es contenido
+    # inapropiado, y llamarlo «técnico» lo mete en el mismo cajón que «el mapa no
+    # carga» — que es un problema de la app, mientras esto es un problema de una
+    # cuenta concreta y se resuelve de otra forma.
+    #
+    # Sin esto el ticket salía con 422: el formulario existía y el enum no lo
+    # aceptaba.
+    #
+    # Prioridad media y no alta, con la razón del prototipo: bloquea del todo a
+    # quien le pasa, pero arriba están fraude y contenido inapropiado, que
+    # protegen a un tercero de perder dinero o de que le publiquen algo encima y
+    # empeoran cada hora que pasan sin tocar. Un problema de acceso afecta a una
+    # persona y no empeora. Con todo alto no hay nada alto.
+    ACCESS = "acceso"
 
 class TicketPriorityEnum(str, Enum):
     LOW = "low"
@@ -26,6 +43,27 @@ class SupportTicketCreate(SupportTicketBase):
     """Schema para crear un ticket de soporte"""
     pass
 
+
+class TicketDeAcceso(BaseModel):
+    """
+    «No puedo entrar»: el único ticket que **no pide cuenta**.
+
+    Y no es una excepción cómoda, es la única forma de que sirva. Quien no puede
+    entrar en su cuenta no puede abrir un ticket con su cuenta; exigirle sesión es
+    pedirle justo lo que ha venido a decir que no tiene.
+
+    Los demás tipos siguen exigiéndola, y la razón es la contraria: un reporte
+    anónimo de un evento se puede usar para molestar a quien organiza. Un ticket
+    de acceso **no acusa a nadie**, así que aquí el anonimato no cuesta nada.
+
+    No lleva `ticket_type` ni `priority`: los pone el servidor. Si viajaran en el
+    cuerpo, esta ruta sin autenticar sería la puerta para crear un ticket de
+    cualquier tipo y con prioridad alta sin tener cuenta.
+    """
+    # El correo donde contestar. Es lo que hace que el ticket sirva para algo.
+    contacto: EmailStr
+    descripcion: str = Field(..., min_length=20, max_length=2000)
+
 class SupportTicketUpdate(BaseModel):
     """Schema para actualizar un ticket de soporte"""
     subject: Optional[str] = Field(None, min_length=5, max_length=200)
@@ -36,7 +74,9 @@ class SupportTicketUpdate(BaseModel):
 class SupportTicketResponse(SupportTicketBase):
     """Schema de respuesta para tickets de soporte"""
     id: int
-    user_id: int
+    # Opcional: un ticket de acceso no tiene cuenta detrás. Ver `TicketDeAcceso`.
+    user_id: Optional[int] = None
+    contacto: Optional[str] = None
     resolved: bool
     created_at: FechaUTC
     resolved_at: FechaUTCOpcional

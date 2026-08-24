@@ -53,13 +53,12 @@ import MapaPortado from './mapa/MapaPortado'
 import { Guardados, haceCuanto } from './eventos'
 import { BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
+import Entrar from './cuenta/Entrar'
 import ConfirmModal from './components/ConfirmModal'
 import { comentariosParaElPrototipo, paraElMapa, resenasParaElPrototipo } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
 import EventCard from './components/EventCard'
 import SavedEvents from './components/SavedEvents'
-import LoginModal from './components/LoginModal'
-import RegisterModal from './components/RegisterModal'
 import ProfileModal from './components/ProfileModal'
 import CreateEventModal from './components/CreateEventModal'
 import MyEventsPage from './components/MyEventsPage'
@@ -75,7 +74,10 @@ import { Cargando, Logo } from './marca'
 
 function App() {
   // Contexto de autenticación
-  const { user, isAuthenticated, sesionCaducada, limpiarSesionCaducada, logout, authenticatedFetch } = useAuth()
+  const {
+    user, isAuthenticated, sesionCaducada, limpiarSesionCaducada, logout,
+    authenticatedFetch, login, register, becomeOrganizer,
+  } = useAuth()
   // Contexto de tema
   /*
    * El tema del prototipo: tres estados y no dos.
@@ -260,6 +262,19 @@ function App() {
   }
   // A qué evento enfocar el mapa cuando se pulsa «ver en el mapa» de la tira.
   const [enfoqueMapa, setEnfoqueMapa] = useState(null)
+
+  /*
+   * La pantalla de entrar del prototipo: en qué paso está, qué dijo el servidor
+   * cuando dijo no, y si hay algo en vuelo.
+   *
+   * El paso vive **aquí y no dentro de `Entrar`** porque el componente no se
+   * desmonta al cambiar de paso, y eso es lo que hace que lo escrito en el paso 1
+   * siga estando al volver del paso 2. Con el estado dentro, «volver a tus datos»
+   * sería «rellenarlo otra vez».
+   */
+  const [pasoDeEntrar, setPasoDeEntrar] = useState('entrar')
+  const [errorDeEntrar, setErrorDeEntrar] = useState(null)
+  const [entrando, setEntrando] = useState(false)
 
   // Overlay activo: solo uno puede estar abierto a la vez (menú, tarjeta de
   // evento o cualquiera de los modales). Abrir uno cierra automáticamente
@@ -492,6 +507,89 @@ function App() {
     } catch (error) {
       console.error('Error enviando la reseña:', error)
       setAvisoResena('No se pudo guardar la reseña.')
+    }
+  }
+
+  /**
+   * Entrar o crear la cuenta, según el paso.
+   *
+   * Tres caminos y uno de ellos son dos peticiones:
+   *
+   *   entrar        → POST /users/login
+   *   crear         → POST /users/register, y después login para dejar la sesión
+   *                   hecha: registrarse y quedarse fuera no tiene sentido
+   *   organizacion  → los dos de arriba, y luego POST /users/become-organizer
+   *
+   * El orden del tercero importa. `become-organizer` pide token, así que **no se
+   * puede pedir la acreditación antes de tener sesión**: primero se crea la
+   * cuenta, luego se entra, y solo entonces se manda el formulario de la
+   * organización. Si esto último falla, la cuenta ya existe y la sesión está
+   * hecha — que es la forma correcta de fallar aquí, porque la persona puede
+   * volver a pedirlo desde el menú en vez de haber perdido el registro.
+   */
+  const entrarOCrear = async (via, datos) => {
+    setErrorDeEntrar(null)
+    setEntrando(true)
+    try {
+      if (pasoDeEntrar === 'entrar') {
+        const r = await login(datos.email, datos.password)
+        if (!r.success) { setErrorDeEntrar(r.error); return }
+        closeOverlay()
+        return
+      }
+
+      // Crear. El RUT y el teléfono **no van aquí**: se piden en el paso 2, que
+      // es cuando hacen falta. Ver la nota de `UserCreate` en el backend.
+      const creado = await register({
+        username: datos.username,
+        email: datos.email,
+        first_name: datos.first_name,
+        last_name: datos.last_name,
+        password: datos.password,
+        terms_accepted: datos.terms_accepted,
+      })
+      if (!creado.success) { setErrorDeEntrar(creado.error); return }
+
+      const sesion = await login(datos.email, datos.password)
+      if (!sesion.success) {
+        // Raro pero posible, y hay que decirlo distinto: la cuenta sí se creó.
+        setErrorDeEntrar('Tu cuenta se creó, pero no pudimos iniciar sesión. Prueba a entrar.')
+        setPasoDeEntrar('entrar')
+        return
+      }
+
+      if (!datos.comoOrganizador) { closeOverlay(); return }
+
+      const org = await becomeOrganizer({
+        organization_name: datos.organization_name,
+        organization_type: datos.organization_type,
+        organization_description: datos.organization_description,
+        organization_website: datos.organization_website,
+        rut: datos.rut,
+        phone: datos.phone,
+      })
+      if (!org.success) {
+        setErrorDeEntrar(
+          `Tu cuenta ya está creada y tienes sesión. La solicitud de organizador no se pudo enviar: ${org.error}. Puedes volver a pedirla desde el menú.`,
+        )
+        return
+      }
+      closeOverlay()
+    } finally {
+      setEntrando(false)
+    }
+  }
+
+  /** El ticket de «no puedo entrar»: la única ruta de soporte sin sesión. */
+  const reportarAcceso = async (ticket) => {
+    try {
+      await fetch(`${API_BASE}/support/acceso`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contacto: ticket.contacto, descripcion: ticket.description }),
+      })
+    } catch (error) {
+      console.error('Error abriendo el ticket de acceso:', error)
     }
   }
 
@@ -780,18 +878,42 @@ function App() {
         onRequireLogin={() => openOverlay('login')}
       />
 
-      {/* Modales de autenticación */}
-      <LoginModal
-        isOpen={activeOverlay === 'login'}
-        onClose={closeOverlay}
-        onSwitchToRegister={() => openOverlay('register')}
-      />
+      {/*
+        Entrar y crear cuenta, en la pantalla del prototipo.
 
-      <RegisterModal
-        isOpen={activeOverlay === 'register'}
-        onClose={closeOverlay}
-        onSwitchToLogin={() => openOverlay('login')}
-      />
+        Sustituye a `LoginModal` (107 líneas) y `RegisterModal` (363). No es un
+        cambio de aspecto: el registro de antes levantaba la bandera de
+        organizador y pedía los datos de la organización **después**, en otro
+        modal y en otro momento — una vuelta de más para quien entró justamente a
+        publicar. Aquí el casillero abre el paso 2 en el sitio.
+
+        Va dentro del `aside` de la ficha porque en el prototipo entrar es **una
+        capa más sobre el mapa**: es algo que se hace mientras miras Eventus, no un
+        sitio al que te lleva. Y por eso mismo no puede coexistir con la ficha, así
+        que comparte el mismo embudo de `activeOverlay`.
+      */}
+      {(activeOverlay === 'login' || activeOverlay === 'register') && (
+        <aside className="va__ficha va__ficha--sola" aria-label="Entrar en Eventus">
+          <Entrar
+            paso={activeOverlay === 'register' && pasoDeEntrar === 'entrar' ? 'crear' : pasoDeEntrar}
+            onPaso={(p) => {
+              setErrorDeEntrar(null)
+              setPasoDeEntrar(p)
+              // El menú tiene dos puertas —«Iniciar sesión» y «Registrarse»— y
+              // las dos abren esta misma pantalla. Al cambiar de paso desde
+              // dentro hay que mover también el overlay, o «¿Ya tienes cuenta?»
+              // no haría nada al haber entrado por «Registrarse».
+              if (p === 'entrar') openOverlay('login')
+              if (p === 'crear') openOverlay('register')
+            }}
+            onEntrar={entrarOCrear}
+            onReportarAcceso={reportarAcceso}
+            onCerrar={closeOverlay}
+            error={errorDeEntrar}
+            enviando={entrando}
+          />
+        </aside>
+      )}
 
       {/*
         Los guardados como TIRA al pie del mapa, no como modal.

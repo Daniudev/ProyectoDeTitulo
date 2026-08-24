@@ -10,7 +10,8 @@ from app.schemas.support_ticket import (
     SupportTicketListResponse,
     TicketStatsResponse,
     TicketTypeEnum,
-    TicketPriorityEnum
+    TicketPriorityEnum,
+    TicketDeAcceso,
 )
 from app.services.support_ticket_service import SupportTicketService
 from typing import Optional
@@ -34,11 +35,37 @@ def create_support_ticket(
     # Preparar respuesta con datos del usuario
     response_data = {
         **ticket.__dict__,
-        "user_username": ticket.user.username,
-        "user_email": ticket.user.email
+        "user_username": ticket.user.username if ticket.user else None,
+        "user_email": ticket.user.email if ticket.user else ticket.contacto
     }
     
     return SupportTicketResponse(**response_data)
+
+
+@router.post("/acceso", response_model=SupportTicketResponse, status_code=201)
+def abrir_ticket_de_acceso(
+    datos: TicketDeAcceso,
+    db: Session = Depends(get_db),
+):
+    """
+    «No puedo entrar»: abrir un ticket **sin cuenta**.
+
+    Es la única ruta de soporte sin autenticar, y la razón está en
+    `TicketDeAcceso`: quien no puede entrar no puede abrir un ticket con su
+    cuenta. El resto siguen pidiendo sesión.
+
+    El tipo y la prioridad los pone el servidor y no el cuerpo de la petición. Si
+    llegaran de fuera, esto sería la puerta para crear un ticket de cualquier tipo
+    y con prioridad alta sin tener cuenta — que es la clase de agujero que abre
+    una ruta pública descuidada.
+
+    La respuesta es la misma siempre, exista o no una cuenta con ese correo: aquí
+    no se comprueba y no se dice. Contestar «ese correo no está registrado»
+    convertiría esto en un comprobador de direcciones, que es enumeración de
+    cuentas por la puerta de atrás.
+    """
+    ticket = SupportTicketService.crear_ticket_de_acceso(db, datos)
+    return SupportTicketResponse(**ticket.__dict__)
 
 @router.get("/my/", response_model=SupportTicketListResponse)
 def get_my_tickets(
@@ -56,8 +83,8 @@ def get_my_tickets(
     for ticket in tickets:
         ticket_data = {
             **ticket.__dict__,
-            "user_username": ticket.user.username,
-            "user_email": ticket.user.email
+            "user_username": ticket.user.username if ticket.user else None,
+            "user_email": ticket.user.email if ticket.user else ticket.contacto
         }
         tickets_data.append(SupportTicketResponse(**ticket_data))
     
@@ -71,6 +98,20 @@ def get_my_tickets(
         total_pages=total_pages
     )
 
+# ------------------------------------------------------------------------------
+# `ticket.user` puede ser `None` desde que existe el ticket de acceso.
+#
+# Todas las respuestas de aquí armaban el diccionario con `ticket.user.username`
+# directamente, y un ticket sin cuenta las reventaba todas con un `AttributeError`
+# —o sea un 500 en la bandeja del administrador, provocado por el primer ticket de
+# acceso que llegara—. Comprobado antes de arreglarlo, no supuesto.
+#
+# En `user_email` se pone el `contacto` cuando no hay cuenta, y no `None`: la
+# pregunta que responde ese campo en la bandeja es «a dónde le contesto», y para
+# un ticket de acceso la respuesta es el correo que dejó. Dejarlo vacío haría que
+# el único ticket que se puede abrir sin cuenta fuera el único que no se puede
+# contestar.
+# ------------------------------------------------------------------------------
 @router.get("/admin/", response_model=SupportTicketListResponse)
 def get_all_tickets(
     page: int = Query(1, ge=1, description="Página actual"),
@@ -94,8 +135,8 @@ def get_all_tickets(
     for ticket in tickets:
         ticket_data = {
             **ticket.__dict__,
-            "user_username": ticket.user.username,
-            "user_email": ticket.user.email
+            "user_username": ticket.user.username if ticket.user else None,
+            "user_email": ticket.user.email if ticket.user else ticket.contacto
         }
         tickets_data.append(SupportTicketResponse(**ticket_data))
     
@@ -134,8 +175,8 @@ def get_ticket_detail(
     # Preparar respuesta con datos del usuario
     response_data = {
         **ticket.__dict__,
-        "user_username": ticket.user.username,
-        "user_email": ticket.user.email
+        "user_username": ticket.user.username if ticket.user else None,
+        "user_email": ticket.user.email if ticket.user else ticket.contacto
     }
     
     return SupportTicketResponse(**response_data)
@@ -159,8 +200,8 @@ def update_support_ticket(
     # Preparar respuesta
     response_data = {
         **ticket.__dict__,
-        "user_username": ticket.user.username,
-        "user_email": ticket.user.email
+        "user_username": ticket.user.username if ticket.user else None,
+        "user_email": ticket.user.email if ticket.user else ticket.contacto
     }
     
     return SupportTicketResponse(**response_data)
@@ -182,8 +223,8 @@ def resolve_support_ticket(
     # Preparar respuesta
     response_data = {
         **ticket.__dict__,
-        "user_username": ticket.user.username,
-        "user_email": ticket.user.email
+        "user_username": ticket.user.username if ticket.user else None,
+        "user_email": ticket.user.email if ticket.user else ticket.contacto
     }
     
     return SupportTicketResponse(**response_data)
@@ -206,8 +247,8 @@ def reabrir_ticket(
         raise HTTPException(status_code=404, detail="Ticket no encontrado")
     return SupportTicketResponse(**{
         **ticket.__dict__,
-        "user_username": ticket.user.username,
-        "user_email": ticket.user.email,
+        "user_username": ticket.user.username if ticket.user else None,
+        "user_email": ticket.user.email if ticket.user else ticket.contacto,
     })
 
 

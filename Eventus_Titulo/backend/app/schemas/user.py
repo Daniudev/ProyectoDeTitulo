@@ -19,8 +19,28 @@ class UserBase(BaseModel):
 
 # Esquema para crear usuario (registro)
 class UserCreate(UserBase):
+    """
+    Crear una cuenta.
+
+    El RUT **ya no es obligatorio aquí**, y es un cambio con motivo.
+
+    Estaba en `rut: str`, o sea que toda cuenta nueva tenía que entregar su RUT.
+    Pero la columna es `nullable=True` y `UserBase` ya lo declara opcional: el
+    único que lo exigía era este esquema. Y quien entra a Eventus a mirar el mapa
+    y guardar un evento no tiene por qué dar su número de identidad — no hay nada
+    que hacer con él hasta que esa persona quiera publicar y haya que comprobar
+    quién es. Recogerlo antes es guardar un dato sensible sin uso, que es lo que
+    hay que no hacer.
+
+    Donde sí se pide es en `BecomeOrganizer`, que es el momento en que hace falta,
+    y es exactamente lo que hace el formulario del prototipo: paso 1 sin RUT, paso
+    2 con RUT. Las dos mitades llegaron a lo mismo por separado.
+
+    El validador de formato y de dígito verificador sigue puesto: si llega, tiene
+    que ser un RUT de verdad.
+    """
     password: str
-    rut: str  # Obligatorio solo al crear
+    rut: Optional[str] = None
     terms_accepted: bool = True
 
     @validator('password')
@@ -69,10 +89,49 @@ class UserLogin(BaseModel):
 
 # Esquema para convertir en organizador
 class BecomeOrganizer(BaseModel):
-    organization_name: str
+    """
+    Pedir ser organizador.
+
+    **Aquí no hay campos opcionales, y es la decisión de fondo.** Esto es una
+    solicitud que una persona del equipo tiene que aprobar, y no se puede aprobar
+    lo que no está: un «(opcional)» significaría «llega a la cola sin lo que hace
+    falta para decidir».
+
+    Estaban opcionales `organization_description` y `organization_website`, y el
+    teléfono y el RUT no aparecían. O sea que se podía pedir la acreditación
+    entregando dos campos, y quien tuviera que revisarla no tenía ni cómo llamar
+    ni a quién estaba aprobando.
+
+    Las columnas siguen siendo `nullable=True` en la base, y está bien: un
+    asistente no tiene organización. **Lo obligatorio es el formulario, no la
+    columna.**
+
+    El RUT viene aquí y no en el registro: es el momento en que hace falta. Ver la
+    nota de `UserCreate`.
+    """
+    organization_name: str = Field(..., min_length=2, max_length=100)
     organization_type: str
-    organization_description: Optional[str] = None
-    organization_website: Optional[str] = None
+    organization_description: str = Field(
+        ...,
+        min_length=20,
+        max_length=2000,
+        description="Qué organizan. Por debajo de 20 caracteres no hay nada que leer.",
+    )
+    organization_website: str = Field(
+        ...,
+        min_length=4,
+        max_length=200,
+        description="Un enlace que se pueda abrir, o un @ de Instagram.",
+    )
+    # Cómo dar con quien pide. Sin esto la solicitud no se puede resolver.
+    rut: str
+    phone: str = Field(..., min_length=8, max_length=15)
+
+    @validator('rut')
+    def validar_rut(cls, v):
+        # El mismo validador que al crear la cuenta, reutilizado: dos copias de
+        # esto se habrían desincronizado en el primer cambio.
+        return UserCreate.validate_rut(v)
 
 # Esquema para actualizar usuario
 class UserUpdate(BaseModel):

@@ -142,8 +142,41 @@ class UserService:
         user.organization_type = organizer_data.organization_type
         user.organization_description = organizer_data.organization_description
         user.organization_website = organizer_data.organization_website
-        
-        db.commit()
+        # El RUT y el teléfono se guardan aquí porque es aquí donde se piden: el
+        # registro no los recoge. Ver las notas de `UserCreate` y
+        # `BecomeOrganizer`.
+        user.rut = organizer_data.rut
+        user.phone = organizer_data.phone
+
+        try:
+            db.commit()
+        except IntegrityError as e:
+            db.rollback()
+            # `users.rut` es UNIQUE, así que un RUT ya usado por otra cuenta
+            # rompía aquí y salía como **500**. Es un dato que la persona escribió
+            # en el formulario, o sea un conflicto de su petición y no un fallo del
+            # servidor: tiene que poder leerlo y corregirlo.
+            #
+            # 409 y no 400: la petición está bien formada —el RUT es válido y pasa
+            # su dígito verificador—, lo que ocurre es que el estado del mundo ya
+            # tiene ese RUT en otra parte.
+            #
+            # `create_user` ya lo trataba así al registrarse; esto era el mismo
+            # camino sin la misma red.
+            if "rut" in str(e):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Ese RUT ya está registrado en otra cuenta. Si es tuyo y no "
+                        "recuerdas con qué correo entrabas, escríbenos desde "
+                        "«¿No puedes entrar?»."
+                    ),
+                )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No se pudo guardar la solicitud de organizador",
+            )
+
         db.refresh(user)
         return user
     

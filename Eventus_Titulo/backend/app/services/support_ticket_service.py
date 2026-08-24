@@ -32,6 +32,33 @@ class SupportTicketService:
         ).filter(SupportTicket.id == ticket.id).first()
         
         return ticket
+
+    @staticmethod
+    def crear_ticket_de_acceso(db: Session, datos) -> SupportTicket:
+        """
+        El ticket de «no puedo entrar», sin cuenta detrás.
+
+        El tipo y la prioridad **se ponen aquí y no llegan del cliente**: ver la
+        nota de la ruta. Y el asunto también, porque un asunto escrito por quien
+        no puede entrar no ayuda a triar la bandeja, mientras uno fijo agrupa
+        todos estos tickets a la vista.
+
+        `user_id` queda en `None`, que es lo que hizo falta volver nullable en el
+        modelo, y el correo de contacto va en `contacto`: sin él el ticket llega
+        a la bandeja y no hay forma de responderlo.
+        """
+        ticket = SupportTicket(
+            user_id=None,
+            contacto=datos.contacto,
+            ticket_type=TicketType.ACCESS,
+            priority=TicketPriority.MEDIUM,
+            subject="No puedo entrar en mi cuenta",
+            description=datos.descripcion,
+        )
+        db.add(ticket)
+        db.commit()
+        db.refresh(ticket)
+        return ticket
     
     @staticmethod
     def get_user_tickets(db: Session, user_id: int, skip: int = 0, limit: int = 20) -> tuple[list[SupportTicket], int]:
