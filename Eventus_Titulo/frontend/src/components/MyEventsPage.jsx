@@ -5,8 +5,9 @@ import { API_BASE } from '../config'
 import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
+import Badge from '../ui/Badge'
 import Button from '../ui/Button'
-import { TarjetaEvento } from '../eventos'
+import { cuando, yaPaso } from '../eventos'
 import { paraElMapa } from '../mapa/adaptador'
 import Modal from '../ui/Modal'
 
@@ -38,6 +39,21 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
   const eventosParaTarjeta = useMemo(
     () => paraElMapa(events, categories),
     [events, categories],
+  )
+
+  /*
+   * Próximos y ya ocurridos, con la frontera de `formato.js` y no con una
+   * comparación a mano. `yaPaso` mira el **final** del evento —y sin hora de
+   * término, la medianoche de su día—, así que algo que empezó a las 18:00 no
+   * pasa a «ya ocurrió» a las 18:01.
+   */
+  const proximos = useMemo(
+    () => eventosParaTarjeta.filter((e) => !yaPaso(e)),
+    [eventosParaTarjeta],
+  )
+  const pasados = useMemo(
+    () => eventosParaTarjeta.filter((e) => yaPaso(e)),
+    [eventosParaTarjeta],
   )
 
   const loadMyEvents = async () => {
@@ -124,47 +140,121 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
                 <p className="text-muted">Usa "Crear evento" para publicar tu primer evento.</p>
               </div>
             ) : (
-              <div className="row g-3">
-                {eventosParaTarjeta.map(event => (
-                  <div key={event.id} className="col-md-6 col-lg-4">
+              /*
+                Las filas plegadas del prototipo, y no una rejilla de tarjetas.
+                Esto es un cambio de criterio, no un ajuste de contenedor.
+
+                Aquí había `TarjetaEvento` dentro de `col-md-6 col-lg-4`, y estaba
+                mal por los dos lados. `PanelOrganizador.jsx` —que es la pantalla
+                equivalente del prototipo— **no usa la tarjeta** para los eventos
+                propios: usa `ev-panel__fila`, una fila compacta con el nombre, el
+                cuándo y el dónde.
+
+                Y tiene sentido: la tarjeta grande existe para convencer a alguien
+                que no conoce el evento. En «tus eventos» los conoces todos, y lo
+                que hace falta es verlos de un tirón para elegir cuál tocar. Cinco
+                tarjetas con su carrusel son cinco pantallas de scroll para
+                encontrar el que se quiere editar.
+
+                Los eventos se separan en dos bloques —próximos y ya ocurridos—
+                porque no se hace lo mismo con ellos: unos se editan y otros se
+                miran. En una lista sola quedaban mezclados por fecha.
+              */
+              <>
+                <section className="ev-perfil__bloque">
+                  <p className="ev-perfil__bloque-titulo">Publicados · próximos</p>
+                  <div className="ev-perfil__plegado">
+                    {proximos.length === 0 && (
+                      <p className="ev-perfil__zona">Nada por delante ahora mismo.</p>
+                    )}
                     {/*
-                      La tarjeta del prototipo, con el diseño que Daniel quiere.
-                      Sustituye a la que se armaba aquí con `Card` y compañía.
-
-                      `promocionado` sale de `destacado`, que es lo que compra el
-                      plan. El prototipo rotula «Promocionado» con la palabra a
-                      propósito y **no** «Destacado»: lo segundo afirma un mérito
-                      que nadie ha juzgado, y lo primero dice la verdad de por qué
-                      está arriba. Es su regla y se respeta.
-
-                      Los botones de editar y borrar van fuera de la tarjeta: el
-                      componente portado no los tiene porque en el prototipo la
-                      tarjeta es de quien mira, no de quien organiza.
+                      Dos destinos por fila, y por eso la fila **no es un botón**
+                      sino un contenedor con botones dentro: un `<button>` dentro
+                      de otro no es HTML válido y el navegador lo deshace por su
+                      cuenta —el de dentro sale fuera— dejando la fila partida.
                     */}
-                    <TarjetaEvento
-                      evento={event}
-                      promocionado={event.destacado}
-                      registrado
-                      onAbrir={() => setEditingEvent(event)}
-                    />
-                    <div className="d-flex gap-2 mt-2">
-                      <Button size="sm" variant="outline" icon="pencil" className="flex-fill" onClick={() => setEditingEvent(event)}>
-                        Editar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        icon="trash"
-                        className="flex-fill"
-                        loading={deletingId === event.id}
-                        onClick={() => handleDelete(event.id)}
-                      >
-                        Eliminar
-                      </Button>
-                    </div>
+                    {proximos.map((event) => (
+                      <div className="ev-panel__fila" key={event.id}>
+                        <button
+                          type="button"
+                          className="ev-perfil__evento"
+                          onClick={() => setEditingEvent(event)}
+                        >
+                          <span className="ev-perfil__evento-cuerpo">
+                            <span className="ev-perfil__evento-nombre">
+                              {event.name}
+                              {/* «Promocionado» y no «Destacado», con la palabra
+                                  del prototipo: lo segundo afirma un mérito que
+                                  nadie ha juzgado, y lo primero dice la verdad de
+                                  por qué está arriba. */}
+                              {event.destacado && (
+                                <Badge variant="brand" icon="megaphone">
+                                  Promocionado
+                                </Badge>
+                              )}
+                            </span>
+                            <span className="ev-perfil__evento-meta">
+                              {cuando(event)} · {event.location}
+                            </span>
+                          </span>
+                          <i className="bi bi-chevron-right" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="ev-panel__fila-accion"
+                          onClick={() => setEditingEvent(event)}
+                          /* El nombre del evento en la etiqueta: en una lista de
+                             cinco hay cinco lápices, y «editar» a secas no dice
+                             cuál se está pulsando. */
+                          aria-label={`Editar ${event.name}`}
+                          title="Editar"
+                        >
+                          {/* `pencil-square` y no `pencil`: el lápiz a secas es
+                              una punta afilada en diagonal y se lee como algo que
+                              corta. */}
+                          <i className="bi bi-pencil-square" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="ev-panel__fila-accion"
+                          onClick={() => handleDelete(event.id)}
+                          disabled={deletingId === event.id}
+                          aria-label={`Eliminar ${event.name}`}
+                          title="Eliminar"
+                        >
+                          <i className="bi bi-trash" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </section>
+
+                {pasados.length > 0 && (
+                  <section className="ev-perfil__bloque">
+                    <p className="ev-perfil__bloque-titulo">Ya ocurrieron</p>
+                    <div className="ev-perfil__plegado">
+                      {/* Sin lápiz ni papelera: editar la fecha de algo que ya
+                          pasó no arregla nada, y borrarlo se lleva por delante
+                          las reseñas que dejó la gente que fue. Se puede mirar,
+                          que es lo que se hace con el historial. */}
+                      {pasados.map((event) => (
+                        <button
+                          type="button"
+                          className="ev-perfil__evento ev-perfil__evento--pasado"
+                          key={event.id}
+                          onClick={() => setEditingEvent(event)}
+                        >
+                          <span className="ev-perfil__evento-cuerpo">
+                            <span className="ev-perfil__evento-nombre">{event.name}</span>
+                            <span className="ev-perfil__evento-meta">{cuando(event)}</span>
+                          </span>
+                          <i className="bi bi-chevron-right" aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
             )}
           </div>
     </Modal>

@@ -40,6 +40,18 @@
  * `npm run comprobar` corre los dos, y este script es el complemento —lo que un
  * linter no puede saber: que el árbol se monta de verdad— y no la red principal.
  *
+ * Y el linter también tenía un hueco, encontrado el 24 de agosto de 2026 al
+ * reescribir `MyEventsPage`: `no-undef` **no ve el nombre de un elemento JSX**,
+ * porque para espree un `JSXIdentifier` no es una referencia. Un `<Button/>` sin
+ * su import pasaba limpio por el linter y VERDE por aquí, que es literalmente el
+ * fallo de la página en blanco con las dos redes puestas. Se cierra con
+ * `react/jsx-no-undef`, ya activa en `eslint.config.js`.
+ *
+ * El otro agujero se cerró de otra forma: el retorno temprano de `loading` en
+ * `App.jsx` se quitó al portar la portada del prototipo, así que ahora
+ * `renderToString` **sí** recorre el árbol principal. Antes pintaba unos
+ * cientos de caracteres —la pantalla de carga— y ahora unos 4.400.
+ *
  * Tampoco comprueba nada que dependa del navegador: WebGL —o sea que el mapa
  * **pinte**—, el diseño, los estilos, los eventos de ratón, ni las peticiones a
  * la API. Que esto pase en verde significa «los módulos cargan y el árbol se

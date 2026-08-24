@@ -807,6 +807,17 @@ function App() {
         volver, y se retira junto con `MapComponent`.
       */}
       {activeOverlay === 'savedEvents' && (
+        /*
+          El `<section className="va__guardados">` es del prototipo y no es
+          decoración: **es lo que coloca la tira**. `Guardados.jsx` no tiene
+          posición propia —igual que `.ev-card` no tiene ancho propio—, y sin
+          este envoltorio la tira caía en el flujo normal del documento en vez
+          de en el borde inferior sobre el mapa.
+
+          Es el mismo error que tenían las tarjetas dentro de la rejilla de
+          Bootstrap: el componente portado era el correcto y su contenedor no.
+        */
+        <section className="va__guardados" aria-label="Eventos guardados">
         <Guardados
           eventos={guardados}
           onAbrir={abrirFicha}
@@ -831,6 +842,7 @@ function App() {
           onCerrar={closeOverlay}
           onExplorar={closeOverlay}
         />
+        </section>
       )}
 
       <ProfileModal
