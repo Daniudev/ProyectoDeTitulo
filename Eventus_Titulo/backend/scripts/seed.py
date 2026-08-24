@@ -88,8 +88,8 @@ from app.core.time import ZONA_LOCAL, as_aware, desde_local, utcnow
 # Importar todos los modelos para que `Base.metadata` los conozca: sin esto,
 # `create_all` y `drop_all` solo verían las tablas de los modelos importados.
 from app.models import (  # noqa: F401
-    attendance, category, comment, event, like, review, saved_event,
-    support_ticket, user,
+    attendance, category, comment, event, event_document, event_image, like,
+    review, saved_event, support_ticket, user,
 )
 from app.models.attendance import Attendance, CANCELO, DIJO_QUE_IBA
 from app.models.category import Category
@@ -98,6 +98,7 @@ from app.models.like import EventLike
 from app.models.review import Review
 from app.models.saved_event import SavedEvent
 from app.models.user import User
+from scripts import portadas
 
 from scripts.generador import (
     AFOROS, APELLIDOS_ORGANIZADORES_PEQUENOS, BOLSA_DE_FRANJAS,
@@ -254,6 +255,36 @@ def reiniciar_base() -> None:
     Base.metadata.create_all(bind=engine)
 
 
+def portada_de(category_id: int, variante: int) -> str:
+    """
+    La portada que le toca a un evento.
+
+    `RUTAS_DE_PORTADA` la rellena `sembrar()` antes de crear cualquier evento. Si
+    estuviera vacía, esto devuelve `None` y el evento queda sin imagen — que es lo
+    que pasaba antes y lo que este cambio arregla, así que conviene que no falle
+    en silencio: se avisa una vez.
+
+    La variante se elige con el índice y no al azar: es la regla del generador
+    entero. Dos siembras con la misma semilla tienen que dar las mismas portadas,
+    porque si no, dos capturas de pantalla de la misma versión no coinciden.
+    """
+    rutas = RUTAS_DE_PORTADA.get(category_id)
+    if not rutas:
+        global _AVISADO_SIN_PORTADAS
+        if not _AVISADO_SIN_PORTADAS:
+            print("  AVISO: no hay portadas generadas; los eventos quedan sin imagen")
+            _AVISADO_SIN_PORTADAS = True
+        return None
+    return rutas[variante % len(rutas)]
+
+
+# Se rellena en `sembrar()`. Módulo y no parámetro porque los dos constructores de
+# eventos están a distinta profundidad de llamada, y pasarlo por seis firmas para
+# leerlo en dos sitios es peor que esto.
+RUTAS_DE_PORTADA: dict = {}
+_AVISADO_SIN_PORTADAS = False
+
+
 def sembrar_categorias(db) -> dict[str, Category]:
     """Las 8 categorías. Reconoce por nombre, así que no duplica."""
     existentes = {c.name: c for c in db.query(Category).all()}
@@ -337,6 +368,10 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
             max_attendees=aforo,
             category_id=categorias[nombre_categoria].id,
             organizer_id=organizadora.id,
+            # La portada de su categoría. Ver `scripts/portadas.py`: SVG generado
+            # aquí mismo, sin red y determinista, y por el mismo camino que una
+            # imagen subida de verdad — así si ese camino se rompe, se ve.
+            image_url=portada_de(categorias[nombre_categoria].id, indice),
             destacado=PLANES[organizadora.plan]["destaca_eventos"],
             # Publicado, no borrador.
             #
@@ -556,6 +591,9 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
             max_attendees=azar.uno(AFOROS),
             category_id=categoria.id,
             organizer_id=organizador.id,
+            # Ver la nota del otro constructor. `i` es el índice dentro del recinto,
+            # así que dos eventos seguidos del mismo sitio no llevan la misma variante.
+            image_url=portada_de(categoria.id, i),
             destacado=destacado,
             # Publicado, no borrador.
             #
@@ -829,6 +867,14 @@ def sembrar(perfil: str, reset: bool, semilla: int) -> int:
         # Del generador portado en adelante se usa `Azar`, que es la recurrencia
         # explícita del prototipo.
         categorias = sembrar_categorias(db)
+
+        # Las portadas, antes de los eventos: se necesitan para asignarlas.
+        #
+        # Se limpian y se vuelven a escribir en cada siembra. `limpiar()` filtra por
+        # el prefijo `cat-`, así que no toca las imágenes que se hayan subido de
+        # verdad probando — eso no se recupera.
+        portadas.limpiar()
+        RUTAS_DE_PORTADA.update(portadas.generar(categorias))
         usuarios = sembrar_usuarios(db)
         sembrar_eventos(db, categorias, usuarios, random.Random(semilla))
 
