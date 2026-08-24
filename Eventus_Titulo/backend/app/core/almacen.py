@@ -44,10 +44,40 @@ from typing import Optional
 
 # La raíz del backend, y debajo la carpeta de subidas.
 RAIZ = Path(__file__).resolve().parent.parent.parent
-CARPETA = RAIZ / "uploads" / "eventos"
+
+# ------------------------------------------------------------------------------
+# Dos carpetas, y la separación no es de orden: es de acceso
+# ------------------------------------------------------------------------------
+# `eventos/` son las imágenes de la tarjeta. **Son públicas por definición**: se
+# ven en la lista, en el mapa y en la ficha, y quien no tenga cuenta también las
+# ve.
+#
+# `documentos/` son los permisos que habilitan un evento en su lugar: contratos de
+# arriendo, certificados municipales. **No son públicos** — llevan datos de un
+# contrato y de un tercero.
+#
+# Hoy las dos se sirven desde el mismo `StaticFiles`, o sea que un documento se
+# puede abrir con su URL. Los nombres son 16 bytes al azar, así que no se adivinan,
+# pero eso es «difícil de encontrar» y **no** «protegido». Están en carpetas
+# distintas justamente para que cerrar esto sea cambiar un `mount` y no separar
+# archivos mezclados:
+#
+#     lo que falta: servir `documentos/` por una ruta autenticada que compruebe
+#     que quien pide es el dueño del evento o un administrador, y quitar esa
+#     carpeta del `StaticFiles`.
+#
+# Es lo que hay que hacer antes de que esto vea un contrato de verdad.
+EVENTOS = "eventos"
+DOCUMENTOS = "documentos"
+
+CARPETA = RAIZ / "uploads" / EVENTOS
 
 # Bajo qué ruta se sirven. Tiene que coincidir con el `mount` de `main.py`.
 RUTA_PUBLICA = "/uploads/eventos"
+
+
+def _donde(carpeta: str = EVENTOS) -> Path:
+    return RAIZ / "uploads" / carpeta
 
 # 4 MB por imagen.
 #
@@ -74,6 +104,11 @@ FIRMAS = {
 
 EXTENSIONES = tuple(FIRMAS)
 
+# Los documentos aceptan además PDF. Su firma son cinco bytes fijos al principio y
+# es de las más fáciles de comprobar que existen.
+FIRMA_PDF = b"%PDF-"
+EXTENSIONES_DE_DOCUMENTO = EXTENSIONES + (".pdf",)
+
 
 def _parece_imagen(datos: bytes, extension: str) -> bool:
     """Si los primeros bytes corresponden a la extensión declarada."""
@@ -83,15 +118,29 @@ def _parece_imagen(datos: bytes, extension: str) -> bool:
     return any(datos.startswith(f) for f in FIRMAS.get(extension, ()))
 
 
-def extension_de(nombre: Optional[str]) -> Optional[str]:
-    """La extensión en minúsculas, si es una de las permitidas."""
+def extension_de(nombre: Optional[str], documentos: bool = False) -> Optional[str]:
+    """
+    La extensión en minúsculas, si es una de las permitidas.
+
+    `documentos=True` añade el PDF. Va como parámetro y no como una segunda
+    función porque la comprobación es la misma y duplicarla es duplicar el sitio
+    donde se olvida añadir un formato.
+    """
     if not nombre:
         return None
     ext = Path(nombre).suffix.lower()
-    return ext if ext in FIRMAS else None
+    permitidas = EXTENSIONES_DE_DOCUMENTO if documentos else EXTENSIONES
+    return ext if ext in permitidas else None
 
 
-def guardar(datos: bytes, extension: str) -> tuple[str, str]:
+def parece_del_tipo(datos: bytes, extension: str) -> bool:
+    """Si los primeros bytes corresponden a la extensión, PDF incluido."""
+    if extension == ".pdf":
+        return datos.startswith(FIRMA_PDF)
+    return _parece_imagen(datos, extension)
+
+
+def guardar(datos: bytes, extension: str, carpeta: str = EVENTOS) -> tuple[str, str]:
     """
     Escribir el archivo y devolver `(nombre_en_disco, ruta_publica)`.
 
@@ -100,13 +149,14 @@ def guardar(datos: bytes, extension: str) -> tuple[str, str]:
     predecible permite adivinar la URL de la imagen de otro, y las URLs de esta
     carpeta son públicas.
     """
-    CARPETA.mkdir(parents=True, exist_ok=True)
+    destino = _donde(carpeta)
+    destino.mkdir(parents=True, exist_ok=True)
     nombre = f"{secrets.token_hex(16)}{extension}"
-    (CARPETA / nombre).write_bytes(datos)
-    return nombre, f"{RUTA_PUBLICA}/{nombre}"
+    (destino / nombre).write_bytes(datos)
+    return nombre, f"/uploads/{carpeta}/{nombre}"
 
 
-def borrar(nombre: str) -> bool:
+def borrar(nombre: str, carpeta: str = EVENTOS) -> bool:
     """
     Borrar un archivo de la carpeta. Devuelve si existía.
 
@@ -115,7 +165,7 @@ def borrar(nombre: str) -> bool:
     `guardar`, así que hoy no puede pasar; el día que alguien inserte una fila a
     mano, sí.
     """
-    archivo = CARPETA / Path(nombre).name
+    archivo = _donde(carpeta) / Path(nombre).name
     if not archivo.is_file():
         return False
     archivo.unlink()

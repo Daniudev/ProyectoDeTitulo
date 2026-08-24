@@ -12,7 +12,10 @@ from typing import List, Optional, Tuple
 from app.core.time import utcnow
 from app.core import almacen, planes
 from app.core.planes import PLANES
-from app.models.event import Event
+from app.models.event import (
+    Event, BORRADOR, EN_REVISION, PUBLICADO, RECHAZADO,
+)
+from app.models.event_document import EventDocument, TIPOS as TIPOS_DE_DOCUMENTO
 from app.models.event_image import EventImage
 from app.models.category import Category
 from app.models.user import User
@@ -60,6 +63,10 @@ class EventService:
             price_min=event_data.price_min,
             price_max=event_data.price_max,
             organizer_id=organizer_id,
+            # Nace en borrador, no publicado. Sus imágenes y su permiso se suben
+            # contra un `id`, así que el evento tiene que existir antes que ellos —
+            # y hasta que el permiso esté aprobado no puede anunciarse.
+            estado=BORRADOR,
             # El plan Productora destaca todos sus eventos sin tener que pedirlo:
             # es parte de lo que paga. Un organizador del plan gratuito puede
             # destacar uno suelto, y eso lo hará la pasarela al confirmar el pago.
@@ -121,17 +128,42 @@ class EventService:
         )
 
     @staticmethod
-    def _consulta_base(db: Session, incluir_borrados: bool = False):
+    def _consulta_base(
+        db: Session,
+        incluir_borrados: bool = False,
+        incluir_no_publicados: bool = False,
+    ):
         """
         Consulta base de eventos, y el único sitio donde se decide qué es visible.
 
-        Existe para que el filtro de borrado suave no se pueda olvidar: cualquier
-        consulta nueva que salga de aquí ya lo trae. Un `db.query(Event)` suelto
-        en este archivo es un error — devolvería eventos dados de baja.
+        Existe para que los filtros no se puedan olvidar: cualquier consulta nueva
+        que salga de aquí ya los trae. Un `db.query(Event)` suelto en este archivo
+        es un error — devolvería eventos dados de baja o sin aprobar.
+
+        ------------------------------------------------------------------
+        Dos filtros, y el segundo es nuevo
+        ------------------------------------------------------------------
+        `deleted_at` es el borrado suave. `estado` es la revisión: **solo
+        `publicado` sale en el mapa y en la búsqueda**, porque un evento sin el
+        permiso de su recinto aprobado no puede anunciarse — alguien iría, no
+        habría nada, y el riesgo lo habría corrido quien confió en la plataforma.
+
+        `incluir_no_publicados` lo activan **exactamente tres sitios**, y ninguno
+        es público:
+
+          - `get_events_by_organizer`, porque tus propios borradores y lo que
+            tienes en revisión tienes que verlo.
+          - `pendientes_de_revision`, que es la cola del administrador.
+          - `_evento_propio`, para poder subirle archivos a un borrador.
+
+        Cualquier otro sitio que lo active está publicando algo sin aprobar. Es
+        deliberadamente incómodo de escribir por eso.
         """
         consulta = db.query(Event)
         if not incluir_borrados:
             consulta = consulta.filter(Event.deleted_at.is_(None))
+        if not incluir_no_publicados:
+            consulta = consulta.filter(Event.estado == PUBLICADO)
         return consulta
 
     @staticmethod
@@ -274,7 +306,12 @@ class EventService:
         """
         Obtener eventos de un organizador específico
         """
-        return EventService._consulta_base(db).filter(
+        # `incluir_no_publicados`: tus borradores, lo que tienes en revisión y lo
+        # rechazado tienes que verlo — es tu lista de trabajo. Es el único listado
+        # de eventos que los enseña, y solo los tuyos.
+        return EventService._consulta_base(
+            db, incluir_no_publicados=True
+        ).filter(
             Event.organizer_id == organizer_id
         ).order_by(desc(Event.created_at)).offset(skip).limit(limit).all()
     
@@ -311,10 +348,37 @@ class EventService:
                     detail="Categoría no encontrada"
                 )
         
-        # Actualizar campos
+        # ------------------------------------------------------------------
+        # Cambiar la fecha o el lugar devuelve el evento a revisión
+        # ------------------------------------------------------------------
+        # Y esto se deriva directamente de qué certifica el permiso: **este evento,
+        # en ese lugar, esa fecha**. Un contrato de arriendo de la Plaza Ñuñoa para
+        # el 20 de diciembre no dice nada sobre el 27 en el Parque Bustamante.
+        #
+        # Así que si cambia una de las dos, lo aprobado ya no cubre lo que se va a
+        # anunciar, y dejarlo publicado sería exactamente el agujero que la
+        # revisión existe para cerrar: alguien va, no hay nada, y el riesgo lo
+        # corrió quien confió en la plataforma.
+        #
+        # **Y solo esas dos.** Corregir una errata en la descripción, ajustar el
+        # precio o el aforo, cambiar la imagen: nada de eso saca el evento del
+        # mapa. Si lo hiciera, arreglar una tilde costaría dos días de espera y la
+        # gente dejaría los errores puestos — que es peor para quien lee la ficha
+        # que la errata.
+        antes = {"date": event.date, "location": event.location}
+
         update_data = event_update.dict(exclude_unset=True)
         for field, value in update_data.items():
             setattr(event, field, value)
+
+        cambio_el_permiso = (
+            event.estado == PUBLICADO
+            and (event.date != antes["date"] or event.location != antes["location"])
+        )
+        if cambio_el_permiso:
+            event.estado = EN_REVISION
+            event.revisado_at = None
+            event.motivo_rechazo = None
 
         # ------------------------------------------------------------------
         # Gratis y con precio a la vez no puede quedar guardado
@@ -394,8 +458,18 @@ class EventService:
 
     @staticmethod
     def _evento_propio(db: Session, event_id: int, organizer_id: int) -> Event:
-        """El evento, si existe, está vigente y es de quien pregunta."""
-        event = EventService._consulta_base(db).filter(Event.id == event_id).first()
+        """
+        El evento, si existe, está vigente y es de quien pregunta.
+
+        Ve los no publicados a propósito: subirle una imagen o un permiso a un
+        borrador es justo lo que hay que poder hacer antes de entregarlo. Sin esto,
+        un evento recién creado sería invisible para su propio dueño.
+        """
+        event = (
+            EventService._consulta_base(db, incluir_no_publicados=True)
+            .filter(Event.id == event_id)
+            .first()
+        )
         if not event:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -664,6 +738,230 @@ class EventService:
             )
             event.image_url = siguiente.url if siguiente else None
             db.commit()
+
+    # ------------------------------------------------------------------
+    # La revisión: entregar, aprobar, rechazar
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def enviar_a_revision(db: Session, event_id: int, organizador: User) -> Event:
+        """
+        Entregar un evento para que lo revisen.
+
+        **Exige al menos un documento**, y ahí está el punto entero de esta
+        pantalla: el permiso del recinto es lo que separa un evento de un anuncio.
+        Sin él, quien revisa la cola no tiene qué revisar y la aprobación sería un
+        sello sin comprobar nada — o sea, peor que no tenerla, porque promete una
+        verificación que no ocurre.
+
+        Se puede entregar desde `borrador` y desde `rechazado`: corregir lo que
+        faltaba y volver a entregar es el camino normal, no una excepción.
+
+        Desde `publicado` no, y devuelve 409: ya está aprobado. Y desde
+        `en_revision` tampoco, para que pulsar dos veces no reinicie el plazo.
+        """
+        event = EventService._evento_propio(db, event_id, organizador.id)
+
+        if event.estado == PUBLICADO:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este evento ya está publicado.",
+            )
+        if event.estado == EN_REVISION:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este evento ya está en revisión. Te avisamos en cuanto se resuelva.",
+            )
+
+        cuantos = (
+            db.query(EventDocument).filter(EventDocument.event_id == event_id).count()
+        )
+        if cuantos == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Falta el documento que habilita el evento en ese lugar: el "
+                    "contrato de arriendo del recinto, el certificado de la "
+                    "municipalidad, o el permiso de la junta de vecinos si es "
+                    "gratuito. Es lo que se revisa."
+                ),
+            )
+
+        event.estado = EN_REVISION
+        # Se limpia el motivo del rechazo anterior: seguir enseñándolo mientras se
+        # revisa la corrección dice que el problema sigue ahí.
+        event.motivo_rechazo = None
+        event.revisado_at = None
+        db.commit()
+        db.refresh(event)
+        return event
+
+    @staticmethod
+    def pendientes_de_revision(db: Session):
+        """
+        La cola del administrador: lo que está esperando revisión.
+
+        Lo más antiguo primero, y no lo más reciente: una cola que atiende primero
+        lo último deja el fondo sin tocar para siempre, y ahí están justamente los
+        eventos cuya fecha se acerca.
+        """
+        return (
+            EventService._consulta_base(db, incluir_no_publicados=True)
+            .filter(Event.estado == EN_REVISION)
+            .options(joinedload(Event.organizer), joinedload(Event.category))
+            .order_by(asc(Event.created_at))
+            .all()
+        )
+
+    @staticmethod
+    def resolver_revision(
+        db: Session, event_id: int, aprobado: bool, motivo: str = None
+    ) -> Event:
+        """
+        Aprobar o rechazar. Solo un administrador llega aquí.
+
+        **Rechazar sin motivo no se puede**, y se comprueba aquí y no solo en la
+        pantalla: un rechazo sin motivo obliga a adivinar qué corregir, y lo que se
+        corrige a ciegas se vuelve a entregar igual. Es trabajo doble para las dos
+        partes y acaba en un ticket de soporte.
+
+        Solo se resuelve lo que está `en_revision`. Aprobar un borrador saltaría la
+        entrega —o sea, la comprobación de que hay documento— y rechazar algo ya
+        publicado dejaría un evento fuera del mapa por una pulsación en la cola
+        equivocada.
+        """
+        event = (
+            EventService._consulta_base(db, incluir_no_publicados=True)
+            .filter(Event.id == event_id)
+            .first()
+        )
+        if not event:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Evento no encontrado"
+            )
+        if event.estado != EN_REVISION:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Este evento está «{event.estado}», no en revisión.",
+            )
+
+        limpio = (motivo or "").strip()
+        if not aprobado and len(limpio) < 10:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Un rechazo necesita un motivo de al menos 10 caracteres: es lo "
+                    "que dice qué corregir."
+                ),
+            )
+
+        event.estado = PUBLICADO if aprobado else RECHAZADO
+        event.motivo_rechazo = None if aprobado else limpio
+        event.revisado_at = utcnow()
+        db.commit()
+        db.refresh(event)
+        return event
+
+    # ------------------------------------------------------------------
+    # Los documentos que habilitan el evento
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def subir_documento(
+        db: Session, event_id: int, organizador: User, datos: bytes,
+        nombre: str, tipo: str,
+    ) -> EventDocument:
+        """
+        Adjuntar un permiso a un evento propio.
+
+        **Sin cupo por plan**, y eso es a propósito: los documentos no son un
+        extra que se vende, son el requisito. Cobrar por poder entregar el permiso
+        que la ley pide sería cobrar por cumplirla.
+        """
+        EventService._evento_propio(db, event_id, organizador.id)
+
+        if tipo not in TIPOS_DE_DOCUMENTO:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Tipo no válido. Los tipos son: {', '.join(TIPOS_DE_DOCUMENTO)}.",
+            )
+
+        extension = almacen.extension_de(nombre, documentos=True)
+        if not extension:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Formato no admitido. Se acepta PDF, JPG, PNG, WebP o AVIF.",
+            )
+        if len(datos) > almacen.TOPE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=(
+                    f"El archivo pesa {len(datos) // 1024 // 1024} MB y el máximo es "
+                    f"{almacen.TOPE_BYTES // 1024 // 1024} MB."
+                ),
+            )
+        if not almacen.parece_del_tipo(datos, extension):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "El archivo no parece lo que dice su extensión: su contenido no "
+                    "empieza como un PDF ni como una imagen."
+                ),
+            )
+
+        archivo, url = almacen.guardar(datos, extension, carpeta=almacen.DOCUMENTOS)
+        documento = EventDocument(
+            event_id=event_id,
+            tipo=tipo,
+            # Solo para enseñarlo. **Nunca para abrir un archivo con él**: ver la
+            # nota de `core/almacen.py`.
+            nombre_original=nombre[:255],
+            url=url,
+            archivo=archivo,
+        )
+        db.add(documento)
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            almacen.borrar(archivo, carpeta=almacen.DOCUMENTOS)
+            raise
+        db.refresh(documento)
+        return documento
+
+    @staticmethod
+    def borrar_documento(
+        db: Session, event_id: int, doc_id: int, organizador: User
+    ) -> None:
+        """
+        Quitar un permiso de un evento propio.
+
+        **No se puede mientras está en revisión**, y devuelve 409. Quien esté
+        mirándolo en la cola se quedaría con un evento sin nada que revisar a mitad
+        de su trabajo, y eso no se distingue de una entrega hecha sin documento.
+        """
+        event = EventService._evento_propio(db, event_id, organizador.id)
+        if event.estado == EN_REVISION:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Este evento está en revisión. Espera a que se resuelva para "
+                    "cambiar sus documentos."
+                ),
+            )
+        documento = (
+            db.query(EventDocument)
+            .filter(EventDocument.id == doc_id, EventDocument.event_id == event_id)
+            .first()
+        )
+        if not documento:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Documento no encontrado"
+            )
+        archivo = documento.archivo
+        db.delete(documento)
+        db.commit()
+        almacen.borrar(archivo, carpeta=almacen.DOCUMENTOS)
 
     @staticmethod
     def get_event_stats(db: Session) -> dict:

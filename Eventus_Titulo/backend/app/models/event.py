@@ -7,6 +7,55 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.core.database import Base
 
+# ------------------------------------------------------------------------------
+# Los estados de un evento
+# ------------------------------------------------------------------------------
+# Un evento **no se publica solo por estar creado**, y esto es una decisión de
+# Daniel del 24 de agosto de 2026 con un motivo legal detrás. Conviene tenerlo
+# entero por escrito, porque es de lo que se defiende en la evaluación:
+#
+# Hay **dos validaciones distintas** y responden a preguntas distintas:
+#
+#   1. **¿Esta persona o empresa existe legalmente?** Se pregunta una vez, por
+#      cuenta, con el RUT —de persona natural o de empresa— y los antecedentes que
+#      lo respalden. Eso es `become-organizer` más `POST /users/{id}/acreditar`, y
+#      ya estaba hecho.
+#
+#   2. **¿Puede hacer ESTE evento en ESE lugar?** Se pregunta **por evento**, y no
+#      la responde el RUT: la responde el contrato de arriendo del recinto, el
+#      certificado de la municipalidad, o el permiso de la junta de vecinos cuando
+#      el evento es gratuito.
+#
+# Confundir las dos —que es lo que hacía este modelo hasta hoy— significa que un
+# organizador acreditado puede anunciar un evento en cualquier sitio que se le
+# antoje. Y el daño no es abstracto: alguien va, no hay nada, y el riesgo lo
+# corrió quien confió en la plataforma. Por eso los documentos y los plazos de
+# aprobación existen para **cada caso**, dentro del marco legal chileno.
+#
+# Cuatro estados, y cada uno hace falta:
+#
+#   borrador     creado, con sus archivos por adjuntar. No es público y no está en
+#                la cola de nadie. Existe porque las imágenes y los documentos se
+#                suben contra un `id`, así que el evento tiene que existir antes
+#                que ellos.
+#   en_revision  entregado. No es público. Está en la cola del administrador.
+#   publicado    aprobado. Es el único estado que sale en el mapa y en la búsqueda.
+#   rechazado    no cumple. No es público, y lleva escrito el motivo — un rechazo
+#                sin motivo obliga a adivinar qué corregir, y se vuelve a entregar
+#                lo mismo.
+BORRADOR = "borrador"
+EN_REVISION = "en_revision"
+PUBLICADO = "publicado"
+RECHAZADO = "rechazado"
+
+ESTADOS = (BORRADOR, EN_REVISION, PUBLICADO, RECHAZADO)
+
+# Los que **no** se ven en el mapa ni en la búsqueda. Se escribe así, por
+# exclusión, y no como «los que sí»: el día que se añada un estado nuevo, lo
+# seguro es que no sea público hasta que alguien lo decida.
+NO_PUBLICOS = (BORRADOR, EN_REVISION, RECHAZADO)
+
+
 class Event(Base):
     """
     Modelo principal de Evento
@@ -94,6 +143,26 @@ class Event(Base):
     destacado = Column(Boolean, nullable=False, default=False, index=True)
 
     # ------------------------------------------------------------------
+    # En qué estado está: ver la nota de cabecera
+    # ------------------------------------------------------------------
+    # Indexada porque **todas** las consultas públicas filtran por ella: es la
+    # columna más leída de la tabla después de `date`.
+    #
+    # Con `default` en `borrador` a propósito. Si el defecto fuera `publicado`, un
+    # `Event(...)` construido en cualquier sitio —un script, una prueba, una
+    # importación— entraría al mapa sin haber pasado por nada. El defecto tiene que
+    # ser el estado que no se ve.
+    estado = Column(String(20), nullable=False, default=BORRADOR, index=True)
+
+    # Cuándo se resolvió la revisión, y por qué si fue un no.
+    #
+    # El motivo es obligatorio al rechazar y se comprueba en el servicio: un
+    # rechazo sin motivo obliga a adivinar qué corregir, y lo que se corrige a
+    # ciegas se vuelve a entregar igual. Es trabajo doble para las dos partes.
+    revisado_at = Column(DateTime(timezone=True), nullable=True)
+    motivo_rechazo = Column(String(500), nullable=True)
+
+    # ------------------------------------------------------------------
     # El anuncio: lo que el organizador escribe y elige cuando promociona
     # ------------------------------------------------------------------
     # **Van aparte de `destacado` a propósito, y es una decisión del prototipo que
@@ -156,6 +225,15 @@ class Event(Base):
         back_populates="evento",
         cascade="all, delete-orphan",
         order_by="EventImage.orden",
+    )
+
+    # Los permisos que habilitan el evento en su lugar. Ver
+    # `models/event_document.py`: responden una pregunta distinta de la que
+    # responde el RUT de la cuenta.
+    documentos = relationship(
+        "EventDocument",
+        back_populates="evento",
+        cascade="all, delete-orphan",
     )
     
     # Relaciones many-to-many (las crearemos después)

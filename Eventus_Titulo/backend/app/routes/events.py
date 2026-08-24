@@ -5,7 +5,9 @@ Funcionalidad completa del sistema principal
 from datetime import datetime
 from typing import List
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status, Query
+from fastapi import (
+    APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status, Query,
+)
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,6 +16,7 @@ from app.services.event_service import EventService
 from app.schemas.event import (
     AnuncioDelEvento, EventCreate, EventUpdate, EventResponse, EventResponseSimple,
     EventFilters, EventStats, ImagenDelEvento, ImagenesDelEvento,
+    DocumentoDelEvento, ResolverRevision,
 )
 from app.models.user import User
 from app.routes.users import get_current_user, require_admin, require_organizador_acreditado
@@ -157,6 +160,138 @@ async def quitar_promocion_evento(
 ):
     """Quitar la promoción de un evento propio. Siempre se puede, y el anuncio se queda."""
     return EventService.quitar_promocion(db, event_id, current_user)
+
+
+# ------------------------------------------------------------------------------
+# La revisión de un evento
+#
+# Un evento no se publica por estar creado. Hay dos validaciones distintas y
+# responden preguntas distintas: el RUT de la cuenta dice si esta persona o empresa
+# existe legalmente, y el permiso del recinto dice si puede hacer **este** evento
+# en **ese** lugar. La segunda no la responde la primera.
+#
+# Sin ella, un organizador acreditado podría anunciar un evento en cualquier sitio:
+# alguien iría, no habría nada, y el riesgo lo habría corrido quien confió en la
+# plataforma.
+# ------------------------------------------------------------------------------
+@router.get("/pendientes", response_model=List[EventResponse])
+async def eventos_pendientes(
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    La cola de revisión. Solo administradores.
+
+    Va **antes** de `/{event_id}` en el archivo, y eso no es estética: FastAPI
+    resuelve las rutas en orden, así que declarada después, `/pendientes` la
+    capturaría `/{event_id}` y llegaría como el id `"pendientes"` — un 422 en vez
+    de la cola. Es el mismo motivo por el que `/upcoming` y `/stats` están arriba.
+    """
+    return EventService.pendientes_de_revision(db)
+
+
+@router.post("/{event_id}/enviar-a-revision", response_model=EventResponse)
+async def enviar_a_revision(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Entregar un evento propio para que lo revisen.
+
+    Exige al menos un documento: el permiso del recinto es lo que se revisa, y una
+    aprobación sin nada que comprobar es peor que no tenerla, porque promete una
+    verificación que no ocurre.
+    """
+    return EventService.enviar_a_revision(db, event_id, current_user)
+
+
+@router.post("/{event_id}/resolver", response_model=EventResponse)
+async def resolver_revision(
+    event_id: int,
+    decision: ResolverRevision,
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """
+    Aprobar o rechazar un evento en revisión. Solo administradores.
+
+    Rechazar **necesita un motivo**: es lo que dice qué corregir. Sin él, quien
+    recibe el rechazo vuelve a entregar lo mismo.
+    """
+    return EventService.resolver_revision(
+        db, event_id, decision.aprobado, decision.motivo
+    )
+
+
+@router.get("/{event_id}/documentos", response_model=List[DocumentoDelEvento])
+async def documentos_del_evento(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Los permisos de un evento.
+
+    **Los ve su dueño o un administrador, nadie más.** Son datos de un contrato y
+    de un tercero: el arrendador del recinto no aceptó que su contrato fuera
+    público al firmarlo con quien organiza.
+    """
+    if getattr(current_user, "is_admin", False):
+        evento = (
+            EventService._consulta_base(db, incluir_no_publicados=True)
+            .filter(Event.id == event_id)
+            .first()
+        )
+        if not evento:
+            raise HTTPException(status_code=404, detail="Evento no encontrado")
+    else:
+        evento = EventService._evento_propio(db, event_id, current_user.id)
+    return sorted(evento.documentos, key=lambda d: d.id)
+
+
+@router.post(
+    "/{event_id}/documentos",
+    response_model=DocumentoDelEvento,
+    status_code=status.HTTP_201_CREATED,
+)
+async def subir_documento(
+    event_id: int,
+    archivo: UploadFile = File(..., description="PDF o imagen del permiso."),
+    tipo: str = Form(
+        "otro",
+        description="arriendo, municipal, junta_de_vecinos u otro.",
+    ),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Adjuntar un permiso a un evento propio.
+
+    **Sin cupo por plan**: los documentos no son un extra que se vende, son el
+    requisito. Cobrar por poder entregar el permiso que la ley pide sería cobrar
+    por cumplirla.
+    """
+    datos = await archivo.read()
+    return EventService.subir_documento(
+        db, event_id, current_user, datos, archivo.filename, tipo
+    )
+
+
+@router.delete("/{event_id}/documentos/{doc_id}", status_code=204)
+async def borrar_documento(
+    event_id: int,
+    doc_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Quitar un permiso de un evento propio.
+
+    No se puede mientras está en revisión: quien lo esté mirando en la cola se
+    quedaría con un evento sin nada que revisar a mitad de su trabajo.
+    """
+    EventService.borrar_documento(db, event_id, doc_id, current_user)
 
 
 @router.get("/{event_id}/imagenes", response_model=ImagenesDelEvento)

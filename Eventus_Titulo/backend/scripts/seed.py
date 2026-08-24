@@ -93,7 +93,7 @@ from app.models import (  # noqa: F401
 )
 from app.models.attendance import Attendance, CANCELO, DIJO_QUE_IBA
 from app.models.category import Category
-from app.models.event import Event
+from app.models.event import Event, PUBLICADO
 from app.models.like import EventLike
 from app.models.review import Review
 from app.models.saved_event import SavedEvent
@@ -338,6 +338,18 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
             category_id=categorias[nombre_categoria].id,
             organizer_id=organizadora.id,
             destacado=PLANES[organizadora.plan]["destaca_eventos"],
+            # Publicado, no borrador.
+            #
+            # El defecto del modelo es `borrador` a propósito —un `Event(...)`
+            # construido en cualquier sitio no debe entrar al mapa sin pasar por
+            # nada— así que aquí hay que decirlo explícito. Y hay que decirlo:
+            # sin esto la siembra dejaría 373 eventos invisibles y el mapa vacío,
+            # que es lo que hace inútil una demo.
+            #
+            # Es una inconsistencia asumida: un evento publicado sin su permiso
+            # adjunto. Son datos de demostración y no entregas de nadie. Lo que
+            # sí pasa por la cola es todo lo que se cree desde la aplicación.
+            estado=PUBLICADO,
         ))
         creados += 1
 
@@ -545,6 +557,18 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
             category_id=categoria.id,
             organizer_id=organizador.id,
             destacado=destacado,
+            # Publicado, no borrador.
+            #
+            # El defecto del modelo es `borrador` a propósito —un `Event(...)`
+            # construido en cualquier sitio no debe entrar al mapa sin pasar por
+            # nada— así que aquí hay que decirlo explícito. Y hay que decirlo:
+            # sin esto la siembra dejaría 373 eventos invisibles y el mapa vacío,
+            # que es lo que hace inútil una demo.
+            #
+            # Es una inconsistencia asumida: un evento publicado sin su permiso
+            # adjunto. Son datos de demostración y no entregas de nadie. Lo que
+            # sí pasa por la cola es todo lo que se cree desde la aplicación.
+            estado=PUBLICADO,
             # Cuándo se publicó. Se deriva del índice y no se sortea: ninguna
             # cifra de interés se puede leer sin su ventana. Y nunca en el
             # futuro — ver `publicado_de` en el generador.

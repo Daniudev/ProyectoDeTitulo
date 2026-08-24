@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from app.schemas.category import CategoryResponse
 from app.schemas.user import UsuarioPublico
 from app.schemas.fechas import FechaUTC, FechaUTCOpcional
+from app.models.event import PUBLICADO
 
 
 class EventBase(BaseModel):
@@ -192,6 +193,30 @@ class EventUpdate(BaseModel):
         return v
 
 
+class DocumentoDelEvento(BaseModel):
+    """Un permiso que habilita el evento en su lugar."""
+    id: int
+    tipo: str
+    nombre_original: str
+    url: str
+    created_at: FechaUTCOpcional = None
+
+    class Config:
+        from_attributes = True
+
+
+class ResolverRevision(BaseModel):
+    """
+    La decisión del administrador sobre un evento en revisión.
+
+    `motivo` es obligatorio al rechazar y se comprueba en el servicio, no solo
+    aquí: un rechazo sin motivo obliga a adivinar qué corregir, y lo que se corrige
+    a ciegas se vuelve a entregar igual.
+    """
+    aprobado: bool
+    motivo: Optional[str] = Field(None, max_length=500)
+
+
 class ImagenDelEvento(BaseModel):
     """Una imagen de un evento. La de `orden` 0 es la portada."""
     id: int
@@ -243,6 +268,13 @@ class EventResponse(EventBase):
     updated_at: FechaUTCOpcional = None
     image_url: Optional[str] = None
     destacado: bool = False
+    # En qué estado está la revisión. **Solo `publicado` sale en el mapa y en la
+    # búsqueda**: lo filtra `_consulta_base`, que es el único punto donde se decide
+    # qué es visible. Va en la respuesta porque «Mis eventos» sí enseña los
+    # propios, y ahí el estado es la información principal de cada fila.
+    estado: str = PUBLICADO
+    motivo_rechazo: Optional[str] = None
+    revisado_at: FechaUTCOpcional = None
     # Las imágenes, ordenadas. La primera es la portada, y coincide con
     # `image_url` — que se queda porque es lo que leen los eventos sembrados y
     # todo lo portado. Ver la nota de `models/event_image.py`.
@@ -259,6 +291,10 @@ class EventResponse(EventBase):
     anuncio_gancho: Optional[str] = None
     anuncio_imagen: Optional[str] = None
     is_past: bool
+    # Los permisos, **solo aquí y no en el listado**: son datos de un contrato y
+    # de un tercero, así que no viajan en la respuesta que ve todo el mundo. Quien
+    # los necesita es su dueño y quien revisa.
+    documentos: List[DocumentoDelEvento] = Field(default_factory=list)
     category: Optional[CategoryResponse] = None
     # `UsuarioPublico` y no `UserResponse`: esta respuesta es pública y la
     # segunda incluía el email, el teléfono y el RUT del organizador. Ver la
@@ -284,6 +320,13 @@ class EventResponseSimple(BaseModel):
     image_url: Optional[str] = None
     created_at: FechaUTC
     destacado: bool = False
+    # En qué estado está la revisión. **Solo `publicado` sale en el mapa y en la
+    # búsqueda**: lo filtra `_consulta_base`, que es el único punto donde se decide
+    # qué es visible. Va en la respuesta porque «Mis eventos» sí enseña los
+    # propios, y ahí el estado es la información principal de cada fila.
+    estado: str = PUBLICADO
+    motivo_rechazo: Optional[str] = None
+    revisado_at: FechaUTCOpcional = None
     # Las imágenes, ordenadas. La primera es la portada, y coincide con
     # `image_url` — que se queda porque es lo que leen los eventos sembrados y
     # todo lo portado. Ver la nota de `models/event_image.py`.

@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from app.core import almacen
 from app.models import (  # Importar para que SQLAlchemy lo reconozca
     user, category, event, comment, like, saved_event, support_ticket,
-    attendance, review, event_image,
+    attendance, review, event_image, event_document,
 )
 from app.routes import (
     users, categories, events, comments, likes, saved_events, support_tickets,
