@@ -3,18 +3,13 @@ import axios from 'axios'
 import 'bootstrap/dist/css/bootstrap.min.css'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import 'maplibre-gl/dist/maplibre-gl.css'
-// Sistema de diseño portado del prototipo (semana 4). Va ANTES de App.css para
-// que un estilo propio pueda seguir pisando un token si hace falta.
-import './styles/tokens.css'
-import './ui/ui.css'
-import './marca/marca.css'
 import './App.css'
 
 // Componentes
 import SearchBar from './components/SearchBar'
 import SideMenu from './components/SideMenu'
 import MapComponent from './components/MapComponent'
-import MapaEventos from './mapa/MapaEventos'
+import MapaPortado from './mapa/MapaPortado'
 import { paraElMapa } from './mapa/adaptador'
 import EventCard from './components/EventCard'
 import SavedEvents from './components/SavedEvents'
@@ -73,16 +68,23 @@ function App() {
     })
   }
 
-  // El adaptador une cada evento con su categoría por id. Es el único sitio donde
-  // se traduce entre nuestra API y el componente portado: ver `mapa/adaptador.js`.
-  const eventosParaMapa = useMemo(
-    () => paraElMapa(events, categories),
-    [events, categories],
-  )
   
   // Estados principales
   const [events, setEvents] = useState([])
   const [categories, setCategories] = useState([])
+
+  // El adaptador une cada evento con su categoría por id. Es el único sitio donde
+  // se traduce entre nuestra API y el componente portado: ver `mapa/adaptador.js`.
+  //
+  // Va DESPUÉS de `events` y `categories`, y no antes: `const` vive en una zona
+  // muerta temporal hasta su declaración, así que leerlos arriba lanza
+  // «Cannot access 'events' before initialization» y React desmonta el árbol
+  // entero. El síntoma es una página en blanco **sin** error de compilación ni
+  // aviso del servidor de desarrollo, que es de los más molestos de diagnosticar.
+  const eventosParaMapa = useMemo(
+    () => paraElMapa(events, categories),
+    [events, categories],
+  )
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -209,7 +211,7 @@ function App() {
 
       {/* Mapa principal. Ver la nota del interruptor arriba. */}
       {mapaPortado ? (
-        <MapaEventos
+        <MapaPortado
           eventos={eventosParaMapa}
           tema={theme}
           onSeleccionar={handleEventSelect}

@@ -1,0 +1,134 @@
+/**
+ * ¿Monta la app, o deja la página en blanco?
+ *
+ *     node scripts/comprobar-montaje.mjs
+ *
+ * ------------------------------------------------------------------------
+ * Por qué existe
+ * ------------------------------------------------------------------------
+ * El 24 de agosto de 2026, al montar el mapa portado, la app quedó en blanco.
+ * Y lo peor no fue el error, fue lo callado que era:
+ *
+ *   - `vite build` compilaba sin una queja
+ *   - el servidor de desarrollo no imprimía nada
+ *   - el HTML se servía correctamente, con su `<div id="root">`
+ *
+ * El motivo solo aparecía en la consola del navegador: un `useMemo` colocado
+ * unas líneas por encima del `useState` del que leía, o sea un acceso en la zona
+ * muerta temporal de un `const`. React desmontaba el árbol entero y dejaba el
+ * `root` vacío.
+ *
+ * Este script encuentra esa clase de fallo **sin abrir un navegador**: carga los
+ * módulos con el transformador de Vite y renderiza el árbol con
+ * `react-dom/server`. Si algo lanza al montar, sale aquí con su pila.
+ *
+ * ------------------------------------------------------------------------
+ * Qué NO comprueba, para no dar una falsa sensación de seguridad
+ * ------------------------------------------------------------------------
+ * Nada que dependa del navegador de verdad: WebGL —o sea que el mapa **pinte**—,
+ * el diseño, los estilos, los eventos de ratón, ni las peticiones a la API. Que
+ * esto pase en verde significa «la app monta», no «la app funciona».
+ *
+ * Para lo demás sigue haciendo falta abrirla.
+ */
+import { createServer } from 'vite'
+
+/*
+ * Mínimos del navegador que el código lee al montar. Se ponen a mano en vez de
+ * usar jsdom para no añadir una dependencia de 3 MB a un script de diagnóstico.
+ */
+globalThis.window = globalThis
+globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+globalThis.matchMedia = () => ({
+  matches: false,
+  addEventListener() {}, removeEventListener() {},
+  addListener() {}, removeListener() {},
+})
+globalThis.location = {
+  href: 'http://localhost:5173/', protocol: 'http:',
+  host: 'localhost:5173', origin: 'http://localhost:5173',
+}
+globalThis.document = {
+  location: globalThis.location,
+  createElement: () => ({ setAttribute() {}, style: {} }),
+  documentElement: {
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => null,
+    classList: { add() {}, remove() {} },
+  },
+  addEventListener() {}, removeEventListener() {},
+}
+
+// Módulos que solo tienen que cargarse sin lanzar. Cubre el otro fallo silencioso
+// de la familia: un `export default` que falta y deja el componente en undefined.
+const MODULOS = [
+  '/src/App.jsx',
+  '/src/mapa/MapaEventos.jsx',
+  '/src/mapa/MapaPortado.jsx',
+  '/src/mapa/adaptador.js',
+  '/src/mapa/categorias.js',
+  '/src/ui/Button.jsx',
+  '/src/marca/index.js',
+]
+
+const servidor = await createServer({
+  root: process.cwd(),
+  server: { middlewareMode: true },
+  logLevel: 'error',
+})
+
+let fallos = 0
+
+console.log('Carga de módulos:')
+for (const ruta of MODULOS) {
+  try {
+    const mod = await servidor.ssrLoadModule(ruta)
+    const tipo = typeof mod.default
+    const esComponente = ruta.endsWith('.jsx')
+    // Un .jsx sin `export default` deja el componente en undefined, y usarlo da
+    // «Element type is invalid» en tiempo de render, lejos de la causa.
+    const mal = esComponente && tipo !== 'function'
+    fallos += mal
+    console.log(`  ${mal ? 'MAL ' : 'OK  '} ${ruta}${esComponente ? `  (default: ${tipo})` : ''}`)
+  } catch (e) {
+    fallos += 1
+    console.log(`  MAL  ${ruta}`)
+    console.log(`       ${String(e.message).split('\n')[0].slice(0, 160)}`)
+  }
+}
+
+console.log('\nMontaje del árbol completo:')
+try {
+  const { renderToString } = await import('react-dom/server')
+  const React = (await import('react')).default
+  const App = (await servidor.ssrLoadModule('/src/App.jsx')).default
+  const { AuthProvider } = await servidor.ssrLoadModule('/src/context/AuthContext.jsx')
+  const { ThemeProvider } = await servidor.ssrLoadModule('/src/context/ThemeContext.jsx')
+
+  const html = renderToString(
+    React.createElement(
+      ThemeProvider, null,
+      React.createElement(AuthProvider, null, React.createElement(App)),
+    ),
+  )
+  if (!html.trim()) {
+    fallos += 1
+    console.log('  MAL  monta pero no pinta nada: HTML vacío')
+  } else {
+    console.log(`  OK   monta y pinta ${html.length} caracteres de HTML`)
+  }
+} catch (e) {
+  fallos += 1
+  console.log('  MAL  lanza al montar:')
+  console.log(
+    String(e.stack)
+      .split('\n')
+      .filter((l) => !/node_modules|node:internal/.test(l))
+      .slice(0, 6)
+      .map((l) => `       ${l.trim()}`)
+      .join('\n'),
+  )
+}
+
+await servidor.close()
+console.log(`\n${fallos === 0 ? 'TODO VERDE: la app monta.' : `${fallos} FALLO(S).`}`)
+process.exit(fallos === 0 ? 0 : 1)
