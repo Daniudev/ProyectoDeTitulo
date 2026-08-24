@@ -23,13 +23,27 @@
  * `react-dom/server`. Si algo lanza al montar, sale aquí con su pila.
  *
  * ------------------------------------------------------------------------
- * Qué NO comprueba, para no dar una falsa sensación de seguridad
+ * Qué NO comprueba, y esto ya falló dos veces
  * ------------------------------------------------------------------------
- * Nada que dependa del navegador de verdad: WebGL —o sea que el mapa **pinte**—,
- * el diseño, los estilos, los eventos de ratón, ni las peticiones a la API. Que
- * esto pase en verde significa «la app monta», no «la app funciona».
+ * **El árbol principal.** `App` arranca con `loading = true` y devuelve solo la
+ * pantalla de carga, así que `renderToString` nunca llega al mapa, a la barra ni
+ * a los modales. Un error dentro de ese JSX —una variable que no existe, un
+ * componente `undefined`— pasa por aquí en verde.
  *
- * Para lo demás sigue haciendo falta abrirla.
+ * Pasó el 24 de agosto de 2026: al cambiar al tema de tres estados quedó un
+ * `onClick={toggleTheme}` con `toggleTheme` ya inexistente. Este script dijo
+ * VERDE y la página se quedó en blanco.
+ *
+ * **La lección es que para eso ya había una herramienta mejor y no se estaba
+ * usando: el linter.** `npm run lint` lo caza con `no-undef`, sin renderizar
+ * nada, y además encuentra imports y variables muertas. Así que
+ * `npm run comprobar` corre los dos, y este script es el complemento —lo que un
+ * linter no puede saber: que el árbol se monta de verdad— y no la red principal.
+ *
+ * Tampoco comprueba nada que dependa del navegador: WebGL —o sea que el mapa
+ * **pinte**—, el diseño, los estilos, los eventos de ratón, ni las peticiones a
+ * la API. Que esto pase en verde significa «los módulos cargan y el árbol se
+ * monta», no «la app funciona».
  */
 import { createServer } from 'vite'
 
@@ -102,13 +116,11 @@ try {
   const React = (await import('react')).default
   const App = (await servidor.ssrLoadModule('/src/App.jsx')).default
   const { AuthProvider } = await servidor.ssrLoadModule('/src/context/AuthContext.jsx')
-  const { ThemeProvider } = await servidor.ssrLoadModule('/src/context/ThemeContext.jsx')
 
+  // Sin `ThemeProvider`: se borró el 24 de agosto de 2026 porque ya no lo
+  // consumía nadie y su efecto peleaba por `data-bs-theme` con `theme.js`.
   const html = renderToString(
-    React.createElement(
-      ThemeProvider, null,
-      React.createElement(AuthProvider, null, React.createElement(App)),
-    ),
+    React.createElement(AuthProvider, null, React.createElement(App)),
   )
   if (!html.trim()) {
     fallos += 1

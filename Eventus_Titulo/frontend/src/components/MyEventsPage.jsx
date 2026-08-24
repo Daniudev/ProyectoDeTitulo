@@ -83,11 +83,6 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
     onEventsChanged?.()
   }
 
-  const formatDate = (dateString) => {
-    const d = new Date(dateString)
-    return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
-      + ' · ' + d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
-  }
 
   if (!shouldRender) return null
 

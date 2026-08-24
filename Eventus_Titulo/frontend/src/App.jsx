@@ -289,10 +289,6 @@ function App() {
     openOverlay('eventCard')
   }
 
-  // Toggle menú lateral
-  const toggleSideMenu = () => {
-    setActiveOverlay(prev => (prev === 'sideMenu' ? null : 'sideMenu'))
-  }
 
   if (loading) {
     return (
@@ -349,23 +345,20 @@ function App() {
         onTema={cambiarTema}
       />
 
-      {/* Botón de menú */}
-      <button
-        className="menu-button btn btn-primary"
-        onClick={toggleSideMenu}
-      >
-        <i className="bi bi-list fs-4"></i>
-      </button>
+      {/*
+        Aquí había dos botones flotantes de la app vieja: la hamburguesa
+        (`menu-button`) y el conmutador de tema (`theme-toggle-button`).
 
-      {/* Botón de tema claro/oscuro */}
-      <button
-        className="theme-toggle-button btn btn-light"
-        onClick={toggleTheme}
-        aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-        title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
-      >
-        <i className={`bi ${theme === 'dark' ? 'bi-sun' : 'bi-moon-stars'} fs-5`}></i>
-      </button>
+        Los dos están ahora **dentro** de la barra del prototipo — el
+        `va__redondo` y el `ThemeToggle`—, así que estaban duplicados. Y el de
+        tema además estaba roto: llamaba a `toggleTheme`, que dejó de existir al
+        pasar al tema de tres estados, y tumbaba la app entera con un
+        «toggleTheme is not defined».
+
+        Sus reglas de posición en `App.css` (el `top` calculado con
+        `--eventus-barra-alto`) quedan sin uso y se retiran cuando se limpie ese
+        archivo.
+      */}
 
       {/* Menú lateral */}
       {/*

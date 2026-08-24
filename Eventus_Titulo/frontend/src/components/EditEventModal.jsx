@@ -80,7 +80,16 @@ const EditEventModal = ({ event, onClose, onEventUpdated, categories }) => {
       title="Editar evento"
       size="lg"
       onClose={onClose}
-      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
+      /*
+       * Sin `isOpen`: el padre monta y desmonta este modal, así que si está en el
+       * árbol es porque está abierto. Mi migración puso aquí un ternario con
+       * `isOpen`, que no es prop de este componente — y era un «isOpen is not
+       * defined» que tumbaba la app al abrir «Editar».
+       *
+       * Lo cazó `npm run lint` con `no-undef`, no el render: el árbol principal
+       * nunca se ejercita en `comprobar-montaje` porque `loading` empieza en true.
+       */
+      className="overlay-anim-enter"
       footer={
         <>
           <Button variant="ghost" type="button" onClick={onClose} disabled={loading}>

@@ -107,7 +107,7 @@ export const AuthProvider = ({ children }) => {
         const error = await response.json()
         return { success: false, error: error.detail || 'Error al procesar solicitud' }
       }
-    } catch (error) {
+    } catch {
       return { success: false, error: 'Error de conexión' }
     }
   }

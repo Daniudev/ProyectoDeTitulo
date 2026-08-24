@@ -14,7 +14,7 @@
  * `useArrastreHorizontal` añade en escritorio los dos gestos que un dedo ya
  * tiene: la rueda traducida a horizontal, y el arrastre con el ratón.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 
 /** Píxeles a partir de los cuales tocar el asa se considera arrastrarla. */

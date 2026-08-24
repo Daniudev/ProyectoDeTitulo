@@ -95,7 +95,12 @@ const RegisterModal = ({ isOpen, onClose, onSwitchToLogin }) => {
       return
     }
 
-    const { password_confirm, is_organizer, ...userData } = formData
+    /*
+     * `password_confirm` se descarta a propósito: es una comprobación del
+     * formulario, no un dato de la cuenta, y el backend no lo espera. Se nombra
+     * con guion bajo para que el linter no lo lea como un olvido.
+     */
+    const { password_confirm: _noSeEnvia, is_organizer, ...userData } = formData
 
     // Si quiere ser organizador, mostramos el formulario de organización
     // antes de hacer el registro (el OrganizerFormModal hará el register + login + become-organizer)

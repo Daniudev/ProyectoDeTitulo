@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
-import { useTheme } from '../context/ThemeContext'
+import { useTheme } from '../ui/useTheme'
 
 // Estilos GL de CARTO (vector tiles, WebGL) — misma familia visual que el
 // raster que se usaba antes, pero renderizados por GPU: zoom/pan mucho
@@ -238,7 +238,11 @@ function updateMarkers(map, refs) {
 }
 
 const MapComponent = ({ events, categories, onEventSelect }) => {
-  const { isDark } = useTheme()
+  // El hook del prototipo devuelve `tema` ('light' | 'dark') y no `isDark`: la
+  // preferencia puede ser 'system', y entonces solo el tema resuelto dice cuál
+  // de los dos estilos de mapa cargar.
+  const { tema } = useTheme()
+  const isDark = tema === 'dark'
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const isFirstStyleRun = useRef(true)

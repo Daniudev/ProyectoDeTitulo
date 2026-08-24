@@ -135,10 +135,20 @@ const MenuLateral = ({
         aria-hidden={!abierto}
       >
         <div className="va__menu-cabecera">
-          {/* El prototipo pasa `variante="completo"`, que **no existe** en `Logo`:
-              las válidas son isotipo, horizontal, apilado y texto. Cae al camino
-              de `horizontal` y funciona por accidente. Se usa el nombre real. */}
-          <Logo variante="horizontal" size={26} titulo="Eventus" />
+          {/*
+            `completo` y no `horizontal`, y esto lo tuve mal.
+
+            Me pareció que `completo` no existía —porque `ENCAJE` en `trazos.js`
+            solo tiene `horizontal` y `apilado`— y lo «corregí». Pero son dos
+            espacios de nombres distintos: `ENCAJE` es la métrica del encaje, y
+            la variante es el **nombre de la clase CSS**. Y `marca.css` solo
+            conoce `--completo`, `--apilado`, `--texto` y `--sobre`.
+
+            Con `--horizontal` la clase no existe, así que el `display:
+            inline-flex` no se aplica y el isotipo y la palabra se apilan en dos
+            líneas. Es exactamente lo que Daniel vio.
+          */}
+          <Logo variante="completo" size={26} titulo="Eventus" />
           <button
             type="button"
             className="va__menu-cerrar"

@@ -24,7 +24,7 @@ const SavedEvents = ({
   // Abrir la ficha del evento al pulsar la tarjeta.
   onEventSelect,
 }) => {
-  const { authenticatedFetch, isAuthenticated, user } = useAuth()
+  const { authenticatedFetch, isAuthenticated } = useAuth()
   const [savedEvents, setSavedEvents] = useState([])
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(false)
@@ -47,8 +47,6 @@ const SavedEvents = ({
       
       if (response.ok) {
         const data = await response.json()
-        if (data && data.length > 0) {
-        }
         setSavedEvents(data)
         
         // Extraer categorías únicas - Los eventos están en item.event
@@ -90,22 +88,7 @@ const SavedEvents = ({
     })
   }
 
-  const formatDate = (dateString) => {
-    const date = new Date(dateString)
-    return date.toLocaleDateString('es-ES', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    })
-  }
 
-  const formatTime = (dateString) => {
-    return new Date(dateString).toLocaleTimeString('es-ES', {
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  }
 
   /*
    * Cada guardado con su evento adaptado a la forma del prototipo.

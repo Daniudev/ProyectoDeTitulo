@@ -164,7 +164,7 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
           <div>
             <div className="text-center mb-4">
               <i className="bi bi-person-circle fs-1 text-muted"></i>
-              <Logo variante="horizontal" size={22} className="mt-2" />
+              <Logo variante="completo" size={22} className="mt-2" />
               <p className="text-muted small">
                 Inicia sesión para guardar eventos, dar likes y comentar
               </p>

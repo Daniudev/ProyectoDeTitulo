@@ -25,7 +25,7 @@ const EventCard = ({
    */
   onRequireLogin,
 }) => {
-  const { authenticatedFetch, isAuthenticated, user, token } = useAuth()
+  const { authenticatedFetch, isAuthenticated, token } = useAuth()
   const [eventDetail, setEventDetail] = useState(event)
   const [imgSrc, setImgSrc] = useState(event?.image_url || '/placeholder-event.svg')
   const [likes, setLikes] = useState(0)
@@ -40,7 +40,6 @@ const EventCard = ({
   const [aforo, setAforo] = useState(null)
   const [comments, setComments] = useState([])
   const [newComment, setNewComment] = useState('')
-  const [loadingComments, setLoadingComments] = useState(false)
   const [submittingComment, setSubmittingComment] = useState(false)
   const [showReport, setShowReport] = useState(false)
   const [toast, setToast] = useState(null)
@@ -165,8 +164,14 @@ const EventCard = ({
   }
 
   const loadComments = async () => {
+    /*
+     * Sin estado de carga propio: el componente `Comentarios` del prototipo no
+     * tiene un modo «cargando» para la lista, y añadírselo sería inventarle una
+     * pantalla que no diseñó. La lista aparece cuando llega.
+     *
+     * `enviando` sí existe, y ese sí se usa: está en el botón de enviar.
+     */
     try {
-      setLoadingComments(true)
       const response = await fetch(`${API_BASE}/comments/event/${event.id}`)
       if (response.ok) {
         const data = await response.json()
@@ -174,52 +179,10 @@ const EventCard = ({
       }
     } catch (error) {
       console.error('Error cargando comentarios:', error)
-    } finally {
-      setLoadingComments(false)
     }
   }
 
-  const handleSubmitComment = async (e) => {
-    e.preventDefault()
-    if (!newComment.trim() || !isAuthenticated) return
 
-    try {
-      setSubmittingComment(true)
-      const response = await authenticatedFetch(`${API_BASE}/comments/`, {
-        method: 'POST',
-        body: JSON.stringify({ event_id: event.id, content: newComment.trim() })
-      })
-      if (response.ok) {
-        const data = await response.json()
-        setComments(prev => [data, ...prev])
-        setNewComment('')
-      }
-    } catch {
-      showToast('Error al enviar comentario. Inténtalo de nuevo.')
-    } finally {
-      setSubmittingComment(false)
-    }
-  }
-
-  const handleDeleteComment = (commentId) => {
-    setConfirmDelete({
-      message: '¿Estás seguro de que quieres eliminar este comentario?',
-      onConfirm: async () => {
-        setConfirmDelete(null)
-        try {
-          const response = await authenticatedFetch(`${API_BASE}/comments/${commentId}`, {
-            method: 'DELETE'
-          })
-          if (response.ok) {
-            setComments(prev => prev.filter(c => c.id !== commentId))
-            showToast('Comentario eliminado.', 'success')
-          }
-        } catch {
-          showToast('Error al eliminar comentario.')
-        }
-      }
-    })
-  }
 
   const handleLike = async () => {
     if (!isAuthenticated) {
