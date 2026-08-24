@@ -12,7 +12,7 @@ from app.schemas.event import (
     EventCreate, EventUpdate, EventResponse, EventResponseSimple, 
     EventFilters, EventStats
 )
-from app.routes.users import get_current_user
+from app.routes.users import get_current_user, require_organizador_acreditado
 
 # Crear router
 router = APIRouter(prefix="/api/events", tags=["eventos"])
@@ -84,11 +84,14 @@ async def get_event(
 async def create_event(
     event_data: EventCreate,
     db: Session = Depends(get_db),
-    current_user = Depends(get_current_user)
+    current_user = Depends(require_organizador_acreditado)
 ):
     """
-    Crear nuevo evento
-    Solo usuarios autenticados pueden crear eventos
+    Crear nuevo evento.
+
+    Solo un organizador con los documentos acreditados. Antes bastaba con estar
+    autenticado, lo que dejaba el rol de organizador y su formulario como
+    adorno: cualquier usuario corriente publicaba eventos igual.
     """
     return EventService.create_event(db, event_data, current_user.id)
 

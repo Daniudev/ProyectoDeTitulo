@@ -144,6 +144,39 @@ class UserService:
         return user
     
     @staticmethod
+    def listar_organizadores_pendientes(db: Session):
+        """
+        Organizadores con el formulario relleno y sin acreditar.
+
+        Se ordena por `updated_at` para que el que lleva más tiempo esperando
+        salga primero: una cola que no respeta el orden de llegada acaba
+        atendiendo siempre a los últimos.
+        """
+        return db.query(User).filter(
+            User.is_organizer.is_(True),
+            User.documents_verified.is_(False),
+        ).order_by(User.updated_at.asc().nullsfirst()).all()
+
+    @staticmethod
+    def definir_acreditacion(db: Session, user_id: int, acreditado: bool) -> User:
+        """Acredita o revoca la acreditación de un organizador."""
+        user = UserService.get_user_by_id(db, user_id)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Usuario no encontrado"
+            )
+        if not user.is_organizer:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Este usuario no es organizador, así que no hay nada que acreditar"
+            )
+        user.documents_verified = acreditado
+        db.commit()
+        db.refresh(user)
+        return user
+
+    @staticmethod
     def get_all_users(db: Session, skip: int = 0, limit: int = 100):
         """
         Obtener lista de usuarios (para admin)

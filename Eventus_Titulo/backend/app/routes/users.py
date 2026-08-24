@@ -55,6 +55,34 @@ async def require_admin(current_user = Depends(get_current_user)):
         )
     return current_user
 
+async def require_organizador_acreditado(current_user = Depends(get_current_user)):
+    """
+    Exigir que el usuario sea organizador **y** tenga los documentos acreditados.
+
+    Son dos condiciones y no una, porque son dos hechos distintos: rellenar el
+    formulario de organizador es una declaración del usuario, y la acreditación
+    es la comprobación de esa declaración por parte de la plataforma. Publicar un
+    evento con aforo, dirección y hora es un compromiso con quien va a ir, así
+    que hace falta lo segundo, no solo lo primero.
+
+    Los dos errores son distintos a propósito. Quien no es organizador tiene algo
+    que hacer (rellenar el formulario); quien lo es pero está sin acreditar no
+    tiene nada que hacer más que esperar, y decirle «hazte organizador» cuando ya
+    lo hizo es una pantalla que miente.
+    """
+    if not current_user.is_organizer:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Para publicar un evento primero tienes que registrarte como organizador"
+        )
+    if not current_user.documents_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tu cuenta de organizador está pendiente de acreditación"
+        )
+    return current_user
+
+
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def register_user(
     user_data: UserCreate,
@@ -146,16 +174,57 @@ async def become_organizer(
     
     return UserService.become_organizer(db, current_user.id, organizer_data)
 
-@router.get("/test-auth")
-async def test_authentication(
-    current_user = Depends(get_current_user)
+
+# ---------------------------------------------------------------------------
+# Acreditación de organizadores (administración)
+# ---------------------------------------------------------------------------
+#
+# Sin estos dos endpoints el guard de `require_organizador_acreditado` sería un
+# callejón sin salida: `documents_verified` existía en el modelo desde el primer
+# día pero **nada lo ponía nunca en True**, así que exigirlo dejaría a todos los
+# organizadores sin poder publicar, para siempre.
+#
+# La acreditación es deliberadamente un acto humano y registrado, no automático.
+# Lo que se comprueba —que la organización existe y es quien dice ser— no es algo
+# que un programa pueda verificar solo.
+
+@router.get("/organizadores/pendientes", response_model=list[UserResponse])
+async def listar_organizadores_pendientes(
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db)
 ):
     """
-    Endpoint para probar autenticación
+    Los organizadores que rellenaron el formulario y esperan acreditación.
+
+    Es la cola de trabajo del administrador. Sin esta lista, acreditar exigiría
+    saberse de memoria el id de quien está esperando.
     """
-    return {
-        "message": f"¡Hola {current_user.full_name}!",
-        "user_id": current_user.id,
-        "username": current_user.username,
-        "is_organizer": current_user.is_organizer
-    }
+    return UserService.listar_organizadores_pendientes(db)
+
+
+@router.post("/{user_id}/acreditar", response_model=UserResponse)
+async def acreditar_organizador(
+    user_id: int,
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """Dar por acreditados los documentos de un organizador."""
+    return UserService.definir_acreditacion(db, user_id, True)
+
+
+@router.post("/{user_id}/revocar-acreditacion", response_model=UserResponse)
+async def revocar_acreditacion(
+    user_id: int,
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Retirar la acreditación de un organizador.
+
+    Existe porque una acreditación que no se puede retirar no es una
+    acreditación: si la organización deja de ser quien decía, la plataforma
+    tiene que poder dejar de respaldarla. Los eventos que ya publicó **no se
+    tocan** — quien compró una entrada no tiene culpa de esto; lo que pierde es
+    la capacidad de publicar nuevos.
+    """
+    return UserService.definir_acreditacion(db, user_id, False)
