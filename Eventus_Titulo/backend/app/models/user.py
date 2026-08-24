@@ -39,6 +39,13 @@ class User(Base):
     organization_website = Column(String(200), nullable=True)
     documents_verified = Column(Boolean, default=False)
     
+    # Cuándo cambió la contraseña por última vez.
+    #
+    # Se compara contra el `iat` del token: cualquiera emitido antes de este
+    # instante se rechaza. Es lo que hace que cambiar la contraseña cierre de
+    # verdad las sesiones abiertas en otros dispositivos.
+    password_changed_at = Column(DateTime(timezone=True), nullable=True)
+
     # Plan comercial de la cuenta. Ver `app/core/planes.py` para el catálogo.
     #
     # Es de la cuenta y no del evento a propósito: el destacado de un evento

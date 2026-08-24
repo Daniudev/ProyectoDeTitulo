@@ -32,7 +32,13 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     else:
         expire = utcnow() + timedelta(minutes=15)
     
-    to_encode.update({"exp": expire})
+    # `iat` (issued at) además de `exp`.
+    #
+    # Es lo que permite invalidar los tokens ya emitidos al cambiar la
+    # contraseña. Sin esto, un JWT es válido hasta que expira aunque la
+    # contraseña haya cambiado: alguien que hubiera robado la sesión seguiría
+    # dentro, y cambiar la contraseña sería media medida.
+    to_encode.update({"exp": expire, "iat": utcnow()})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
 

@@ -181,6 +181,43 @@ class UserService:
         return user
 
     @staticmethod
+    def cambiar_contrasena(db: Session, user_id: int, actual: str, nueva: str) -> User:
+        """
+        Cambia la contraseña, pidiendo la actual.
+
+        Pedir la actual no es burocracia: sin ella, una sesión robada o un
+        computador que quedó abierto en un café permite quedarse con la cuenta
+        para siempre, cambiando la contraseña del dueño.
+
+        Al cambiarla se sella `password_changed_at`, y eso **invalida todos los
+        tokens ya emitidos** (ver `get_current_user`). Es la otra mitad de la
+        función: cambiar la contraseña sin cerrar las sesiones abiertas deja
+        dentro exactamente a quien querías echar.
+        """
+        user = UserService.get_user_by_id(db, user_id)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Usuario no encontrado"
+            )
+        if not verify_password(actual, user.hashed_password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="La contraseña actual no es correcta"
+            )
+        if verify_password(nueva, user.hashed_password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="La contraseña nueva es igual a la actual"
+            )
+
+        user.hashed_password = get_password_hash(nueva)
+        user.password_changed_at = utcnow()
+        db.commit()
+        db.refresh(user)
+        return user
+
+    @staticmethod
     def definir_plan(db: Session, user_id: int, plan: str) -> User:
         """
         Cambia el plan de cuenta de un organizador.

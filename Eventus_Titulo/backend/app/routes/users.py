@@ -2,18 +2,19 @@
 Endpoints de la API para usuarios
 Rutas: registro, login, perfil, organizadores
 """
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.auth import create_access_token, verify_token, ACCESS_TOKEN_EXPIRE_MINUTES
+from app.core.time import as_aware
 from app.services.user_service import UserService
 from app.core.planes import PLANES
 from app.schemas.user import (
     UserCreate, UserResponse, UserLogin, UserUpdate, 
-    BecomeOrganizer, Token
+    BecomeOrganizer, CambioContrasena, Token
 )
 
 # Configurar OAuth2
@@ -38,6 +39,33 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuario no encontrado"
         )
+
+    # Un token emitido ANTES del último cambio de contraseña ya no vale.
+    #
+    # Es lo que hace que cambiar la contraseña cierre las sesiones abiertas en
+    # otros dispositivos. Un JWT es válido por sí mismo hasta que expira, así que
+    # sin esta comprobación cambiar la contraseña no echaría a nadie: quien
+    # tuviera la sesión robada seguiría dentro hasta que el token caducara.
+    #
+    # `iat` se compara con un segundo de margen: viene con precisión de segundo
+    # (el estándar JWT lo define así) y sin el margen el propio token emitido en
+    # el mismo segundo del cambio se rechazaría a sí mismo.
+    if user.password_changed_at is not None:
+        emitido = payload.get("iat")
+        if emitido is None:
+            # Token de antes de que existiera `iat`: no se puede fechar, así que
+            # se rechaza. Es lo conservador y solo pasa una vez, al desplegar.
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Sesión caducada: vuelve a iniciar sesión"
+            )
+        cambiada = as_aware(user.password_changed_at)
+        if datetime.fromtimestamp(emitido, tz=timezone.utc) < cambiada - timedelta(seconds=1):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Tu contraseña cambió: vuelve a iniciar sesión"
+            )
+
     return user
 
 
@@ -157,6 +185,25 @@ async def update_current_user(
     Actualizar perfil del usuario actual
     """
     return UserService.update_user(db, current_user.id, user_update)
+
+@router.post("/me/password", response_model=UserResponse)
+async def cambiar_mi_contrasena(
+    datos: CambioContrasena,
+    current_user = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Cambiar la propia contraseña.
+
+    Pide la actual, y al cambiarla **invalida todas las sesiones abiertas**,
+    incluida la que hizo la petición: el cliente tiene que volver a iniciar
+    sesión. Es incómodo a propósito — es la única forma de que cambiar la
+    contraseña sirva para echar a alguien.
+    """
+    return UserService.cambiar_contrasena(
+        db, current_user.id, datos.contrasena_actual, datos.contrasena_nueva
+    )
+
 
 @router.post("/become-organizer", response_model=UserResponse)
 async def become_organizer(

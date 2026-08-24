@@ -47,6 +47,20 @@ class UserCreate(UserBase):
             raise ValueError('RUT inválido: dígito verificador incorrecto')
         return v
 
+class CambioContrasena(BaseModel):
+    """Entrada del cambio de contraseña."""
+    contrasena_actual: str
+    contrasena_nueva: str
+
+    @validator('contrasena_nueva')
+    def validar_nueva(cls, v):
+        # El mismo mínimo que al registrarse. Si aquí fuera más laxo, se podría
+        # rebajar una contraseña buena cambiándola.
+        if len(v) < 8:
+            raise ValueError('La contraseña debe tener al menos 8 caracteres')
+        return v
+
+
 # Esquema para login
 class UserLogin(BaseModel):
     username: str
