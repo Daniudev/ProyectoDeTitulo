@@ -334,3 +334,29 @@ def antelacion_de(indice: int) -> int:
     por culpa de la pantalla.
     """
     return 12 + (indice * 13) % 45
+
+
+def publicado_de(fecha_evento, indice: int, ahora):
+    """
+    Cuándo se publicó el evento, sin publicarlo en el futuro.
+
+    La guarda es la del prototipo y **no la porté la primera vez**, con una
+    consecuencia visible: los eventos futuros quedaron con fecha de publicación
+    posterior a hoy. Un evento del 20 de octubre menos 30 días de antelación se
+    "publicó" el 20 de septiembre, que todavía no ha llegado.
+
+    No es cosmético. `interes_7d` se mide en los 7 días siguientes a la
+    publicación, así que una publicación futura deja una ventana que aún no ha
+    empezado y el evento no puede tener interés medible. Y el panel del
+    organizador enseñaría una fecha imposible.
+
+    Un evento anunciado con mucha antelación se anunció **hace poco**, no en el
+    futuro: es lo que pasa de verdad con un festival que se anuncia con un año de
+    margen.
+    """
+    from datetime import timedelta
+
+    publicado = fecha_evento - timedelta(days=antelacion_de(indice))
+    if publicado > ahora:
+        return ahora - timedelta(days=1 + (indice % 20))
+    return publicado

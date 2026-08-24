@@ -83,7 +83,7 @@ from datetime import timedelta
 from app.core.auth import get_password_hash
 from app.core.database import Base, SessionLocal, engine
 from app.core.planes import PLANES
-from app.core.time import ZONA_LOCAL, desde_local, utcnow
+from app.core.time import ZONA_LOCAL, as_aware, desde_local, utcnow
 
 # Importar todos los modelos para que `Base.metadata` los conozca: sin esto,
 # `create_all` y `drop_all` solo verían las tablas de los modelos importados.
@@ -103,7 +103,7 @@ from scripts.generador import (
     AFOROS, APELLIDOS_ORGANIZADORES_PEQUENOS, BOLSA_DE_FRANJAS,
     CANTIDAD_ORGANIZADORES_PEQUENOS, CATEGORIA_DEL_PROTOTIPO, LUGARES_HISTORICOS,
     MESES, NOMBRES, NOMBRES_ORGANIZADORES_PEQUENOS, ORGANIZADORES_HISTORICOS,
-    PROPORCION_DESTACADOS_SUELTOS, SUELTOS, Azar, antelacion_de, calidad_para,
+    PROPORCION_DESTACADOS_SUELTOS, SUELTOS, Azar, calidad_para, publicado_de,
 )
 
 SEMILLA_POR_DEFECTO = 20260805  # la misma del generador del prototipo
@@ -480,7 +480,7 @@ def _elegir_organizador(organizadores, azar, cupos):
     return elegido
 
 
-def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros, cupos=None):
+def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros, cupos=None, ahora=None):
     """
     Siembra `cuantos` eventos en un recinto. Devuelve la lista de (evento, calidad).
 
@@ -517,6 +517,7 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
         # hora sin que nadie lo pida. Ver `app/core/time.py`.
         dia_local = (hoy + timedelta(days=dias)).astimezone(ZONA_LOCAL)
         fecha = desde_local(dia_local.year, dia_local.month, dia_local.day, hora)
+        publicado = publicado_de(fecha, len(salida) + cuantos, ahora)
         nombre = f"{azar.uno(NOMBRES[proto_cat])} · {dia_local.day} de {MESES[dia_local.month - 1]}"
         if cupos is not None:
             organizador = _elegir_organizador(organizadores, azar, cupos)
@@ -545,11 +546,12 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
             organizer_id=organizador.id,
             destacado=destacado,
             # Cuándo se publicó. Se deriva del índice y no se sortea: ninguna
-            # cifra de interés se puede leer sin su ventana.
-            created_at=fecha - timedelta(days=antelacion_de(len(salida) + cuantos)),
+            # cifra de interés se puede leer sin su ventana. Y nunca en el
+            # futuro — ver `publicado_de` en el generador.
+            created_at=publicado,
         )
         db.add(ev)
-        salida.append((ev, calidad))
+        salida.append((ev, calidad, publicado))
     return salida
 
 
@@ -557,6 +559,7 @@ def sembrar_eventos_del_generador(db, categorias, organizadores, azar, futuros: 
     """Siembra los 15 recintos con señal más los 15 sueltos de la cola larga."""
     hoy = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     sembrados = []
+    ahora = utcnow()
     # Los futuros respetan el cupo de cada plan; los pasados no lo necesitan.
     cupos = None
     if futuros:
@@ -567,14 +570,14 @@ def sembrar_eventos_del_generador(db, categorias, organizadores, azar, futuros: 
     for lugar in LUGARES_HISTORICOS:
         cuantos = lugar["por_ano"] if not futuros else max(1, lugar["por_ano"] // 5)
         sembrados += _sembrar_en_recinto(
-            db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros, cupos)
+            db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros, cupos, ahora)
     for suelto in SUELTOS:
         # La cola larga no tiene afinidad con nada: un sitio donde se hizo algo
         # una vez no ha demostrado que sirva para eso.
         lugar = {**suelto, "cats": [1, 2, 3, 4, 5], "afines": [],
                  "calidad": azar.entre(30, 46) / 10}
         sembrados += _sembrar_en_recinto(
-            db, lugar, azar.entre(1, 3), categorias, organizadores, azar, hoy, futuros, cupos)
+            db, lugar, azar.entre(1, 3), categorias, organizadores, azar, hoy, futuros, cupos, ahora)
     db.commit()
     etiqueta = "futuros" if futuros else "pasados"
     print(f"  eventos {etiqueta:8}             {len(sembrados)}")
@@ -590,11 +593,42 @@ def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool):
     de música en el Parque Bustamante (calidad 4,6) recibe mucho más interés que
     el mismo evento en el Gimnasio de San Miguel (calidad 2,4).
 
+    ------------------------------------------------------------------
+    Las fechas de las interacciones no son «ahora», y eso es lo crítico
+    ------------------------------------------------------------------
+    `EventLike.created_at` y `SavedEvent.saved_at` tienen `server_default=now()`,
+    así que si no se fijan explícitamente **todas** las interacciones quedan con
+    la fecha de la siembra. Consecuencia medida el 23 de agosto: `interes_7d`
+    —que mide los 7 días siguientes a la publicación del evento— salía **0 para
+    casi todo el histórico**, porque las interacciones caían meses después de la
+    ventana.
+
+    O sea que el objetivo de entrenamiento del modelo habrían sido casi todos
+    ceros, y eso no se nota hasta la semana 9, cuando el modelo no aprenda nada y
+    nadie sepa si es el modelo o los datos.
+
+    Aquí cada interacción se fecha dentro de la ventana del evento, y **una parte
+    a propósito fuera**: el interés no se detiene al séptimo día, y si todo cayera
+    dentro la ventana no distinguiría nada y daría igual no tenerla.
+
     El ruido de verdad —binomial negativa, fracasos, confusor, placebos— es de
     las semanas 7-9. Aquí solo hace falta que la señal exista y sea creíble.
     """
+    ahora = utcnow()
+
+    def cuando(publicado):
+        """
+        Cuándo interactuó esta persona: casi siempre dentro de los 7 días desde
+        la publicación, y un 20% después. Nunca en el futuro.
+        """
+        if azar.siguiente() < 0.8:
+            desfase = timedelta(hours=azar.entre(0, 7 * 24))
+        else:
+            desfase = timedelta(days=azar.entre(8, 60))
+        return min(publicado + desfase, ahora)
+
     n_likes = n_guardados = n_rsvp = n_resenas = 0
-    for ev, calidad in sembrados:
+    for ev, calidad, publicado in sembrados:
         # La calidad (1 a 5) se traduce a fuerza del interés (0 a 1) sobre el
         # rango completo de la escala, y **no restando el suelo de 1,8**.
         #
@@ -609,20 +643,27 @@ def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool):
         interesados = int(len(asistentes) * fuerza * (0.15 + azar.siguiente() * 0.25))
         for a in asistentes[:interesados]:
             if azar.siguiente() < 0.75:
-                db.add(EventLike(user_id=a.id, event_id=ev.id)); n_likes += 1
+                db.add(EventLike(user_id=a.id, event_id=ev.id,
+                                 created_at=cuando(publicado))); n_likes += 1
             if azar.siguiente() < 0.55:
-                db.add(SavedEvent(user_id=a.id, event_id=ev.id)); n_guardados += 1
+                db.add(SavedEvent(user_id=a.id, event_id=ev.id,
+                                  saved_at=cuando(publicado))); n_guardados += 1
             if azar.siguiente() < 0.45:
                 # Una parte cancela, y la fila se queda: una cancelación es señal.
                 estado = CANCELO if azar.siguiente() < 0.18 else DIJO_QUE_IBA
-                db.add(Attendance(user_id=a.id, event_id=ev.id, estado=estado)); n_rsvp += 1
+                db.add(Attendance(user_id=a.id, event_id=ev.id, estado=estado,
+                                  created_at=cuando(publicado))); n_rsvp += 1
             if con_resenas and azar.siguiente() < 0.35:
                 # La nota gira alrededor de la calidad del recinto, con ±1 de
                 # dispersión: una calidad de 4,5 no significa que todos pongan 5.
                 nota = round(calidad + (azar.siguiente() * 2 - 1))
+                # Una reseña se escribe DESPUÉS del evento, no cuando se publica.
+                # Fecharla en la ventana de publicación diría que alguien opinó de
+                # algo que no había pasado.
                 db.add(Review(user_id=a.id, event_id=ev.id,
                               rating=max(1, min(5, nota)),
-                              texto=None))
+                              texto=None,
+                              created_at=min(as_aware(ev.date) + timedelta(days=azar.entre(1, 14)), ahora)))
                 n_resenas += 1
     db.commit()
     print(f"  interés registrado           {n_likes} me gusta · {n_guardados} guardados · "
