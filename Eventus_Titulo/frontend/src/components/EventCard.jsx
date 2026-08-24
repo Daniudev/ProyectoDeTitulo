@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
 import ReportIncidentModal from './ReportIncidentModal'
 import ToastNotification from './ToastNotification'
@@ -9,8 +9,22 @@ import { Cargando } from '../marca'
 import Button from '../ui/Button'
 import Card, { CardBody } from '../ui/Card'
 import Modal from '../ui/Modal'
+import { Comentarios, haceCuanto } from '../eventos'
+import { comentariosParaElPrototipo } from '../mapa/adaptador'
 
-const EventCard = ({ isOpen, event, onClose }) => {
+const EventCard = ({
+  isOpen,
+  event,
+  onClose,
+  /*
+   * Abrir el inicio de sesión desde dentro de la ficha.
+   *
+   * Hace falta porque `Comentarios` dice «disponible al entrar con tu cuenta» y
+   * solo pinta el botón de entrar si le llega un manejador. Sin esta prop, el
+   * mensaje prometía una acción que no estaba en ninguna parte.
+   */
+  onRequireLogin,
+}) => {
   const { authenticatedFetch, isAuthenticated, user, token } = useAuth()
   const [eventDetail, setEventDetail] = useState(event)
   const [imgSrc, setImgSrc] = useState(event?.image_url || '/placeholder-event.svg')
@@ -117,6 +131,36 @@ const EventCard = ({ isOpen, event, onClose }) => {
       }
     } catch (error) {
       console.error('Error cargando estadísticas del evento:', error)
+    }
+  }
+
+  // Los comentarios con la forma que espera el componente del prototipo.
+  const comentariosParaLaFicha = useMemo(
+    () => comentariosParaElPrototipo(comments, haceCuanto),
+    [comments],
+  )
+
+  const enviarComentario = async (texto) => {
+    if (!isAuthenticated) {
+      showToast('Debes iniciar sesión para comentar.', 'warning')
+      return
+    }
+    setSubmittingComment(true)
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/comments/`, {
+        method: 'POST',
+        body: JSON.stringify({ event_id: event.id, content: texto }),
+      })
+      if (response.ok) {
+        setNewComment('')
+        loadComments()
+      } else {
+        showToast('No se pudo publicar tu comentario.', 'danger')
+      }
+    } catch (error) {
+      console.error('Error publicando comentario:', error)
+    } finally {
+      setSubmittingComment(false)
     }
   }
 
@@ -415,85 +459,38 @@ const EventCard = ({ isOpen, event, onClose }) => {
               </div>
             </div>
 
-            {/* Comentarios */}
-            <div className="mt-4">
-              <h5 className="mb-3">
-                <i className="bi bi-chat-dots me-2"></i>
-                Comentarios ({comments.length})
-              </h5>
+            {/*
+              Los comentarios, con el componente del prototipo.
+              Sustituye a las ~80 líneas que se armaban aquí a mano.
 
-              {isAuthenticated ? (
-                <form onSubmit={handleSubmitComment} className="mb-4">
-                  <div className="input-group">
-                    <input
-                      type="text"
-                      className="form-control"
-                      placeholder="Escribe un comentario..."
-                      value={newComment}
-                      onChange={(e) => setNewComment(e.target.value)}
-                      disabled={submittingComment}
-                    />
-                    <Button
-                      type="submit"
-                      icon="send"
-                      loading={submittingComment}
-                      disabled={!newComment.trim()}
-                      aria-label="Enviar comentario"
-                    />
-                  </div>
-                </form>
-              ) : (
-                <div className="alert alert-info">
-                  <i className="bi bi-info-circle me-2"></i>
-                  Inicia sesión para comentar
-                </div>
-              )}
+              Su docstring explica dos decisiones que se respetan tal cual:
 
-              {loadingComments ? (
-                <div className="text-center py-3">
-                  <Cargando size={32} etiqueta="Cargando comentarios" />
-                </div>
-              ) : comments.length > 0 ? (
-                <div className="comments-list">
-                  {comments.map(comment => (
-                    <Card key={comment.id} className="mb-2">
-                      <CardBody>
-                        <div className="d-flex justify-content-between align-items-start">
-                          <div className="flex-grow-1">
-                            <div className="d-flex align-items-center mb-1">
-                              <strong className="text-primary me-2">
-                                <i className="bi bi-person-circle me-1"></i>
-                                {comment.user?.full_name || comment.user?.username || 'Usuario'}
-                              </strong>
-                              <small className="text-muted">
-                                {new Date(comment.created_at).toLocaleString('es-ES')}
-                              </small>
-                            </div>
-                            <p className="mb-0">{comment.content}</p>
-                          </div>
-                          {isAuthenticated && user && user.id === comment.user_id && (
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              icon="trash"
-                              className="ms-2"
-                              onClick={() => handleDeleteComment(comment.id)}
-                              title="Eliminar comentario"
-                              aria-label="Eliminar comentario"
-                            />
-                          )}
-                        </div>
-                      </CardBody>
-                    </Card>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-3 text-muted">
-                  <i className="bi bi-chat-dots me-2"></i>
-                  No hay comentarios aún. ¡Sé el primero en comentar!
-                </div>
-              )}
-            </div>
+              - Solo se ven con sesión iniciada, y **se dice que existen** en vez
+                de esconderlos. Ocultar una función sin explicarla no convence a
+                nadie de registrarse, y esconderlos haría pensar que este evento
+                no tiene conversación.
+              - Con sesión, el campo de escribir está siempre, haya comentarios o
+                no. Antes vivía dentro de la rama «hay comentarios», así que un
+                evento sin conversación invitaba a ser el primero en preguntar y
+                no daba con qué.
+
+              `onAbrirAutor` no se pasa: el perfil de una persona todavía no está
+              portado, y el componente pinta el nombre como texto en vez de un
+              botón que promete una pantalla que no existe.
+
+              Borrar el propio comentario se pierde por ahora — el componente del
+              prototipo no lo trae. `handleDeleteComment` sigue aquí para cuando
+              se añada.
+            */}
+            <Comentarios
+              comentarios={comentariosParaLaFicha}
+              registrado={isAuthenticated}
+              onEntrar={onRequireLogin}
+              texto={newComment}
+              onTexto={setNewComment}
+              enviando={submittingComment}
+              onEnviar={enviarComentario}
+            />
       </div>
     </Modal>
 

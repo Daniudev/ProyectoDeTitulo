@@ -137,3 +137,57 @@ export function unoParaElPrototipo(evento, categorias) {
   const porId = new Map((categorias ?? []).map((c) => [c.id, c]))
   return conFormaDelPrototipo(evento, evento.category ?? porId.get(evento.category_id))
 }
+
+
+/**
+ * Los comentarios de nuestra API con la forma que espera `Comentarios`.
+ *
+ * El prototipo espera `{ id, autor: { nombre, iniciales }, hace, texto }` y
+ * nuestra API devuelve `{ id, content, created_at, user }`. Son los mismos datos
+ * con otros nombres, salvo dos que se calculan aquí:
+ *
+ * - `iniciales` para el avatar. No es un campo del backend porque no tiene por
+ *   qué serlo: se derivan del nombre y guardarlas sería duplicar un dato que
+ *   quedaría viejo si alguien se cambia el nombre.
+ * - `hace` es el «hace 2 horas», que sale de `haceCuanto` en `eventos/formato.js`.
+ *   Se pasa la función por parámetro para no importar `eventos/` desde aquí, que
+ *   dejaría este archivo dependiendo del árbol de pantallas.
+ *
+ * `respuestaDelOrganizador` no se rellena: no hay sistema de respuestas en el
+ * backend, así que el aviso de «el organizador respondió» no se pinta nunca. El
+ * componente lo trata como ausente y no como falso, que es lo correcto — no es
+ * que no haya respondido, es que todavía no se puede responder.
+ */
+export function comentariosParaElPrototipo(comentarios, haceCuanto) {
+  return (comentarios ?? []).map((c) => {
+    const u = c.user ?? {}
+    const nombre =
+      u.full_name ||
+      `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() ||
+      u.username ||
+      'Usuario'
+    return {
+      id: c.id,
+      texto: c.content,
+      hace: haceCuanto ? haceCuanto(c.created_at) : '',
+      // Se guarda el id para poder saber si es el comentario de quien mira.
+      user_id: c.user_id,
+      autor: {
+        id: u.id,
+        nombre,
+        // Las dos primeras palabras de más de dos letras, igual que hace
+        // `TarjetaEvento` con el organizador. Si no sale nada —un usuario de una
+        // sola letra— se usa la primera del nombre, para no dejar el avatar en
+        // blanco.
+        iniciales:
+          nombre
+            .split(' ')
+            .filter((w) => w.length > 2)
+            .slice(0, 2)
+            .map((w) => w[0])
+            .join('')
+            .toUpperCase() || nombre.slice(0, 1).toUpperCase(),
+      },
+    }
+  })
+}

@@ -52,6 +52,7 @@ import SearchBar from './components/SearchBar'
 import SideMenu from './components/SideMenu'
 import MapComponent from './components/MapComponent'
 import MapaPortado from './mapa/MapaPortado'
+import { Guardados } from './eventos'
 import { paraElMapa } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
 import EventCard from './components/EventCard'
@@ -145,6 +146,10 @@ function App() {
    * 0 significa sin ventana, o sea el histórico completo.
    */
   const [ventanaDias, setVentanaDias] = useState(14)
+  // Los guardados, para la tira del pie del mapa.
+  const [guardados, setGuardados] = useState([])
+  // A qué evento enfocar el mapa cuando se pulsa «ver en el mapa» de la tira.
+  const [enfoqueMapa, setEnfoqueMapa] = useState(null)
 
   // Overlay activo: solo uno puede estar abierto a la vez (menú, tarjeta de
   // evento o cualquiera de los modales). Abrir uno cierra automáticamente
@@ -216,6 +221,31 @@ function App() {
     setVentanaDias(dias)
     handleSearch(searchQuery, selectedCategory, dias)
   }
+
+  /*
+   * Los guardados de quien mira, para la tira del pie del mapa.
+   *
+   * Se piden al abrir la tira y no al arrancar: son de quien tiene sesión, y la
+   * mayoría de las visitas no la abren.
+   */
+  const cargarGuardados = async () => {
+    if (!isAuthenticated) return
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/saved/my/events`)
+      if (r.ok) {
+        const datos = await r.json()
+        // `GET /api/saved/my/events` devuelve el guardado con su evento anidado;
+        // la tira solo necesita el evento.
+        setGuardados(paraElMapa(datos.map((g) => g.event).filter(Boolean), categories))
+      }
+    } catch (error) {
+      console.error('Error cargando guardados:', error)
+    }
+  }
+
+  useEffect(() => {
+    if (activeOverlay === 'savedEvents') cargarGuardados()
+  }, [activeOverlay, isAuthenticated, categories])
 
   // Manejar selección de evento en el mapa
   const handleEventSelect = (event) => {
@@ -309,6 +339,7 @@ function App() {
         <MapaPortado
           eventos={eventosParaMapa}
           tema={theme}
+          enfoque={enfoqueMapa}
           onSeleccionar={handleEventSelect}
         />
       ) : (
@@ -340,6 +371,7 @@ function App() {
         isOpen={activeOverlay === 'eventCard'}
         event={selectedEvent}
         onClose={closeOverlay}
+        onRequireLogin={() => openOverlay('login')}
       />
 
       {/* Modales de autenticación */}
@@ -355,12 +387,45 @@ function App() {
         onSwitchToLogin={() => openOverlay('login')}
       />
 
-      <SavedEvents
-        isOpen={activeOverlay === 'savedEvents'}
-        onClose={closeOverlay}
-        categoriasApi={categories}
-        onEventSelect={handleEventSelect}
-      />
+      {/*
+        Los guardados como TIRA al pie del mapa, no como modal.
+        Es el diseño del prototipo y su razón está escrita en `Guardados.jsx`:
+        «una hoja alta tapa el mapa, y estos ya los elegiste tú — lo que falta
+        por decidir es a cuál vas, y eso se decide mirando dónde están».
+
+        Se pierde el filtro por categoría que tenía el modal. Es la contrapartida
+        de la tira: se recorre en horizontal y se ven todos, así que con pocos
+        guardados el filtro no aporta. Si con muchos molesta, se le añade.
+
+        `SavedEvents.jsx` se queda en el repositorio sin usar por si hay que
+        volver, y se retira junto con `MapComponent`.
+      */}
+      {activeOverlay === 'savedEvents' && (
+        <Guardados
+          eventos={guardados}
+          onAbrir={handleEventSelect}
+          onVerEnElMapa={(e) => {
+            /*
+             * `MapaEventos` espera `{ evento }`, no coordenadas: lee
+             * `enfoque.evento.latitude/longitude` (línea 479) y hace un `easeTo`
+             * que **nunca aleja** —«la orden es acércame a esto»—.
+             *
+             * Lo comprobé leyendo el componente porque mi primera versión pasaba
+             * `{ lat, lng }` y habría sido un botón que no hace nada: el efecto
+             * sale por `if (!evento) return` sin un solo error en consola.
+             *
+             * El objeto se recrea aunque sea el mismo evento, para que pulsar dos
+             * veces vuelva a encuadrar: con la misma referencia, el efecto no se
+             * dispararía la segunda vez.
+             */
+            setEnfoqueMapa({ evento: e })
+            // Cerrar la tira: si no, tapa justo el punto al que se acaba de ir.
+            closeOverlay()
+          }}
+          onCerrar={closeOverlay}
+          onExplorar={closeOverlay}
+        />
+      )}
 
       <ProfileModal
         isOpen={activeOverlay === 'profile'}

@@ -12,6 +12,8 @@
 import './eventos.css'
 
 export { default as TarjetaEvento, DetalleEvento, Organizador } from './TarjetaEvento'
+export { default as Comentarios } from './Comentarios'
+export { default as Guardados } from './Guardados'
 export { default as Compartir } from './Compartir'
 export { default as ComoLlegar } from './ComoLlegar'
 export {
