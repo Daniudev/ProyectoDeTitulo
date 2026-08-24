@@ -3,6 +3,8 @@ import { useAuth } from '../context/AuthContext'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
 import { Logo } from '../marca'
+import Button from '../ui/Button'
+import Badge from '../ui/Badge'
 
 const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEvents, onOpenProfile, onOpenCreateEvent, onOpenMyEvents, onOpenReportIncident, onOpenAdminPanel }) => {
   const { user, logout, isAuthenticated, authenticatedFetch } = useAuth()
@@ -91,76 +93,53 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
             </div>
             
             <div className="d-grid gap-2">
-              <button
-                className="btn btn-outline-primary"
-                onClick={() => { onClose(); onOpenProfile?.() }}
-              >
-                <i className="bi bi-person"></i> Mi Perfil
-              </button>
+              <Button variant="ghost" icon="person" onClick={() => { onClose(); onOpenProfile?.() }}>
+                Mi perfil
+              </Button>
               
-              <button 
-                className="btn btn-outline-primary"
-                onClick={() => {
-                  onClose()
-                  if (onOpenSavedEvents) {
-                    onOpenSavedEvents()
-                  }
-                }}
+              <Button
+                variant="ghost"
+                icon="bookmark"
+                onClick={() => { onClose(); onOpenSavedEvents?.() }}
               >
-                <i className="bi bi-bookmark"></i> Eventos guardados
-                <span className="badge bg-primary ms-2">{savedEventsCount}</span>
-              </button>
+                Eventos guardados
+                <Badge className="ms-auto">{savedEventsCount}</Badge>
+              </Button>
               
               {user?.is_organizer && (
                 <>
-                  <button
-                    className="btn btn-outline-success"
-                    onClick={() => { onClose(); onOpenCreateEvent?.() }}
-                  >
-                    <i className="bi bi-plus-circle"></i> Crear evento
-                  </button>
-                  <button
-                    className="btn btn-outline-info"
-                    onClick={() => { onClose(); onOpenMyEvents?.() }}
-                  >
-                    <i className="bi bi-calendar-check"></i> Mis eventos
-                  </button>
+                  {/* La única `accent` del menú: publicar es LA acción de un
+                      organizador, y el resto son navegación. */}
+                  <Button variant="accent" icon="plus-circle" onClick={() => { onClose(); onOpenCreateEvent?.() }}>
+                    Crear evento
+                  </Button>
+                  <Button variant="ghost" icon="calendar-check" onClick={() => { onClose(); onOpenMyEvents?.() }}>
+                    Mis eventos
+                  </Button>
                 </>
               )}
               
               {!user?.is_organizer && (
-                <button
-                  className="btn btn-outline-success"
-                  onClick={() => { onClose(); onOpenProfile?.() }}
-                >
-                  <i className="bi bi-star"></i> ¿Necesitas organizar un evento?
-                </button>
+                <Button variant="outline" icon="star" onClick={() => { onClose(); onOpenProfile?.() }}>
+                  ¿Necesitas organizar un evento?
+                </Button>
               )}
 
-              <button
-                className="btn btn-outline-secondary"
-                onClick={() => { onClose(); onOpenReportIncident?.() }}
-              >
-                <i className="bi bi-flag"></i> Reportar un incidente
-              </button>
+              <Button variant="ghost" icon="flag" onClick={() => { onClose(); onOpenReportIncident?.() }}>
+                Reportar un incidente
+              </Button>
 
               {user?.is_admin && (
-                <button
-                  className="btn btn-outline-dark"
-                  onClick={() => { onClose(); onOpenAdminPanel?.() }}
-                >
-                  <i className="bi bi-shield-check"></i> Panel de Admin
-                </button>
+                <Button variant="ghost" icon="shield-check" onClick={() => { onClose(); onOpenAdminPanel?.() }}>
+                  Panel de administración
+                </Button>
               )}
 
               <hr />
               
-              <button 
-                className="btn btn-outline-danger"
-                onClick={handleLogout}
-              >
-                <i className="bi bi-box-arrow-right"></i> Cerrar Sesión
-              </button>
+              <Button variant="danger" icon="box-arrow-right" onClick={handleLogout}>
+                Cerrar sesión
+              </Button>
             </div>
           </div>
         ) : (
@@ -175,24 +154,14 @@ const SideMenu = ({ isOpen, onClose, onShowLogin, onShowRegister, onOpenSavedEve
             </div>
             
             <div className="d-grid gap-2">
-              <button 
-                className="btn btn-primary"
-                onClick={() => {
-                  onClose()
-                  onShowRegister()
-                }}
-              >
-                <i className="bi bi-person-plus"></i> Registrarse
-              </button>
-              <button 
-                className="btn btn-outline-primary"
-                onClick={() => {
-                  onClose()
-                  onShowLogin()
-                }}
-              >
-                <i className="bi bi-box-arrow-in-right"></i> Iniciar Sesión
-              </button>
+              {/* Registrarse es `accent` y entrar es `outline`: para quien llega
+                  sin cuenta, la acción principal es crearla. */}
+              <Button variant="accent" icon="person-plus" onClick={() => { onClose(); onShowRegister() }}>
+                Registrarse
+              </Button>
+              <Button variant="outline" icon="box-arrow-in-right" onClick={() => { onClose(); onShowLogin() }}>
+                Iniciar sesión
+              </Button>
             </div>
           </div>
         )}

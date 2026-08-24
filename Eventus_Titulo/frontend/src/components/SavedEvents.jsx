@@ -5,6 +5,7 @@ import ToastNotification from './ToastNotification'
 import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
+import Button from '../ui/Button'
 
 const SavedEvents = ({ isOpen, onClose }) => {
   const { authenticatedFetch, isAuthenticated, user } = useAuth()
@@ -142,20 +143,22 @@ const SavedEvents = ({ isOpen, onClose }) => {
               <div className="mb-4">
                 <h6>Filtrar por categoría:</h6>
                 <div className="d-flex flex-wrap gap-2">
-                  <button
-                    className={`btn btn-sm ${selectedCategory === 'all' ? 'btn-primary' : 'btn-outline-primary'}`}
+                  <Button
+                    size="sm"
+                    variant={selectedCategory === 'all' ? 'primary' : 'ghost'}
                     onClick={() => setSelectedCategory('all')}
                   >
                     Todas ({savedEvents.length})
-                  </button>
+                  </Button>
                   {categories.length > 0 && categories.map(category => (
-                    <button
+                    <Button
                       key={category}
-                      className={`btn btn-sm ${selectedCategory === category ? 'btn-primary' : 'btn-outline-primary'}`}
+                      size="sm"
+                      variant={selectedCategory === category ? 'primary' : 'ghost'}
                       onClick={() => setSelectedCategory(category)}
                     >
                       {category} ({savedEvents.filter(item => item.event?.category?.name === category).length})
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -208,13 +211,14 @@ const SavedEvents = ({ isOpen, onClose }) => {
                             <small className="text-muted me-2">
                               Guardado: {new Date(savedEvent.saved_at).toLocaleDateString('es-ES')}
                             </small>
-                            <button
-                              className="btn btn-sm btn-outline-danger"
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              icon="trash"
                               onClick={() => handleUnsaveEvent(savedEvent.event.id)}
                               title="Quitar de guardados"
-                            >
-                              <i className="bi bi-trash"></i>
-                            </button>
+                              aria-label="Quitar de guardados"
+                            />
                           </div>
                         </div>
                       </div>
@@ -233,12 +237,9 @@ const SavedEvents = ({ isOpen, onClose }) => {
                   }
                 </p>
                 {selectedCategory !== 'all' && (
-                  <button 
-                    className="btn btn-outline-primary"
-                    onClick={() => setSelectedCategory('all')}
-                  >
+                  <Button variant="outline" onClick={() => setSelectedCategory('all')}>
                     Ver todos los eventos guardados
-                  </button>
+                  </Button>
                 )}
               </div>
             )}

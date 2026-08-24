@@ -6,6 +6,8 @@ import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
 import { Cargando } from '../marca'
+import Button from '../ui/Button'
+import Card, { CardBody } from '../ui/Card'
 
 const EventCard = ({ isOpen, event, onClose }) => {
   const { authenticatedFetch, isAuthenticated, user } = useAuth()
@@ -219,29 +221,28 @@ const EventCard = ({ isOpen, event, onClose }) => {
                 />
 
                 <div className="d-flex gap-2 mb-3">
-                  <button
-                    className={`btn ${isLiked ? 'btn-danger' : 'btn-outline-danger'} flex-fill`}
+                  <Button
+                    variant={isLiked ? 'primary' : 'outline'}
+                    icon={isLiked ? 'heart-fill' : 'heart'}
+                    className="flex-fill"
                     onClick={handleLike}
                   >
-                    <i className={`bi ${isLiked ? 'bi-heart-fill' : 'bi-heart'} me-1`}></i>
                     {likes} Me gusta
-                  </button>
-                  <button
-                    className={`btn ${isSaved ? 'btn-warning' : 'btn-outline-warning'} flex-fill`}
+                  </Button>
+                  <Button
+                    variant={isSaved ? 'primary' : 'outline'}
+                    icon={isSaved ? 'bookmark-fill' : 'bookmark'}
+                    className="flex-fill"
                     onClick={handleSave}
                   >
-                    <i className={`bi ${isSaved ? 'bi-bookmark-fill' : 'bi-bookmark'} me-1`}></i>
                     {isSaved ? 'Guardado' : 'Guardar'}
-                  </button>
+                  </Button>
                 </div>
 
                 {isAuthenticated && (
-                  <button
-                    className="btn btn-outline-secondary btn-sm w-100"
-                    onClick={() => setShowReport(true)}
-                  >
-                    <i className="bi bi-flag me-1"></i>Reportar este evento
-                  </button>
+                  <Button variant="ghost" size="sm" icon="flag" block onClick={() => setShowReport(true)}>
+                    Reportar este evento
+                  </Button>
                 )}
               </div>
 
@@ -319,17 +320,13 @@ const EventCard = ({ isOpen, event, onClose }) => {
                       onChange={(e) => setNewComment(e.target.value)}
                       disabled={submittingComment}
                     />
-                    <button
-                      className="btn btn-primary"
+                    <Button
                       type="submit"
-                      disabled={!newComment.trim() || submittingComment}
-                    >
-                      {submittingComment ? (
-                        <Cargando size="1.15em" etiqueta="Enviando" />
-                      ) : (
-                        <i className="bi bi-send"></i>
-                      )}
-                    </button>
+                      icon="send"
+                      loading={submittingComment}
+                      disabled={!newComment.trim()}
+                      aria-label="Enviar comentario"
+                    />
                   </div>
                 </form>
               ) : (
@@ -346,8 +343,8 @@ const EventCard = ({ isOpen, event, onClose }) => {
               ) : comments.length > 0 ? (
                 <div className="comments-list">
                   {comments.map(comment => (
-                    <div key={comment.id} className="card mb-2">
-                      <div className="card-body py-2">
+                    <Card key={comment.id} className="mb-2">
+                      <CardBody>
                         <div className="d-flex justify-content-between align-items-start">
                           <div className="flex-grow-1">
                             <div className="d-flex align-items-center mb-1">
@@ -362,17 +359,19 @@ const EventCard = ({ isOpen, event, onClose }) => {
                             <p className="mb-0">{comment.content}</p>
                           </div>
                           {isAuthenticated && user && user.id === comment.user_id && (
-                            <button
-                              className="btn btn-sm btn-outline-danger ms-2"
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              icon="trash"
+                              className="ms-2"
                               onClick={() => handleDeleteComment(comment.id)}
                               title="Eliminar comentario"
-                            >
-                              <i className="bi bi-trash"></i>
-                            </button>
+                              aria-label="Eliminar comentario"
+                            />
                           )}
                         </div>
-                      </div>
-                    </div>
+                      </CardBody>
+                    </Card>
                   ))}
                 </div>
               ) : (

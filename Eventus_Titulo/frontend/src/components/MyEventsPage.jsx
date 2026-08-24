@@ -5,6 +5,8 @@ import { API_BASE } from '../config'
 import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
+import Button from '../ui/Button'
+import Badge from '../ui/Badge'
 
 const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
   const { authenticatedFetch } = useAuth()
@@ -142,24 +144,21 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
                         </div>
                         <div className="d-flex gap-2 mt-auto">
                           {event.is_past && (
-                            <span className="badge bg-secondary align-self-center">Pasado</span>
+                            <Badge className="align-self-center">Pasado</Badge>
                           )}
-                          <button
-                            className="btn btn-sm btn-outline-primary flex-fill"
-                            onClick={() => setEditingEvent(event)}
-                          >
-                            <i className="bi bi-pencil me-1"></i>Editar
-                          </button>
-                          <button
-                            className="btn btn-sm btn-outline-danger flex-fill"
+                          <Button size="sm" variant="outline" icon="pencil" className="flex-fill" onClick={() => setEditingEvent(event)}>
+                            Editar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            icon="trash"
+                            className="flex-fill"
+                            loading={deletingId === event.id}
                             onClick={() => handleDelete(event.id)}
-                            disabled={deletingId === event.id}
                           >
-                            {deletingId === event.id
-                              ? <Cargando size="1.15em" />
-                              : <><i className="bi bi-trash me-1"></i>Eliminar</>
-                            }
-                          </button>
+                            Eliminar
+                          </Button>
                         </div>
                       </div>
                     </div>
@@ -170,9 +169,9 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
           </div>
 
           <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
+            <Button variant="ghost" onClick={onClose}>
               Cerrar
-            </button>
+            </Button>
           </div>
 
         </div>
