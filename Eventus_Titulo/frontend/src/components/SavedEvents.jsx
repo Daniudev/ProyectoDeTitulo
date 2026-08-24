@@ -6,6 +6,7 @@ import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
+import Modal from '../ui/Modal'
 
 const SavedEvents = ({ isOpen, onClose }) => {
   const { authenticatedFetch, isAuthenticated, user } = useAuth()
@@ -100,44 +101,30 @@ const SavedEvents = ({ isOpen, onClose }) => {
 
   if (!isAuthenticated) {
     return (
-      <div
-        className={`modal fade show d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-        tabIndex="-1"
-        style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+      <Modal
+        title="Eventos guardados"
+        size="sm"
+        onClose={onClose}
+        className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
       >
-        <div className="modal-dialog modal-dialog-centered">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h5 className="modal-title">Eventos Guardados</h5>
-              <button type="button" className="btn-close" onClick={onClose}></button>
-            </div>
-            <div className="modal-body text-center">
-              <i className="bi bi-lock text-muted mb-3"></i>
-              <h6>Inicia sesión para ver tus eventos guardados</h6>
-            </div>
-          </div>
+        <div className="text-center py-3">
+          <i className="bi bi-lock text-muted d-block mb-3" style={{ fontSize: '2rem' }} aria-hidden="true" />
+          <h6 className="mb-0">Inicia sesión para ver tus eventos guardados</h6>
         </div>
-      </div>
+      </Modal>
     )
   }
 
   return (
-    <div
-      className={`modal fade show d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-      tabIndex="-1"
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+    <>
+    <Modal
+      title="Mis eventos guardados"
+      subtitle={`${filteredEvents.length} ${filteredEvents.length === 1 ? 'evento' : 'eventos'}`}
+      size="xl"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
     >
-      <div className="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h5 className="modal-title">
-              <i className="bi bi-bookmark-fill me-2"></i>
-              Mis Eventos Guardados ({filteredEvents.length})
-            </h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
-          </div>
-          
-          <div className="modal-body">
+      <div>
             {/* Filtros por categoría */}
             {savedEvents.length > 0 && (
               <div className="mb-4">
@@ -243,22 +230,24 @@ const SavedEvents = ({ isOpen, onClose }) => {
                 )}
               </div>
             )}
-          </div>
-        </div>
       </div>
+    </Modal>
 
-      {toast && <ToastNotification message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+    {/* El aviso y la confirmación van FUERA del Modal, hermanos suyos.
+        Dentro quedarían atrapados por su foco y su fondo, y `ConfirmModal` es
+        otro modal: uno dentro de otro pelea por el foco con el de fuera. */}
+    {toast && <ToastNotification message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      {confirmUnsave && (
-        <ConfirmModal
-          message="¿Quitar este evento de guardados?"
-          confirmText="Quitar"
-          variant="danger"
-          onConfirm={confirmUnsave.onConfirm}
-          onCancel={() => setConfirmUnsave(null)}
-        />
-      )}
-    </div>
+    {confirmUnsave && (
+      <ConfirmModal
+        message="¿Quitar este evento de guardados?"
+        confirmText="Quitar"
+        variant="danger"
+        onConfirm={confirmUnsave.onConfirm}
+        onCancel={() => setConfirmUnsave(null)}
+      />
+    )}
+    </>
   )
 }
 

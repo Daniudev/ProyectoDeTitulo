@@ -7,6 +7,7 @@ import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
 import Badge from '../ui/Badge'
+import Modal from '../ui/Modal'
 
 const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
   const { authenticatedFetch } = useAuth()
@@ -88,22 +89,20 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
   }
 
   return (
-    <div
-      className={`modal d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+    <>
+    <Modal
+      title="Mis eventos"
+      subtitle={`${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`}
+      size="xl"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
+      footer={
+        <Button variant="ghost" onClick={onClose}>
+          Cerrar
+        </Button>
+      }
     >
-      <div className="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content">
-
-          <div className="modal-header">
-            <h5 className="modal-title">
-              <i className="bi bi-calendar-check me-2"></i>
-              Mis Eventos ({events.length})
-            </h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
-          </div>
-
-          <div className="modal-body">
+      <div>
             {loading ? (
               <div className="text-center py-5">
                 <Cargando size={40} etiqueta="Cargando tus eventos" />
@@ -167,26 +166,28 @@ const MyEventsPage = ({ isOpen, onClose, categories, onEventsChanged }) => {
               </div>
             )}
           </div>
+    </Modal>
 
-          <div className="modal-footer">
-            <Button variant="ghost" onClick={onClose}>
-              Cerrar
-            </Button>
-          </div>
-
-        </div>
-      </div>
-
-      {confirmDelete && (
-        <ConfirmModal
-          message="¿Eliminar este evento? Esta acción no se puede deshacer."
-          confirmText="Eliminar"
-          variant="danger"
-          onConfirm={confirmDelete.onConfirm}
-          onCancel={() => setConfirmDelete(null)}
-        />
-      )}
-    </div>
+    {/* Fuera del Modal: un modal dentro de otro pelea por el foco. */}
+    {confirmDelete && (
+      <ConfirmModal
+        /*
+         * Decía «Esta acción no se puede deshacer», y desde el borrado suave del
+         * 23 de agosto de 2026 eso es impreciso: el evento **sigue en la base**
+         * con su fecha de baja, y sus me gusta, guardados y RSVP no se pierden.
+         * Lo que no hay es forma de recuperarlo desde la aplicación.
+         *
+         * El texto dice las dos cosas que le importan a quien pulsa: que
+         * desaparece para todo el mundo, y que desde aquí no vuelve.
+         */
+        message="El evento dejará de aparecer para todo el mundo, y no podrás recuperarlo desde aquí."
+        confirmText="Eliminar"
+        variant="danger"
+        onConfirm={confirmDelete.onConfirm}
+        onCancel={() => setConfirmDelete(null)}
+      />
+    )}
+    </>
   )
 }
 

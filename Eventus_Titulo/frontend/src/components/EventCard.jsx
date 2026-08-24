@@ -8,6 +8,7 @@ import { API_BASE } from '../config'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
 import Card, { CardBody } from '../ui/Card'
+import Modal from '../ui/Modal'
 
 const EventCard = ({ isOpen, event, onClose }) => {
   const { authenticatedFetch, isAuthenticated, user, token } = useAuth()
@@ -268,19 +269,15 @@ const EventCard = ({ isOpen, event, onClose }) => {
     : 'Organizador'
 
   return (
-    <div
-      className={`modal fade show d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-      tabIndex="-1"
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+    <>
+    <Modal
+      title={eventDetail.name}
+      subtitle={eventDetail.category?.name ?? undefined}
+      size="lg"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
     >
-      <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h5 className="modal-title">{eventDetail.name}</h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
-          </div>
-
-          <div className="modal-body">
+      <div>
             <div className="row">
               <div className="col-md-6">
                 <img
@@ -497,11 +494,12 @@ const EventCard = ({ isOpen, event, onClose }) => {
                 </div>
               )}
             </div>
-          </div>
-        </div>
       </div>
+    </Modal>
 
-      {toast && <ToastNotification message={toast.message} type={toast.type} onClose={hideToast} />}
+    {/* Hermanos del Modal, no hijos: un modal dentro de otro pelea por el foco,
+        y el aviso quedaría atrapado por el fondo del diálogo. */}
+    {toast && <ToastNotification message={toast.message} type={toast.type} onClose={hideToast} />}
 
       {confirmDelete && (
         <ConfirmModal
@@ -513,12 +511,12 @@ const EventCard = ({ isOpen, event, onClose }) => {
         />
       )}
 
-      <ReportIncidentModal
-        isOpen={showReport}
-        onClose={() => setShowReport(false)}
-        eventName={eventDetail.name}
-      />
-    </div>
+    <ReportIncidentModal
+      isOpen={showReport}
+      onClose={() => setShowReport(false)}
+      eventName={eventDetail.name}
+    />
+    </>
   )
 }
 

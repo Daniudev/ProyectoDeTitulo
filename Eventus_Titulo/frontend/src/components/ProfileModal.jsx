@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import OrganizerFormModal from './OrganizerFormModal'
 import { useMountTransition } from '../hooks/useMountTransition'
+import Modal from '../ui/Modal'
+import Button from '../ui/Button'
 
 const ORGANIZATION_TYPE_LABELS = {
   empresa: 'Empresa',
@@ -33,26 +35,31 @@ const ProfileModal = ({ isOpen, onClose }) => {
   }
 
   return (
-    <div
-      className={`modal d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+    <Modal
+      title="Mi perfil"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
+      footer={
+        <Button variant="ghost" onClick={onClose}>
+          Cerrar
+        </Button>
+      }
     >
-      <div className="modal-dialog modal-dialog-centered">
-        <div className="modal-content">
-
-          <div className="modal-header">
-            <h5 className="modal-title">
-              <i className="bi bi-person-circle me-2"></i>Mi Perfil
-            </h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
-          </div>
-
-          <div className="modal-body">
+      <div>
             {/* Éxito al convertirse en organizador */}
             {becameOrganizer && (
               <div className="alert alert-success">
                 <i className="bi bi-check-circle me-2"></i>
-                ¡Felicitaciones! Ahora eres organizador. Ya puedes crear y gestionar eventos.
+                {/*
+                  Decía «Ahora eres organizador. Ya puedes crear y gestionar
+                  eventos», y desde el guard de acreditación del 23 de agosto de
+                  2026 es falso. Es la tercera pantalla con la misma promesa
+                  incumplida: también estaba en OrganizerFormModal y en
+                  RegisterModal.
+                */}
+                Tu cuenta de organizador quedó registrada y <strong>pendiente de
+                acreditación</strong>. Cuando revisemos los datos de tu organización
+                podrás publicar eventos.
               </div>
             )}
 
@@ -136,17 +143,8 @@ const ProfileModal = ({ isOpen, onClose }) => {
                 </div>
               </div>
             )}
-          </div>
-
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              Cerrar
-            </button>
-          </div>
-
-        </div>
       </div>
-    </div>
+    </Modal>
   )
 }
 

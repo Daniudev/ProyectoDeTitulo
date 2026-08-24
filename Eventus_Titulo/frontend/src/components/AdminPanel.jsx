@@ -4,6 +4,7 @@ import { useMountTransition } from '../hooks/useMountTransition'
 import { API_BASE } from '../config'
 import { Cargando } from '../marca'
 import Button from '../ui/Button'
+import Modal from '../ui/Modal'
 
 const TYPE_LABELS = {
   fraude:      'Evento fraudulento',
@@ -99,21 +100,14 @@ const AdminPanel = ({ isOpen, onClose }) => {
   if (!shouldRender) return null
 
   return (
-    <div
-      className={`modal d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
+    <Modal
+      title="Panel de administración"
+      subtitle="Incidentes reportados"
+      size="xl"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
     >
-      <div className="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content" style={{ maxHeight: '90vh' }}>
-
-          <div className="modal-header flex-shrink-0">
-            <h5 className="modal-title">
-              <i className="bi bi-shield-check me-2"></i>Panel de Administración — Incidentes
-            </h5>
-            <button type="button" className="btn-close" onClick={onClose}></button>
-          </div>
-
-          <div className="modal-body" style={{ overflowY: 'auto' }}>
+      <div>
             {forbidden ? (
               <div className="alert alert-danger">
                 <i className="bi bi-lock me-2"></i>
@@ -251,10 +245,8 @@ const AdminPanel = ({ isOpen, onClose }) => {
                 )}
               </>
             )}
-          </div>
-        </div>
       </div>
-    </div>
+    </Modal>
   )
 }
 

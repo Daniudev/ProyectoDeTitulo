@@ -2,6 +2,10 @@ import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import OrganizerFormModal from './OrganizerFormModal'
 import { useMountTransition } from '../hooks/useMountTransition'
+import Modal from '../ui/Modal'
+import Button from '../ui/Button'
+import Field from '../ui/Field'
+import Card, { CardBody, CardTitle } from '../ui/Card'
 
 // Formatea el RUT mientras el usuario escribe: 12345678 → 12.345.678-9
 const formatRut = (value) => {
@@ -147,235 +151,207 @@ const RegisterModal = ({ isOpen, onClose, onSwitchToLogin }) => {
 
   if (success) {
     return (
-      <div
-        className="modal d-block overlay-anim-enter"
-        style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
-      >
-        <div className="modal-dialog">
-          <div className="modal-content">
-            <div className="modal-body text-center p-4">
-              <i className="bi bi-check-circle-fill text-success fs-1 mb-3"></i>
-              <h5>¡Registro exitoso!</h5>
-              <p>Tu cuenta ha sido creada correctamente. Serás redirigido al login...</p>
-            </div>
-          </div>
+      <Modal size="sm" className="overlay-anim-enter">
+        <div className="text-center py-3">
+          <i
+            className="bi bi-check-circle-fill d-block mb-3"
+            style={{ fontSize: '3rem', color: 'var(--ev-success)' }}
+            aria-hidden="true"
+          />
+          <h5>¡Registro exitoso!</h5>
+          <p className="mb-0">Tu cuenta se creó correctamente. En un momento te llevamos al inicio de sesión…</p>
         </div>
-      </div>
+      </Modal>
     )
   }
 
   return (
-    <div
-      className={`modal d-block ${isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}`}
-      style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 2000 }}
-    >
-      <div className="modal-dialog modal-lg">
-        <div className="modal-content">
-          <div className="modal-header">
-            <h5 className="modal-title">Registro en Eventus</h5>
-            <button 
-              type="button" 
-              className="btn-close" 
-              onClick={onClose}
-            ></button>
+    <Modal
+      title="Crear tu cuenta en Eventus"
+      size="lg"
+      onClose={onClose}
+      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
+      footer={
+        <div className="d-flex justify-content-between align-items-center w-100 gap-2 flex-wrap">
+          <Button variant="ghost" size="sm" type="button" onClick={onSwitchToLogin}>
+            ¿Ya tienes cuenta? Inicia sesión
+          </Button>
+          <div className="d-flex gap-2 ms-auto">
+            <Button variant="ghost" type="button" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button variant="accent" type="submit" form="form-registro" loading={loading}>
+              {loading ? 'Registrando…' : 'Registrarse'}
+            </Button>
           </div>
-          <form onSubmit={handleSubmit}>
-            <div className="modal-body">
-              {error && (
-                <div className="alert alert-danger" role="alert">
-                  {error}
-                </div>
-              )}
-
-              {/* Información Personal */}
-              <div className="card mb-3">
-                <div className="card-header bg-body-tertiary">
-                  <h6 className="mb-0">Información Personal</h6>
-                </div>
-                <div className="card-body">
-                  <div className="row">
-                    <div className="col-md-6 mb-3">
-                      <label htmlFor="first_name" className="form-label">Nombre</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="first_name"
-                        name="first_name"
-                        value={formData.first_name}
-                        onChange={handleChange}
-                        required
-                      />
-                    </div>
-                    <div className="col-md-6 mb-3">
-                      <label htmlFor="last_name" className="form-label">Apellido</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        id="last_name"
-                        name="last_name"
-                        value={formData.last_name}
-                        onChange={handleChange}
-                        required
-                      />
-                    </div>
-                  </div>
-                  
-                  <div className="mb-3">
-                    <label htmlFor="username" className="form-label">Usuario</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      id="username"
-                      name="username"
-                      value={formData.username}
-                      onChange={handleChange}
-                      required
-                    />
-                    <div className="form-text">Nombre único para identificarte en la plataforma</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Información de Contacto */}
-              <div className="card mb-3">
-                <div className="card-header bg-body-tertiary">
-                  <h6 className="mb-0">Información de Contacto</h6>
-                </div>
-                <div className="card-body">
-                  <div className="mb-3">
-                    <label htmlFor="email" className="form-label">Email</label>
-                    <input
-                      type="email"
-                      className="form-control"
-                      id="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      required
-                    />
-                  </div>
-                  
-                  <div className="mb-3">
-                    <label htmlFor="rut" className="form-label">RUT</label>
-                    <input
-                      type="text"
-                      className={`form-control ${rutError ? 'is-invalid' : formData.rut && !rutError ? 'is-valid' : ''}`}
-                      id="rut"
-                      name="rut"
-                      value={formData.rut}
-                      onChange={handleChange}
-                      placeholder="12.345.678-9"
-                      maxLength={12}
-                      required
-                    />
-                    {rutError && <div className="invalid-feedback">{rutError}</div>}
-                    {!rutError && formData.rut && <div className="valid-feedback">RUT válido</div>}
-                  </div>
-
-                  <div className="mb-3">
-                    <label htmlFor="phone" className="form-label">Teléfono (opcional)</label>
-                    <input
-                      type="tel"
-                      className="form-control"
-                      id="phone"
-                      name="phone"
-                      value={formData.phone}
-                      onChange={handleChange}
-                      placeholder="+56 9 XXXX XXXX"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Seguridad */}
-              <div className="card mb-3">
-                <div className="card-header bg-body-tertiary">
-                  <h6 className="mb-0">Seguridad</h6>
-                </div>
-                <div className="card-body">
-                  <div className="row">
-                    <div className="col-md-6 mb-3">
-                      <label htmlFor="password" className="form-label">Contraseña</label>
-                      <input
-                        type="password"
-                        className="form-control"
-                        id="password"
-                        name="password"
-                        value={formData.password}
-                        onChange={handleChange}
-                        required
-                      />
-                    </div>
-                    <div className="col-md-6 mb-3">
-                      <label htmlFor="password_confirm" className="form-label">Confirmar Contraseña</label>
-                      <input
-                        type="password"
-                        className="form-control"
-                        id="password_confirm"
-                        name="password_confirm"
-                        value={formData.password_confirm}
-                        onChange={handleChange}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Tipo de Usuario */}
-              <div className="card">
-                <div className="card-body">
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="checkbox"
-                      id="is_organizer"
-                      name="is_organizer"
-                      checked={formData.is_organizer}
-                      onChange={handleChange}
-                    />
-                    <label className="form-check-label" htmlFor="is_organizer">
-                      <strong>Quiero ser organizador de eventos</strong>
-                    </label>
-                    <div className="form-text">
-                      Los organizadores pueden crear y gestionar eventos en la plataforma
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div className="modal-footer">
-              <div className="d-flex justify-content-between w-100">
-                <button 
-                  type="button" 
-                  className="btn btn-link"
-                  onClick={onSwitchToLogin}
-                >
-                  ¿Ya tienes cuenta? Inicia sesión
-                </button>
-                <div>
-                  <button 
-                    type="button" 
-                    className="btn btn-secondary me-2" 
-                    onClick={onClose}
-                  >
-                    Cancelar
-                  </button>
-                  <button 
-                    type="submit" 
-                    className="btn btn-primary"
-                    disabled={loading}
-                  >
-                    {loading ? 'Registrando...' : 'Registrarse'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </form>
         </div>
-      </div>
-    </div>
+      }
+    >
+      <form id="form-registro" onSubmit={handleSubmit}>
+        {error && (
+          <div className="alert alert-danger" role="alert">
+            {error}
+          </div>
+        )}
+
+        <Card className="mb-3">
+          <CardBody>
+            <CardTitle as="h3">Datos personales</CardTitle>
+            <div className="row">
+              <div className="col-md-6">
+                <Field
+                  label="Nombre"
+                  name="first_name"
+                  value={formData.first_name}
+                  onChange={handleChange}
+                  autoComplete="given-name"
+                  requerido
+                />
+              </div>
+              <div className="col-md-6">
+                <Field
+                  label="Apellido"
+                  name="last_name"
+                  value={formData.last_name}
+                  onChange={handleChange}
+                  autoComplete="family-name"
+                  requerido
+                />
+              </div>
+            </div>
+            <Field
+              label="Usuario"
+              name="username"
+              value={formData.username}
+              onChange={handleChange}
+              autoComplete="username"
+              requerido
+              ayuda="Nombre único para identificarte en la plataforma"
+            />
+          </CardBody>
+        </Card>
+
+        <Card className="mb-3">
+          <CardBody>
+            <CardTitle as="h3">Contacto</CardTitle>
+            <Field
+              label="Email"
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleChange}
+              autoComplete="email"
+              requerido
+              ayuda="Con este email inicias sesión, no con el usuario"
+            />
+            {/*
+              El RUT valida formato y dígito verificador en el propio componente,
+              y el error va por `error` de `Field`, que lo asocia al input con
+              `aria-describedby`. Antes era un `invalid-feedback` de Bootstrap:
+              se veía en rojo pero no lo anunciaba un lector de pantalla.
+
+              La ayuda dice el formato exacto porque el backend lo exige
+              (`schemas/user.py`) y un RUT mal puntuado devuelve 422.
+            */}
+            <Field
+              label="RUT"
+              name="rut"
+              value={formData.rut}
+              onChange={handleChange}
+              placeholder="12.345.678-9"
+              maxLength={12}
+              requerido
+              error={rutError || undefined}
+              ayuda={
+                !rutError && formData.rut
+                  ? 'RUT válido'
+                  : 'Con puntos y guion, como 12.345.678-9'
+              }
+            />
+            <Field
+              label="Teléfono"
+              type="tel"
+              name="phone"
+              value={formData.phone}
+              onChange={handleChange}
+              autoComplete="tel"
+              placeholder="+56 9 XXXX XXXX"
+              ayuda="Opcional"
+            />
+          </CardBody>
+        </Card>
+
+        <Card className="mb-3">
+          <CardBody>
+            <CardTitle as="h3">Contraseña</CardTitle>
+            <div className="row">
+              <div className="col-md-6">
+                <Field
+                  label="Contraseña"
+                  type="password"
+                  name="password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  autoComplete="new-password"
+                  minLength={8}
+                  requerido
+                  ayuda="Mínimo 8 caracteres"
+                />
+              </div>
+              <div className="col-md-6">
+                <Field
+                  label="Repetir contraseña"
+                  type="password"
+                  name="password_confirm"
+                  value={formData.password_confirm}
+                  onChange={handleChange}
+                  autoComplete="new-password"
+                  requerido
+                  error={
+                    formData.password_confirm && formData.password !== formData.password_confirm
+                      ? 'Las dos contraseñas no coinciden'
+                      : undefined
+                  }
+                />
+              </div>
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody>
+            <label className="ev-field__label d-flex align-items-start gap-2" htmlFor="is_organizer">
+              <input
+                className="mt-1"
+                type="checkbox"
+                id="is_organizer"
+                name="is_organizer"
+                checked={formData.is_organizer}
+                onChange={handleChange}
+              />
+              <span>
+                <strong>Quiero organizar eventos</strong>
+                {/*
+                  Este texto decía «Los organizadores pueden crear y gestionar
+                  eventos en la plataforma», y desde el guard de acreditación del
+                  23 de agosto de 2026 **es falso**: marcar la casilla no da
+                  permiso para publicar, hace falta que un administrador acredite
+                  la cuenta.
+
+                  Es el mismo texto engañoso que había en OrganizerFormModal.
+                  Prometer un permiso que no se va a dar garantiza que la persona
+                  intente publicar, reciba un 403 y crea que la app está rota.
+                */}
+                <span className="ev-field__ayuda d-block">
+                  Te pediremos los datos de tu organización. Tu cuenta queda
+                  pendiente de acreditación, y podrás publicar cuando la revisemos.
+                </span>
+              </span>
+            </label>
+          </CardBody>
+        </Card>
+      </form>
+    </Modal>
   )
 }
 
