@@ -584,7 +584,98 @@ def sembrar_eventos_del_generador(db, categorias, organizadores, azar, futuros: 
     return sembrados
 
 
-def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool):
+def repartir_gustos(asistentes, categorias, azar) -> dict:
+    """
+    Un perfil de gustos para cada persona: `{user_id: {category_id: peso}}`.
+
+    ------------------------------------------------------------------
+    Por qué hizo falta, medido el 24 de agosto de 2026
+    ------------------------------------------------------------------
+    El reparto de interés era `asistentes[:interesados]`, o sea **siempre el
+    prefijo de la misma lista**. Las consecuencias, contadas sobre la base
+    sembrada y no supuestas:
+
+      - Solo **15 de 112 cuentas** tenían una sola interacción. Con 40 asistentes
+        y un máximo de `int(40 * 1,0 * 0,40) = 16` por evento, las otras 24 nunca
+        salían del prefijo. Y `asistente@eventus.cl` —la cuenta con la que se
+        entra a mirar la app— tenía **una**.
+      - Las 15 tenían **exactamente el mismo orden de gustos**: Música >
+        Gastronomía > Arte y Cultura > Deportes > Tecnología. Que es, letra por
+        letra, la distribución del catálogo (117, 90, 66, 62, 34). Lógico: si a
+        quién le toca no depende de la categoría, lo que cada uno acumula es la
+        forma del catálogo.
+
+    O sea que **preferencia por persona no existía**. Lo que parecía «a ésta le
+    gusta la música» era «hay más eventos de música».
+
+    Y eso rompe dos cosas distintas:
+
+      1. **El recomendador.** Deduciendo los intereses del comportamiento, el
+         pop-up diría «Música está entre tus intereses» a las 112 personas. Eso no
+         es una recomendación, es la moda del catálogo con otro nombre.
+      2. **El modelo por usuario de la semana 9.** Un modelo entrenado sobre esto
+         solo puede aprender la tasa base de cada categoría, y cualquier métrica
+         saldría indistinguible de «predice siempre Música». No se notaría hasta
+         tenerlo entrenado, y entonces nadie sabría si es el modelo o los datos —
+         que es exactamente el fallo que ya se corrigió una vez con las fechas de
+         las interacciones.
+
+    Lo que **sí** funcionaba y no se toca: el interés **por evento**, que lo mueve
+    la calidad del recinto. Ésa es la señal que el modelo de la semana 7 tiene que
+    recuperar y sigue intacta — este cambio decide *quién* se interesa, no
+    *cuántos*.
+
+    ------------------------------------------------------------------
+    Cómo se reparten
+    ------------------------------------------------------------------
+    Una o dos categorías favoritas con peso alto, y el resto con un peso bajo pero
+    **no nulo**. Que no sea nulo importa: nadie va solo a una clase de cosa, y con
+    ceros el modelo tendría una separación perfecta que no se parece a ninguna
+    persona real — el mismo razonamiento por el que el suelo de calidad no se
+    resta.
+    """
+    # `sembrar_categorias` devuelve `{nombre: Category}`, no una lista.
+    ids = [c.id for c in categorias.values()]
+    perfiles = {}
+    for a in asistentes:
+        # Dos favoritas para la mayoría y una para el resto: hay gente de una sola
+        # cosa, y una base donde todos tienen exactamente dos aficiones es tan
+        # artificial como una donde todos tienen las mismas.
+        cuantas = 2 if azar.siguiente() < 0.7 else 1
+        favoritas = set()
+        while len(favoritas) < min(cuantas, len(ids)):
+            favoritas.add(ids[azar.entre(0, len(ids) - 1)])
+        perfiles[a.id] = {
+            cid: (0.75 + azar.siguiente() * 0.25) if cid in favoritas
+            else (0.05 + azar.siguiente() * 0.15)
+            for cid in ids
+        }
+    return perfiles
+
+
+def _quienes_se_interesan(asistentes, perfiles, category_id, cuantos, azar):
+    """
+    Quiénes se interesan por un evento de esta categoría.
+
+    `cuantos` lo decide la calidad del recinto y no se toca aquí: el tamaño de la
+    muestra sigue siendo la señal del modelo de la semana 7. Lo que cambia es
+    **quién** entra, que ahora depende de su afinidad con la categoría y de un
+    sorteo, en vez de su posición en una lista.
+
+    Se ordena por `afinidad × azar` y se corta. No es un muestreo ponderado
+    exacto, y no hace falta que lo sea: lo que hace falta es que quien tiene la
+    música entre sus favoritas aparezca mucho más en los eventos de música, y que
+    aun así aparezca de vez en cuando en los de deporte.
+    """
+    puntuados = sorted(
+        asistentes,
+        key=lambda a: perfiles.get(a.id, {}).get(category_id, 0.1) * (0.2 + azar.siguiente()),
+        reverse=True,
+    )
+    return puntuados[:cuantos]
+
+
+def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool, perfiles=None):
     """
     El interés registrado: me gusta, guardados, RSVP y reseñas.
 
@@ -641,7 +732,11 @@ def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool):
         # una diferencia que hay que ganarse.
         fuerza = max(0.05, min(1.0, (calidad - 1.0) / 4.0))
         interesados = int(len(asistentes) * fuerza * (0.15 + azar.siguiente() * 0.25))
-        for a in asistentes[:interesados]:
+        # Quiénes, según sus gustos. Antes era `asistentes[:interesados]`, el
+        # prefijo de la misma lista: ver la nota de `repartir_gustos`.
+        for a in _quienes_se_interesan(
+            asistentes, perfiles or {}, ev.category_id, interesados, azar
+        ):
             if azar.siguiente() < 0.75:
                 db.add(EventLike(user_id=a.id, event_id=ev.id,
                                  created_at=cuando(publicado))); n_likes += 1
@@ -718,17 +813,40 @@ def sembrar(perfil: str, reset: bool, semilla: int) -> int:
             organizadores = sembrar_organizadores_historicos(db)
             organizadores += sembrar_organizadores_pequenos(db, azar)
             asistentes = sembrar_asistentes_simulados(db, 40)
+
+            # La cuenta con la que se entra a mirar la app **también** interactúa.
+            #
+            # `asistente@eventus.cl` tenía una sola interacción, así que quien
+            # entraba con ella no tenía historial, no tenía intereses deducibles y
+            # no veía el recomendador. Una demo en la que la cuenta de demo es la
+            # única sin datos no demuestra nada.
+            #
+            # Se añade al final y no al principio: el reparto ya no depende de la
+            # posición, pero dejarla delante en la lista invitaría a volver a
+            # pensar que sí.
+            asistente_de_demo = db.query(User).filter(
+                User.email == "asistente@eventus.cl").first()
+            if asistente_de_demo:
+                asistentes = asistentes + [asistente_de_demo]
+
+            # Los gustos, antes de sembrar cualquier interés: los futuros y los
+            # pasados tienen que usar **los mismos**, o la misma persona tendría
+            # una afición en su historial y otra en lo que viene.
+            perfiles = repartir_gustos(asistentes, categorias, azar)
+
             futuros = sembrar_eventos_del_generador(
                 db, categorias, organizadores, azar, futuros=True)
             # Los futuros no llevan reseñas: no se puede opinar de algo que no
             # ha pasado. Es la misma regla que hace que el sello «Asistió» no se
             # pueda declarar.
-            sembrar_interes(db, futuros, asistentes, azar, con_resenas=False)
+            sembrar_interes(db, futuros, asistentes, azar, con_resenas=False,
+                            perfiles=perfiles)
 
         if perfil == "historico":
             pasados = sembrar_eventos_del_generador(
                 db, categorias, organizadores, azar, futuros=False)
-            sembrar_interes(db, pasados, asistentes, azar, con_resenas=True)
+            sembrar_interes(db, pasados, asistentes, azar, con_resenas=True,
+                            perfiles=perfiles)
 
         resumen(db)
         return 0
