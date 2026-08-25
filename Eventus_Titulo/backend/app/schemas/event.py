@@ -274,6 +274,7 @@ class EventResponse(EventBase):
     # propios, y ahí el estado es la información principal de cada fila.
     estado: str = PUBLICADO
     motivo_rechazo: Optional[str] = None
+    enviado_a_revision_at: FechaUTCOpcional = None
     revisado_at: FechaUTCOpcional = None
     # Las imágenes, ordenadas. La primera es la portada, y coincide con
     # `image_url` — que se queda porque es lo que leen los eventos sembrados y
@@ -326,6 +327,7 @@ class EventResponseSimple(BaseModel):
     # propios, y ahí el estado es la información principal de cada fila.
     estado: str = PUBLICADO
     motivo_rechazo: Optional[str] = None
+    enviado_a_revision_at: FechaUTCOpcional = None
     revisado_at: FechaUTCOpcional = None
     # Las imágenes, ordenadas. La primera es la portada, y coincide con
     # `image_url` — que se queda porque es lo que leen los eventos sembrados y

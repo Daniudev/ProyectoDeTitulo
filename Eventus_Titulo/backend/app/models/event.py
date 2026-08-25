@@ -154,6 +154,23 @@ class Event(Base):
     # ser el estado que no se ve.
     estado = Column(String(20), nullable=False, default=BORRADOR, index=True)
 
+    # Cuándo se **entregó** a revisión.
+    #
+    # No es lo mismo que `created_at` y la diferencia no es pequeña: un evento
+    # creado hace un mes y entregado ayer lleva un día esperando, no treinta.
+    #
+    # Existe porque al organizador se le prometen 2 a 5 días hábiles de respuesta,
+    # y sin esta fecha esa promesa no se puede medir: el panel del equipo tendría
+    # que calcular la espera sobre la creación, y avisaría de «fuera de plazo»
+    # cuando no toca. Una alarma que salta sin motivo deja de mirarse, que es peor
+    # que no tenerla.
+    #
+    # Se pone **cada vez** que se entrega, no solo la primera: un evento rechazado
+    # que se corrige y se vuelve a entregar empieza a esperar de nuevo, y un
+    # evento publicado que cambia de fecha o de lugar vuelve a la cola igual que
+    # uno nuevo.
+    enviado_a_revision_at = Column(DateTime(timezone=True), nullable=True)
+
     # Cuándo se resolvió la revisión, y por qué si fue un no.
     #
     # El motivo es obligatorio al rechazar y se comprueba en el servicio: un
