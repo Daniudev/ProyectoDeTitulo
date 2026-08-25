@@ -7,6 +7,7 @@ from fastapi import HTTPException, status
 from typing import List, Optional
 
 from app.models.comment import Comment
+from app.core.time import as_aware, utcnow
 from app.models.event import Event
 from app.schemas.comment import CommentCreate, CommentUpdate, CommentFilters
 
@@ -28,6 +29,34 @@ class CommentService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Evento no encontrado"
+            )
+
+        # ------------------------------------------------------------------
+        # Los comentarios se cierran cuando el evento termina
+        # ------------------------------------------------------------------
+        # Es el **espejo** del guard de reseñas, que rechaza reseñar algo que
+        # todavía no ocurrió diciendo «si tienes una duda antes del evento, deja
+        # un comentario». Esa frase le promete a quien la lee que los dos canales
+        # se reparten el tiempo, y hasta hoy solo la mitad se cumplía: se podía
+        # comentar un evento de hace tres meses.
+        #
+        # No es simetría por elegancia. Un comentario de Eventus es una **pregunta
+        # de logística** —«¿hay estacionamiento?», «¿a qué hora abren?»— y una
+        # pregunta sobre algo que ya pasó no tiene respuesta útil ni para quien la
+        # hace ni para quien organiza. Lo que sí tiene sentido después es decir
+        # cómo estuvo, y para eso está la reseña.
+        #
+        # Y hay una consecuencia que se aprovecha: deja los dos corpus de texto
+        # limpios por momento. Las preguntas repetidas de un evento son de antes,
+        # y los aspectos de sus reseñas son de después, así que el panel puede
+        # enseñar las dos cosas sin tener que datar nada.
+        if as_aware(event.date) <= utcnow():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Este evento ya ocurrió y los comentarios están cerrados. "
+                    "Si quieres decir cómo estuvo, deja una reseña."
+                ),
             )
         
         # Crear el comentario
