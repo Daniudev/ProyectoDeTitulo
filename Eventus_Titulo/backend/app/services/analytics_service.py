@@ -186,6 +186,48 @@ class AnalyticsService:
         }
 
     @staticmethod
+    def detalle_de_eventos(db: Session, event_ids: Iterable[int]) -> Dict[int, dict]:
+        """
+        Guardados, reseñas y nota media de varios eventos, **en dos consultas**.
+
+        Existe por la misma razón que `interes_de_eventos`: el panel del
+        organizador enseña una fila por evento, y pedir estas cifras evento a
+        evento serían 2N consultas — con trece eventos, veintiséis viajes a la
+        base para pintar una lista. Aquí son dos, agrupadas, sea cual sea el
+        número de eventos.
+
+        No incluye `interes_7d` a propósito: ese tiene su propio método porque
+        lleva ventana temporal y es el único de estas cifras que el modelo ve.
+        Mezclarlos aquí invitaría a usar los crudos para entrenar.
+        """
+        ids = list(event_ids)
+        if not ids:
+            return {}
+
+        guardados = dict(
+            db.query(SavedEvent.event_id, func.count(SavedEvent.id))
+            .filter(SavedEvent.event_id.in_(ids))
+            .group_by(SavedEvent.event_id)
+            .all()
+        )
+        resenas = {
+            fila[0]: (fila[1], fila[2])
+            for fila in db.query(
+                Review.event_id, func.count(Review.id), func.avg(Review.rating)
+            ).filter(Review.event_id.in_(ids)).group_by(Review.event_id).all()
+        }
+
+        salida = {}
+        for i in ids:
+            cuantas, nota = resenas.get(i, (0, None))
+            salida[i] = {
+                "guardados": guardados.get(i, 0),
+                "resenas": cuantas,
+                "nota_media": round(float(nota), 2) if nota is not None else None,
+            }
+        return salida
+
+    @staticmethod
     def resumen_de_organizador(db: Session, organizer_id: int) -> dict:
         """
         Las cifras de un organizador sobre sus propios eventos.
@@ -200,6 +242,9 @@ class AnalyticsService:
         ).all()
         ids = [e.id for e in eventos]
         interes = AnalyticsService.interes_de_eventos(db, ids)
+        # Los crudos por evento, para que la lista del panel no tenga que pedir
+        # una petición por fila. Dos consultas agrupadas, no 2N.
+        crudos = AnalyticsService.detalle_de_eventos(db, ids)
         valores = [interes.get(i, 0) for i in ids]
 
         return {
@@ -214,6 +259,7 @@ class AnalyticsService:
                     "nombre": e.name,
                     "fecha": e.date,
                     "interes_7d": interes.get(e.id, 0),
+                    **crudos.get(e.id, {"guardados": 0, "resenas": 0, "nota_media": None}),
                 }
                 for e in sorted(eventos, key=lambda x: x.date, reverse=True)
             ],

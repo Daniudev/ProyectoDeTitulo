@@ -1,0 +1,214 @@
+"""
+Las cifras del organizador sobre sus propios eventos.
+
+`AnalyticsService` existe desde el 23 de agosto de 2026 con sus cuatro métodos
+escritos y probados, y hasta hoy **ninguna ruta los exponía**: el proxy de éxito se
+calculaba y no llegaba a ninguna pantalla. Esto es esa puerta.
+
+------------------------------------------------------------------------
+Lo que se puede ver y quién puede verlo
+------------------------------------------------------------------------
+Estas cifras son **información de negocio privada**. Cuánto interés genera un
+organizador, cuál es su mejor evento y cuáles le funcionan peor es exactamente lo
+que su competencia querría saber, y no es un dato público como el nombre de un
+evento o su lugar.
+
+Así que la regla es una y sin excepciones cómodas: **cada quien ve lo suyo.**
+
+    GET /api/analytics/organizador/resumen   → el de quien pide, y solo el suyo.
+                                               No recibe un id: si lo recibiera,
+                                               habría que comprobarlo, y una
+                                               comprobación que se puede olvidar
+                                               es un agujero esperando. Sin
+                                               parámetro no hay nada que olvidar.
+
+    GET /api/analytics/evento/{event_id}     → solo si el evento es tuyo. Aquí el
+                                               id es inevitable, así que la
+                                               comprobación es explícita.
+
+El administrador **no** entra por aquí. No es un descuido: `require_admin` existe
+y podría añadirse en una línea, pero un administrador no tiene ninguna tarea que
+necesite el panel de rendimiento de un organizador concreto. Lo que sí necesita
+—la cola de revisión, las solicitudes, los tickets— ya lo tiene en su panel. Dar
+acceso «por si acaso» es cómo se acaba con un rol que lo ve todo.
+
+------------------------------------------------------------------------
+Por qué la comparación es contra uno mismo
+------------------------------------------------------------------------
+`resumen_de_organizador` compara al organizador con **sus propios eventos
+anteriores** y no con otros. Está razonado en el servicio y conviene repetirlo
+aquí, porque es lo que hace que esta ruta no necesite ver datos ajenos:
+compararlo con alguien de cinco mil seguidores no le informa de nada y solo le
+dice que es pequeño, que ya lo sabe.
+"""
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.models.event import Event
+from app.models.user import User
+from app.routes.users import get_current_user
+from app.services.analytics_service import AnalyticsService
+
+router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+
+
+@router.get("/organizador/resumen")
+async def resumen_del_organizador(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Las cifras propias: cuántos eventos, el interés medio, el mejor, y el detalle
+    evento a evento ordenado del más reciente al más antiguo.
+
+    **No pide acreditación**, solo sesión. Y es deliberado: `documents_verified`
+    es lo que hace falta para *publicar*, no para mirar lo que uno ya publicó. Un
+    organizador al que se le revoca la acreditación no deja de ser el dueño de su
+    historial — quitarle también la vista de sus propios números sería un castigo
+    que nadie decidió.
+
+    Quien nunca publicó nada recibe la misma forma con ceros y `detalle` vacío, no
+    un 404. La pantalla necesita algo que pintar, y «todavía no hay nada» es un
+    estado legítimo del panel, no un error.
+    """
+    return AnalyticsService.resumen_de_organizador(db, current_user.id)
+
+
+@router.get("/evento/{event_id}")
+async def resumen_del_evento(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Las cifras de un evento propio: el proxy comparable más los crudos.
+
+    Los crudos —me gusta, guardados, preguntas, RSVP, reseñas— sirven para la
+    pantalla y **no** para comparar entre eventos de distinta edad; para eso está
+    `interes_7d`, que es el único con ventana fija. La respuesta los separa a
+    propósito en vez de sumarlos en un «total» que mezclaría las dos cosas.
+    """
+    evento = db.query(Event).filter(
+        Event.id == event_id, Event.deleted_at.is_(None)
+    ).first()
+
+    if evento is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="El evento no existe")
+
+    if evento.organizer_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Estas cifras son del organizador del evento",
+        )
+
+    return AnalyticsService.resumen_de_evento(db, event_id)
+
+
+@router.get("/brecha")
+async def brecha_oferta_interes(
+    _usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Dónde hay interés que la oferta no cubre, por categoría.
+
+    ------------------------------------------------------------------------
+    Por qué esto y no lo que se pidió literalmente
+    ------------------------------------------------------------------------
+    La petición era «analizar dónde se hicieron más eventos **exitosos o
+    fallidos** por categoría, para vender puntos de interés». La segunda mitad la
+    resuelve el recomendador de zonas. La primera tiene un problema que conviene
+    decir en voz alta antes de que lo diga otro:
+
+    **Eventus no puede saber si un evento fue un éxito.** No ve el objetivo de
+    quien lo organizó: un taller con treinta personas puede ser un éxito rotundo y
+    un festival con tres mil un fracaso si esperaba diez mil. El aforo declarado no
+    sirve de denominador —no está verificado y a menudo significa «sin límite»— y
+    una plataforma que escribe «fallido» en el panel del cliente que paga por el
+    panel no sobrevive a la primera reunión.
+
+    Así que se cambia la pregunta por una que **sí** se puede contestar con lo que
+    ya se registra, y que además es más vendible:
+
+        de «dónde hubo eventos exitosos»
+        a  «dónde hay interés que la oferta no cubre»
+
+    Cero etiquetas de éxito, cero juicios. En vez de repartir culpas, señala un
+    hueco de mercado, que es lo que un organizador compra.
+
+    ------------------------------------------------------------------------
+    Qué es esto metodológicamente, sin inflarlo
+    ------------------------------------------------------------------------
+    Análisis descriptivo de dos distribuciones —oferta e interés— y su diferencia.
+    **No es aprendizaje automático y no se presenta como tal.**
+
+    Y sobre datos sembrados es **descriptivo del catálogo, no de Santiago**. Tiene
+    que decirse con esas palabras, y por eso la respuesta lleva `alimentado_con`:
+    la pantalla enseña siempre sobre cuántos eventos se calculó.
+
+    ------------------------------------------------------------------------
+    Por qué se calcula aquí y no en el navegador
+    ------------------------------------------------------------------------
+    El módulo `brecha.js` del prototipo lo calculaba en el cliente, recibiendo una
+    función `interesDe`. Aquí no: hacerlo en el navegador obliga a mandarle el
+    interés de **todos** los eventos futuros del catálogo, que son cientos, y a
+    exponer por evento una cifra que hoy solo ve su dueño. Es un agregado de
+    mercado, así que se agrega donde están los datos. Del módulo original se porta
+    `frase()`, que es la única parte que la pantalla necesita.
+
+    Se compara **cuota con cuota** y no cifra con cifra: «120 guardados de música»
+    no dice nada sin saber cuánta música hay programada, y es lo que permite
+    comparar categorías de tamaños muy distintos.
+
+    Pide sesión pero no acreditación: es información de mercado agregada, la misma
+    para todos, no las cifras de nadie en concreto.
+    """
+    from app.models.category import Category
+    from app.core.time import utcnow
+
+    ahora = utcnow()
+    # Solo lo que está por delante: la brecha es una oportunidad, y una oportunidad
+    # se mide sobre lo que se puede programar, no sobre lo que ya ocurrió.
+    proximos = db.query(Event.id, Event.category_id).filter(
+        Event.deleted_at.is_(None),
+        Event.estado == "publicado",
+        Event.date > ahora,
+    ).all()
+
+    total_oferta = len(proximos)
+    interes = AnalyticsService.interes_de_eventos(db, [e.id for e in proximos])
+    interes_total = sum(interes.get(e.id, 0) for e in proximos)
+
+    categorias = db.query(Category).all()
+
+    if total_oferta == 0 or interes_total == 0:
+        # Sin nada programado o sin ninguna señal de interés no hay brecha que
+        # medir, y devolver ceros invitaría a leer un empate donde no hay dato.
+        return {
+            "filas": [],
+            "alimentado_con": {"eventos": total_oferta, "interes": interes_total},
+        }
+
+    filas = []
+    for c in categorias:
+        suyos = [e for e in proximos if e.category_id == c.id]
+        suma = sum(interes.get(e.id, 0) for e in suyos)
+        cuota_oferta = len(suyos) / total_oferta
+        cuota_interes = suma / interes_total
+        filas.append({
+            "categoria": {"id": c.id, "name": c.name},
+            "eventos": len(suyos),
+            "interes": suma,
+            "cuota_oferta": cuota_oferta,
+            "cuota_interes": cuota_interes,
+            # Positiva: se busca más de lo que se programa. Negativa: al revés.
+            "brecha": cuota_interes - cuota_oferta,
+            "interes_por_evento": (suma / len(suyos)) if suyos else 0,
+        })
+
+    filas.sort(key=lambda f: f["brecha"], reverse=True)
+    return {
+        "filas": filas,
+        "alimentado_con": {"eventos": total_oferta, "interes": interes_total},
+    }
