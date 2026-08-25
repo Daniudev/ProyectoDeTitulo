@@ -93,7 +93,8 @@ from app.models import (  # noqa: F401
 )
 from app.models.attendance import Attendance, CANCELO, DIJO_QUE_IBA
 from app.models.category import Category
-from app.models.event import Event, PUBLICADO
+from app.models.comment import Comment
+from app.models.event import BORRADOR, EN_REVISION, Event, PUBLICADO, RECHAZADO
 from app.models.like import EventLike
 from app.models.review import Review
 from app.models.saved_event import SavedEvent
@@ -116,6 +117,96 @@ PERFILES = ("minimo", "demo", "historico")
 # ---------------------------------------------------------------------------
 # RUT
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# El texto: preguntas antes del evento, opiniones después
+# ---------------------------------------------------------------------------
+#
+# Dos corpus y no uno, porque son dos momentos y dos preguntas distintas. El
+# servidor lo impone desde el 25 de agosto de 2026: un comentario solo se puede
+# escribir **antes** del evento y una reseña solo **después**, cada uno con su 409
+# y su mensaje remitiendo al otro.
+#
+# Fundirlos en un solo «sentimiento» sería el error que este diseño evita:
+# «¿hay estacionamiento?» y «la señalización estaba pésima» no son lo mismo. Uno
+# es una duda previa —una tarea pendiente para quien organiza— y el otro un
+# juicio posterior. Separados dejan ver además la relación entre los dos: cinco
+# preguntaron por el acceso antes, y después el aspecto «accesos y filas» salió
+# negativo.
+#
+# **Y esto es texto sembrado, no recogido.** La minería sobre él demuestra que la
+# tubería funciona; no dice nada sobre lo que opina la gente de Santiago. La
+# pantalla lo rotula así y el informe también.
+
+# Preguntas de logística, agrupadas por tema. Dentro de cada grupo comparten dos
+# palabras de contenido a propósito: es lo que hace que `preguntasRepetidas` las
+# junte, porque su similitud del coseno pide 0,45 y con una sola palabra común no
+# se llega.
+#
+# La última de cada grupo es la excepción **a propósito**: pregunta lo mismo con
+# otras palabras y el algoritmo NO la agrupa. Es la limitación que el propio
+# módulo declara —haría falta agrupar por incrustaciones, y eso necesita un modelo
+# que descargar— y tenerla en los datos la hace visible en vez de teórica.
+PREGUNTAS_SEMBRADAS = [
+    [
+        "¿Hay estacionamiento cerca del lugar?",
+        "¿Tienen estacionamiento cerca?",
+        "¿El estacionamiento cerca es pagado?",
+        "¿Dónde puedo dejar el auto?",
+    ],
+    [
+        "¿A qué hora abren las puertas?",
+        "¿A qué hora abren?",
+        "¿Las puertas abren antes del horario?",
+    ],
+    [
+        "¿Se puede ir con niños pequeños?",
+        "¿Se puede entrar con niños?",
+        "¿Es apto para niños pequeños?",
+    ],
+    [
+        "¿Hay que comprar entrada antes?",
+        "¿Necesito comprar entrada antes o en el lugar?",
+        "¿Se puede comprar entrada antes por internet?",
+    ],
+    [
+        "¿Se suspende si llueve ese día?",
+        "¿Qué pasa si llueve ese día?",
+    ],
+    [
+        "¿El lugar tiene acceso para silla de ruedas?",
+        "¿Tiene acceso para silla de ruedas?",
+    ],
+]
+
+# Frases de reseña, escritas con el léxico que `aspectos.js` busca de verdad.
+#
+# No es casualidad ni trampa: si el texto sembrado no contiene las palabras que el
+# extractor conoce, el bloque de aspectos sale vacío y la pantalla no se puede ni
+# mirar. Lo que sí sería trampa es presentar el resultado como un hallazgo sobre
+# la realidad, y eso se resuelve rotulando, no escribiendo peor.
+RESENAS_POSITIVAS = [
+    "Todo muy bien organizado, empezó puntual.",
+    "El sonido excelente y había harto espacio.",
+    "Buena señalética, no me perdí en ningún momento.",
+    "La entrada fue rápida, nada que reclamar.",
+    "Muy cómodo el espacio y se escuchaba bien desde atrás.",
+    "Excelente organización, a la hora que decía.",
+]
+RESENAS_NEGATIVAS = [
+    "Faltó señalización, no sabía por dónde entrar.",
+    "La fila de la entrada demasiado larga.",
+    "El sonido bajo, no se escuchaba bien atrás.",
+    "Empezó tarde, con retraso de casi una hora.",
+    "Muy apretado, poco espacio para tanta gente.",
+    "Mala organización en el acceso, no se avisó nada.",
+]
+RESENAS_MIXTAS = [
+    "Buen sonido, pero la fila de entrada larga.",
+    "Bien organizado aunque faltó señalización.",
+    "Espacio cómodo, aunque empezó tarde.",
+]
+
 
 def rut_con_digito_verificador(cuerpo: int) -> str:
     """
@@ -345,6 +436,7 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
     """
     ya_estan = {e.name for e in db.query(Event).all()}
     organizadora = usuarios["organizadora@eventus.cl"]
+    sembrados = []
     # Medianoche de hoy en UTC: ver la nota sobre reproducibilidad de la cabecera.
     hoy = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     creados = 0
@@ -355,13 +447,21 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
         recinto, lat, lng = RECINTOS[indice % len(RECINTOS)]
         aforo = azar.choice([None, 80, 150, 300, 500, 1200])
         dia_local = (hoy + timedelta(days=dias)).astimezone(ZONA_LOCAL)
-        db.add(Event(
+        fecha = desde_local(
+            dia_local.year, dia_local.month, dia_local.day, azar.randint(9, 22))
+        # Cuándo se publicó, con la misma regla que el generador: **nunca en el
+        # futuro**. `interes_7d` mide los 7 días siguientes a la publicación, así
+        # que una fecha de publicación que aún no ha llegado deja una ventana que
+        # no ha empezado y el evento no puede tener interés medible.
+        publicado = publicado_de(fecha, indice, utcnow())
+        evento = Event(
             name=nombre,
             description=(
                 f"{nombre} en {recinto.split(',')[0]}. Evento sembrado por "
                 f"scripts/seed.py para desarrollo y pruebas."
             ),
-            date=desde_local(dia_local.year, dia_local.month, dia_local.day, azar.randint(9, 22)),
+            date=fecha,
+            created_at=publicado,
             location=recinto,
             latitude=lat,
             longitude=lng,
@@ -385,12 +485,134 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
             # adjunto. Son datos de demostración y no entregas de nadie. Lo que
             # sí pasa por la cola es todo lo que se cree desde la aplicación.
             estado=PUBLICADO,
-        ))
+        )
+        db.add(evento)
+        # Calidad media (3,0 de 5) para todos.
+        #
+        # `sembrar_interes` la usa para decidir cuánta gente se interesa, y aquí no
+        # puede salir de `LUGARES_HISTORICOS`: estos doce eventos no vienen del
+        # generador, van a recintos elegidos por posición y no tienen afinidad
+        # sembrada. Un valor central es lo honesto — dice «normalito», que es
+        # exactamente lo que se sabe de ellos, y no falsea la señal espacial que el
+        # modelo tiene que recuperar del histórico de verdad.
+        sembrados.append((evento, 3.0, publicado))
         creados += 1
 
     db.commit()
     total = db.query(Event).count()
     print(f"  eventos     {creados} nuevos, {total} en total")
+    return sembrados
+
+
+def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
+    """
+    Un evento en cada uno de los otros tres estados: borrador, en revisión y
+    rechazado.
+
+    ------------------------------------------------------------------------
+    Por qué hace falta
+    ------------------------------------------------------------------------
+    El resto de la siembra crea **todo publicado**, y eso dejaba dos estados sin
+    representar y uno a medias. La consecuencia no era teórica: la cola de
+    revisión del panel del equipo salía **siempre vacía**, así que la pantalla
+    entera —los documentos, aprobar, rechazar con motivo— no se podía ver ni
+    probar sin crear un evento a mano cada vez.
+
+    Es exactamente lo que este archivo ya se exige a sí mismo unas líneas más
+    arriba, al sembrar los cuatro usuarios: *«un estado que no está en los datos
+    de prueba es un estado que nadie prueba»*. Valía para las cuentas y no se
+    estaba aplicando a los eventos.
+
+    ------------------------------------------------------------------------
+    El de «en revisión» lleva permiso de verdad
+    ------------------------------------------------------------------------
+    Y no es un adorno: el panel **deshabilita «Publicar» si el evento no tiene
+    documentos**, porque aprobar sin poder abrir el permiso sería firmar a
+    ciegas. Un evento en revisión sin documento sembrado dejaría la cola con una
+    fila que no se puede resolver, que es peor que no tener fila.
+
+    El archivo se escribe por el mismo camino que una subida real —`almacen.guardar`,
+    nombre aleatorio, la carpeta de documentos— para que si ese camino se rompe se
+    vea aquí y no el día de la demostración.
+
+    ------------------------------------------------------------------------
+    El rechazado lleva su motivo
+    ------------------------------------------------------------------------
+    Porque un rechazo sin motivo es el estado que el producto prohíbe: el servicio
+    lo comprueba y la pantalla también. Sembrar uno sin motivo metería en la base
+    un estado imposible.
+    """
+    from app.core import almacen
+    from app.models.event_document import EventDocument
+
+    organizadora = usuarios["organizadora@eventus.cl"]
+    hoy = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+
+    casos = [
+        (BORRADOR, "Taller de Cerámica en el Barrio", "Arte y Cultura", 21, None),
+        (EN_REVISION, "Feria de Emprendedoras de Ñuñoa", "Gastronomía", 30, None),
+        (RECHAZADO, "Tocata en la Plaza sin Permiso", "Música", 40,
+         "El documento adjunto es un contrato de arriendo de otro recinto: dice "
+         "Parque Bustamante y el evento está en Plaza Ñuñoa. Adjunta el permiso "
+         "del lugar donde se va a hacer y lo revisamos de nuevo."),
+    ]
+
+    ya_estan = {e.name for e in db.query(Event).all()}
+    creados = 0
+    for indice, (estado, nombre, categoria, dias, motivo) in enumerate(casos):
+        if nombre in ya_estan:
+            continue
+        recinto, lat, lng = RECINTOS[(indice + 3) % len(RECINTOS)]
+        dia_local = (hoy + timedelta(days=dias)).astimezone(ZONA_LOCAL)
+        entregado = utcnow() - timedelta(days=6) if estado == EN_REVISION else None
+        evento = Event(
+            name=nombre,
+            description=(
+                f"{nombre} en {recinto.split(',')[0]}. Sembrado por scripts/seed.py "
+                f"para que el estado «{estado}» exista en los datos de prueba."
+            ),
+            date=desde_local(dia_local.year, dia_local.month, dia_local.day, azar.randint(11, 21)),
+            location=recinto,
+            latitude=lat,
+            longitude=lng,
+            max_attendees=azar.choice([None, 120, 250]),
+            category_id=categorias[categoria].id,
+            organizer_id=organizadora.id,
+            image_url=portada_de(categorias[categoria].id, indice + 20),
+            estado=estado,
+            motivo_rechazo=motivo,
+            # Entregado hace seis días: **a propósito por encima del plazo de 5**,
+            # para que la cola del panel enseñe el aviso de «fuera de plazo». Un
+            # aviso que nunca se ve en los datos de prueba es un aviso que nadie
+            # sabe si funciona — es la misma regla de los cuatro usuarios.
+            enviado_a_revision_at=entregado,
+            # Y creado **antes** de entregarlo, que es el orden en que ocurren las
+            # cosas. Sin fijarlo, `created_at` cae en la fecha de la siembra y la
+            # fila queda diciendo que se entregó seis días antes de existir — el
+            # tipo de incoherencia que nadie mira hasta que alguien la mira.
+            created_at=(entregado - timedelta(days=2)) if entregado else None,
+        )
+        db.add(evento)
+        db.flush()  # para tener el id antes de colgarle el documento
+
+        if estado in (EN_REVISION, RECHAZADO):
+            contenido = (
+                f"%PDF-1.4\n% Permiso sembrado para «{nombre}».\n"
+                f"% No es un documento real: es un archivo de prueba con forma de PDF.\n"
+                f"1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+            ).encode("utf-8")
+            archivo, url = almacen.guardar(contenido, "pdf", almacen.DOCUMENTOS)
+            db.add(EventDocument(
+                event_id=evento.id,
+                tipo="arriendo",
+                nombre_original=f"permiso-{recinto.split(',')[0].lower().replace(' ', '-')}.pdf",
+                url=url,
+                archivo=archivo,
+            ))
+        creados += 1
+
+    db.commit()
+    print(f"  estados de revisión  {creados} eventos (borrador, en revisión, rechazado)")
     return creados
 
 
@@ -737,6 +959,140 @@ def _quienes_se_interesan(asistentes, perfiles, category_id, cuantos, azar):
     return puntuados[:cuantos]
 
 
+def _texto_de_resena(nota: int, azar) -> str | None:
+    """
+    La frase de una reseña, coherente con su nota.
+
+    Una reseña de 5 estrellas que dice «faltó señalización» es ruido, no matiz: el
+    extractor contaría una queja donde la persona estaba contenta, y el bloque de
+    aspectos diría lo contrario de la nota media que tiene justo encima.
+
+    Las mixtas van solo en el 3, que es donde de verdad viven: «buen sonido, pero
+    la fila larga» es exactamente una experiencia de tres estrellas, y además es el
+    caso que ejercita los marcadores de contraste del extractor — sin ninguna, esa
+    parte del código no se probaría nunca.
+    """
+    if azar.siguiente() > 0.55:
+        return None
+    if nota >= 4:
+        return azar.uno(RESENAS_POSITIVAS)
+    if nota <= 2:
+        return azar.uno(RESENAS_NEGATIVAS)
+    return azar.uno(RESENAS_MIXTAS)
+
+
+def sembrar_comentarios(db, sembrados, asistentes, azar) -> int:
+    """
+    Las preguntas de logística, fechadas **antes** de su evento.
+
+    Es lo que alimenta el bloque de preguntas repetidas de la evaluación, y la
+    fecha no es un detalle: desde el 25 de agosto el servidor rechaza comentar un
+    evento que ya ocurrió, así que un comentario con fecha posterior sería un
+    estado que la aplicación no puede producir. La siembra escribe directo en la
+    base, o sea que puede crear estados imposibles si nadie lo cuida.
+
+    Se siembran **grupos enteros** de un mismo tema y no preguntas sueltas: el
+    valor de este bloque es decir «esto lo preguntó mucha gente», y con una
+    pregunta por tema nunca habría nada que agrupar.
+    """
+    n = 0
+    for ev, _calidad, _publicado in sembrados:
+        cuantos_temas = azar.entre(0, 3)
+        if cuantos_temas == 0:
+            continue
+        fecha_evento = as_aware(ev.date)
+        for _ in range(cuantos_temas):
+            grupo = azar.uno(PREGUNTAS_SEMBRADAS)
+            # Entre dos y todas las variantes del tema: así unos eventos tienen un
+            # grupo apretado y otros uno flojo, que es lo que pasa de verdad.
+            cuantas = azar.entre(2, len(grupo))
+            for texto in grupo[:cuantas]:
+                autor = azar.uno(asistentes)
+                # Entre 1 y 30 días antes del evento, nunca después.
+                cuando = fecha_evento - timedelta(days=azar.entre(1, 30),
+                                                  hours=azar.entre(0, 23))
+                db.add(Comment(user_id=autor.id, event_id=ev.id,
+                               content=texto, created_at=cuando))
+                n += 1
+    db.commit()
+    return n
+
+
+def enriquecer_para_la_demo(db, del_minimo, asistentes, azar) -> None:
+    """
+    Garantiza que los eventos pasados de la cuenta de demostración tengan texto
+    suficiente para que la evaluación **se pueda mirar**.
+
+    Sin esto la siembra deja el volumen al azar, y el azar no basta: hacen falta 5
+    reseñas con texto para que el bloque de aspectos se atreva a resumir
+    (`MINIMO_PARA_RESUMIR`), y con el 35% de reseñas y el 55% de texto salían dos
+    eventos en toda la base — ninguno de `organizadora@eventus.cl`, que es la
+    cuenta que CREDENCIALES.md manda usar.
+
+    Es la misma lección de ayer con el panel del organizador: **la cuenta de la
+    demo no puede ser la única sin datos.** Aquí se fuerza el caso, y se fuerza
+    solo en sus eventos, para no inflar el histórico que alimenta al modelo.
+
+    Se siembran las tres polaridades a propósito —positivas, negativas y mixtas—
+    porque un evento donde todo el mundo está contento no ejercita ni la ventana
+    de negación ni los marcadores de contraste del extractor, y entonces la
+    pantalla se ve bien el día que se prueba y se rompe el día que llega una
+    queja.
+    """
+    pasados = [(e, c, p) for e, c, p in del_minimo if as_aware(e.date) < utcnow()]
+    if not pasados:
+        return
+
+    # Quién reseñó ya qué, **consultado y no supuesto**: `sembrar_interes` acaba de
+    # crear reseñas sobre estos mismos eventos, y `Review` tiene un único por
+    # (usuario, evento). Sin mirarlo antes, la siembra revienta con un error de
+    # integridad — que es lo correcto: la regla dice que una persona opina una vez.
+    ids = [e.id for e, _c, _p in pasados]
+    ya_resenaron = {
+        (u, e) for u, e in db.query(Review.user_id, Review.event_id)
+        .filter(Review.event_id.in_(ids)).all()
+    }
+    n_res = n_com = 0
+    for ev, _calidad, _publicado in pasados:
+        fecha = as_aware(ev.date)
+        # Ocho reseñas con texto: por encima del mínimo de 5, con margen para que
+        # el reparto de polaridades no deje ningún aspecto con una sola mención.
+        for i, frase in enumerate(
+            RESENAS_POSITIVAS[:4] + RESENAS_NEGATIVAS[:2] + RESENAS_MIXTAS[:2]
+        ):
+            # Se busca un autor que no haya opinado ya de este evento, en vez de
+            # saltarse la reseña: saltándola, un evento cuyos asistentes ya
+            # reseñaron se quedaría otra vez por debajo del mínimo, que es
+            # justamente lo que esta función existe para evitar.
+            autor = None
+            for salto in range(len(asistentes)):
+                candidato = asistentes[(i * 7 + ev.id + salto) % len(asistentes)]
+                if (candidato.id, ev.id) not in ya_resenaron:
+                    autor = candidato
+                    break
+            if autor is None:
+                break
+            ya_resenaron.add((autor.id, ev.id))
+            # La nota acompaña al texto, no al revés: ver `_texto_de_resena`.
+            nota = 5 if frase in RESENAS_POSITIVAS else (2 if frase in RESENAS_NEGATIVAS else 3)
+            db.add(Review(user_id=autor.id, event_id=ev.id, rating=nota, texto=frase,
+                          created_at=min(fecha + timedelta(days=azar.entre(1, 10)), utcnow())))
+            n_res += 1
+
+        # Y dos grupos completos de preguntas, para que el bloque de dudas
+        # repetidas tenga algo que agrupar.
+        for grupo in PREGUNTAS_SEMBRADAS[:2]:
+            for j, texto in enumerate(grupo):
+                autor = asistentes[(j * 5 + ev.id) % len(asistentes)]
+                db.add(Comment(user_id=autor.id, event_id=ev.id, content=texto,
+                               created_at=fecha - timedelta(days=azar.entre(2, 20))))
+                n_com += 1
+
+    db.commit()
+    print(f"  demo enriquecida             {n_res} reseñas con texto · {n_com} preguntas "
+          f"en {len(pasados)} eventos de organizadora@eventus.cl")
+
+
 def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool, perfiles=None):
     """
     El interés registrado: me gusta, guardados, RSVP y reseñas.
@@ -817,9 +1173,16 @@ def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool, perfiles
                 # Una reseña se escribe DESPUÉS del evento, no cuando se publica.
                 # Fecharla en la ventana de publicación diría que alguien opinó de
                 # algo que no había pasado.
+                puntos = max(1, min(5, nota))
                 db.add(Review(user_id=a.id, event_id=ev.id,
-                              rating=max(1, min(5, nota)),
-                              texto=None,
+                              rating=puntos,
+                              # ~55% con texto. El resto se quedan en estrellas, y
+                              # no es pereza del generador: la propia pantalla dice
+                              # que «el texto ayuda a que la reseña sirva de algo,
+                              # pero no es obligatorio», así que una base donde
+                              # todas lo tienen no se parece a la realidad — y de
+                              # paso nunca se probaría el caso de la reseña muda.
+                              texto=_texto_de_resena(puntos, azar),
                               created_at=min(as_aware(ev.date) + timedelta(days=azar.entre(1, 14)), ahora)))
                 n_resenas += 1
     db.commit()
@@ -876,7 +1239,9 @@ def sembrar(perfil: str, reset: bool, semilla: int) -> int:
         portadas.limpiar()
         RUTAS_DE_PORTADA.update(portadas.generar(categorias))
         usuarios = sembrar_usuarios(db)
-        sembrar_eventos(db, categorias, usuarios, random.Random(semilla))
+        del_minimo = sembrar_eventos(db, categorias, usuarios, random.Random(semilla))
+        sembrar_estados_de_revision(
+            db, categorias, usuarios, random.Random(semilla + 1))
 
         if perfil in ("demo", "historico"):
             azar = Azar(semilla)
@@ -912,11 +1277,47 @@ def sembrar(perfil: str, reset: bool, semilla: int) -> int:
             sembrar_interes(db, futuros, asistentes, azar, con_resenas=False,
                             perfiles=perfiles)
 
+            # Y los doce del perfil mínimo, que hasta ahora **no recibían nada**.
+            #
+            # Es la razón de que el panel del organizador saliera vacío con
+            # `organizadora@eventus.cl`, que es justo la cuenta que CREDENCIALES.md
+            # manda usar para probar lo de organizar: sus eventos existían, se veían
+            # en el mapa, y no tenían un solo me gusta ni un guardado. Una pantalla
+            # de métricas demostrada con la cuenta de demo en cero no demuestra nada.
+            #
+            # Los pasados llevan reseñas y los futuros no, por la misma regla que el
+            # resto: no se puede opinar de algo que todavía no ha ocurrido.
+            #
+            # `as_aware` y no `e.date` a secas: SQLite devuelve las fechas **sin
+            # zona horaria** aunque se guarden con ella, así que comparar contra
+            # `utcnow()` —que sí la lleva— lanza. Es el mismo fallo de §3.2 que
+            # PostgreSQL hará visible en la semana 6, y la herramienta para
+            # esquivarlo ya existe desde la semana 1.
+            ahora_ = utcnow()
+            pasados_del_minimo = [t for t in del_minimo if as_aware(t[0].date) < ahora_]
+            futuros_del_minimo = [t for t in del_minimo if as_aware(t[0].date) >= ahora_]
+            sembrar_interes(db, futuros_del_minimo, asistentes, azar,
+                            con_resenas=False, perfiles=perfiles)
+            sembrar_interes(db, pasados_del_minimo, asistentes, azar,
+                            con_resenas=True, perfiles=perfiles)
+
+            # Las preguntas, sobre TODOS los del perfil mínimo. También sobre los
+            # futuros: un evento que aún no ocurre es justo donde la gente
+            # pregunta, y es lo que hace que la ficha tenga comentarios que leer.
+            n_com = sembrar_comentarios(db, del_minimo, asistentes, azar)
+            print(f"  comentarios (preguntas)      {n_com}")
+            enriquecer_para_la_demo(db, del_minimo, asistentes, azar)
+
         if perfil == "historico":
             pasados = sembrar_eventos_del_generador(
                 db, categorias, organizadores, azar, futuros=False)
             sembrar_interes(db, pasados, asistentes, azar, con_resenas=True,
                             perfiles=perfiles)
+            # Sobre una parte del histórico, no sobre los 287: el bloque de
+            # preguntas se demuestra con unos cuantos eventos bien poblados, y
+            # sembrar tres mil comentarios solo hace la base más lenta de mirar.
+            n_com = sembrar_comentarios(db, pasados[:40], asistentes, azar)
+            print(f"  comentarios del histórico    {n_com}")
 
         resumen(db)
         return 0
