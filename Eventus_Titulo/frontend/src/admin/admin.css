@@ -1,0 +1,655 @@
+/* ============================================================================
+   Panel del equipo
+   ----------------------------------------------------------------------------
+   **Aquí sí hay scroll de página, y es la única pantalla del proyecto donde lo
+   hay.** No contradice a `mapa-primero.md`: esa regla habla del producto —el mapa
+   a pantalla completa con todo flotando encima— y esto es la herramienta con la
+   que se mantiene el producto. Otra audiencia, otra pregunta, otro dispositivo.
+
+   El reparto es el de cualquier herramienta técnica: una barra arriba que dice
+   dónde estás y con qué cuenta, una navegación a la izquierda que dice **dónde
+   hay trabajo**, y el contenido a la derecha. Nada flota sobre nada.
+   ========================================================================== */
+
+.ad {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--ev-bg);
+  color: var(--ev-text);
+  font-family: var(--ev-font);
+}
+
+/* --- Barra -------------------------------------------------------------- */
+
+.ad__barra {
+  position: sticky;
+  top: 0;
+  z-index: var(--ev-z-header);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-3) var(--ev-space-4);
+  border-bottom: 1px solid var(--ev-border);
+  background: var(--ev-surface);
+}
+
+.ad__marca {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+}
+
+/* Que no se confunda con la aplicación. Una herramienta de administración que se
+   parece al producto es la receta para tocar producción creyendo que es una
+   demo. */
+.ad__etiqueta {
+  padding: 2px var(--ev-space-2);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ad__barra-derecha {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+}
+
+/* Con qué cuenta se está actuando, siempre a la vista: en una herramienta donde se
+   aprueba y se rechaza, eso no es un adorno. */
+.ad__quien {
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+/* --- Cuerpo ------------------------------------------------------------- */
+
+.ad__cuerpo {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--ev-space-6);
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--ev-space-6) var(--ev-space-4);
+}
+
+/* Bajo los 860 px la navegación pasa a una fila horizontal: dos columnas de 220
+   px y contenido no caben en un portátil pequeño, y menos en una tablet. */
+@media (max-width: 860px) {
+  .ad__cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ev-space-4);
+  }
+
+  .ad__nav {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+.ad__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-self: start;
+}
+
+.ad__nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 0;
+  border-radius: var(--ev-radius-sm);
+  background: transparent;
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--ev-dur-fast) var(--ev-ease),
+    color var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ad__nav-item:hover {
+  background: var(--ev-surface-sunken);
+  color: var(--ev-text);
+}
+
+.ad__nav-item--puesta {
+  background: var(--ev-brand-subtle);
+  color: var(--ev-brand);
+  font-weight: var(--ev-weight-semibold);
+}
+
+/* Cuánto hay pendiente, en la navegación. **Es la razón de entrar**: un panel de
+   mantenimiento que no dice dónde hay trabajo obliga a recorrerlo entero. */
+.ad__nav-cuenta {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-danger);
+  color: #fff;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-align: center;
+}
+
+.ad__panel {
+  min-width: 0;
+}
+
+.ad__titulo {
+  margin: 0 0 var(--ev-space-2);
+  font-size: var(--ev-text-2xl);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ad-seccion__intro {
+  margin: 0 0 var(--ev-space-4);
+  max-width: 62ch;
+  font-size: var(--ev-text-sm);
+  line-height: 1.6;
+  color: var(--ev-text-muted);
+}
+
+/* --- Pulso -------------------------------------------------------------- */
+
+.ad-pulso {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--ev-space-3);
+}
+
+.ad-pulso__caja {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--ev-space-4);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-raised);
+}
+
+/* Lo que pide atención se marca en el borde. No en rojo: no es un error, es algo
+   que conviene mirar. */
+.ad-pulso__caja--aviso {
+  border-color: var(--ev-warning);
+}
+
+.ad-pulso__caja strong {
+  font-size: var(--ev-text-3xl);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-pulso__titulo {
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ad-pulso__de {
+  font-size: var(--ev-text-xs);
+  line-height: 1.4;
+  color: var(--ev-text-muted);
+}
+
+/* --- Colas -------------------------------------------------------------- */
+
+.ad-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+}
+
+.ad-fila {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ev-space-4);
+  padding: var(--ev-space-4);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius);
+  background: var(--ev-surface-raised);
+}
+
+@media (max-width: 640px) {
+  .ad-fila {
+    flex-direction: column;
+  }
+}
+
+/* Fuera de plazo o sin tocar. El borde y no el fondo: el fondo rojo en una lista
+   larga la vuelve ilegible, y aquí puede haber muchas. */
+.ad-fila--pasada {
+  border-left: 3px solid var(--ev-danger);
+}
+
+.ad-fila--hecha {
+  opacity: 0.6;
+}
+
+.ad-fila__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  min-width: 0;
+}
+
+.ad-fila__titulo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin: 0;
+  font-size: var(--ev-text-base);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ad-fila__meta {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ad-fila__texto {
+  margin: var(--ev-space-1) 0 0;
+  max-width: 70ch;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ad-fila__doc {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin: var(--ev-space-2) 0 0;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  font-size: var(--ev-text-sm);
+}
+
+.ad-fila__doc .bi {
+  color: var(--ev-success);
+}
+
+/* Sin documento no hay nada que revisar, así que se ve antes de leer la fila. */
+.ad-fila__doc--falta {
+  background: var(--ev-danger-subtle);
+  color: var(--ev-danger);
+}
+
+.ad-fila__doc--falta .bi {
+  color: var(--ev-danger);
+}
+
+.ad-fila__doc-nota {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ad-fila__respuesta {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: var(--ev-space-2) 0 0;
+  padding-left: var(--ev-space-3);
+  border-left: 2px solid var(--ev-success);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ad-fila__acciones {
+  display: flex;
+  gap: var(--ev-space-2);
+  flex: none;
+}
+
+.ad-vacio {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  margin: 0 0 var(--ev-space-3);
+  padding: var(--ev-space-4);
+  border: 1px dashed var(--ev-border);
+  border-radius: var(--ev-radius);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+.ad-vacio .bi {
+  color: var(--ev-success);
+  font-size: 18px;
+}
+
+/* Dónde acaba el prototipo. En un panel técnico esto importa más que en ningún
+   otro sitio: aquí se aprueba y se rechaza, y hay que saber que no pasa nada. */
+.ad__limite {
+  margin: var(--ev-space-8) 0 0;
+  padding: var(--ev-space-3) var(--ev-space-4);
+  border-left: 3px solid var(--ev-border-strong);
+  background: var(--ev-surface-sunken);
+  font-size: var(--ev-text-xs);
+  line-height: 1.6;
+  color: var(--ev-text-muted);
+}
+
+/* --- Entrada ------------------------------------------------------------ */
+
+.ad-entrada {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: var(--ev-space-4);
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font-family: var(--ev-font);
+}
+
+.ad-entrada__caja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-4);
+  width: min(420px, 100%);
+  padding: var(--ev-space-8);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-lg);
+  background: var(--ev-surface-raised);
+  box-shadow: var(--ev-shadow-lg);
+}
+
+.ad-entrada__titulo {
+  margin: 0;
+  font-size: var(--ev-text-xl);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ad-entrada__ayuda {
+  margin: var(--ev-space-1) 0 0;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+/* Lo que falta de verdad, en el borde de aviso: un formulario que funciona invita
+   a creer que hay una cerradura detrás. */
+.ad-entrada__nota {
+  margin: 0;
+  padding: var(--ev-space-3);
+  border-left: 3px solid var(--ev-warning);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-warning-subtle);
+  font-size: var(--ev-text-xs);
+  line-height: 1.6;
+  color: var(--ev-text);
+}
+
+.ad-entrada__nota code {
+  font-family: var(--ev-font-mono);
+  font-size: 0.95em;
+}
+
+/* De qué evento habla un reporte. Es lo que lo hace localizable: sin esta línea,
+   la bandeja recibe «hay un evento raro» y alguien tiene que adivinar cuál. */
+.ad-fila__sobre {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ev-space-2);
+  margin: var(--ev-space-2) 0 0;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  font-size: var(--ev-text-sm);
+}
+
+.ad-fila__sobre .bi {
+  color: var(--ev-danger);
+  flex: none;
+}
+
+/* El rótulo de cada cola de la bandeja. Los reportes y los problemas de acceso no
+   los resuelve la misma persona, y en una sola lista «no puedo entrar» competiría
+   con «me están estafando», que es una comparación que no significa nada. */
+.ad-cola {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ev-space-2);
+  margin: var(--ev-space-4) 0 var(--ev-space-2);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ev-text-muted);
+}
+
+/* Por qué en esa cola no hay nombre sino un correo. Va pegado al rótulo porque es
+   lo primero que se pregunta al verla. */
+.ad-cola__nota {
+  font-size: var(--ev-text-xs);
+  font-weight: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ev-text-subtle);
+}
+
+/* ==========================================================================
+   Lo que sigue NO viene del prototipo — se escribió al portar (25 ago 2026)
+   ==========================================================================
+
+   Hasta aquí el archivo es copia literal de `admin/admin.css` del prototipo. Estas
+   cuatro reglas son nuestras, y van al final y rotuladas para que la línea entre
+   lo portado y lo añadido siga siendo visible en el diff.
+
+   Tres son de piezas que el port necesitó y el prototipo no tenía. La cuarta,
+   `.ad-campo`, tapa un hueco del propio prototipo: su pantalla de entrada usaba
+   `.ev-punto__campo`, que vive en `eventos/eventos.css` — un archivo que la entrada
+   del panel **no carga ni allí ni aquí**. O sea que ese formulario nunca estuvo
+   estilado, y por eso se veía descuadrado.
+
+   Se define aquí en vez de importar `eventos.css`, que son 3.000 líneas del módulo
+   de eventos, porque el sentido de que el panel sea una entrada aparte es
+   justamente que no arrastre lo que no usa. Traer un archivo entero por dos reglas
+   sería romper eso por comodidad. */
+
+/* Un campo de formulario del panel. Etiqueta encima del control, los dos a lo
+   ancho de la caja. `min-width: 0` porque el mínimo automático de un elemento
+   flex es su min-content, y el de un `input` sin `size` son unos 20 caracteres:
+   sin esto el campo no puede encoger por debajo de eso y se sale de la caja. */
+.ad-campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+  min-width: 0;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text-muted);
+}
+
+.ad-campo input,
+.ad-campo textarea {
+  width: 100%;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: normal;
+}
+
+.ad-campo textarea {
+  /* Solo a lo alto: a lo ancho lo manda la caja, y un textarea que se puede
+     estirar de lado rompe la fila en la que vive. */
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.ad-campo input:focus-visible,
+.ad-campo textarea:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 1px;
+}
+
+/* El motivo del rechazo, escrito dentro de la fila del evento y no en un cuadro
+   del navegador. Ocupa el ancho del cuerpo de la fila para que se pueda leer el
+   evento mientras se escribe: es justo lo que un `window.prompt` impedía. */
+.ad-fila__motivo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin-top: var(--ev-space-3);
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-left: 3px solid var(--ev-danger, var(--ev-warning));
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface);
+}
+
+/* Los permisos adjuntos. Van como enlaces separados y no como una lista: casi
+   siempre es uno, y una lista de un elemento pesa más de lo que informa. */
+.ad-fila__doc-enlace {
+  margin-left: var(--ev-space-2);
+  color: inherit;
+  text-decoration: underline;
+}
+
+.ad-fila__doc-enlace:hover {
+  color: var(--ev-brand);
+}
+
+/* Una advertencia dentro de la introducción de una sección: lo que esa pantalla
+   todavía no puede decir, dicho donde se echa en falta. */
+.ad-seccion__intro--aviso {
+  padding: var(--ev-space-3);
+  border-left: 3px solid var(--ev-warning);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-warning-subtle);
+}
+
+/* La cabecera de las dos pantallas de acceso: logo, título y mensaje, centrados y
+   como un solo bloque.
+
+   Se centra con flex y `text-align` a la vez, no con uno solo: `align-items` centra
+   las cajas y `text-align` el texto dentro de ellas. Con solo el primero, un mensaje
+   de dos líneas queda centrado como bloque pero alineado a la izquierda por dentro,
+   que es justo el efecto raro que se quería quitar. */
+.ad-entrada__encabezado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ev-space-2);
+  text-align: center;
+}
+
+/* El espaciado lo lleva el `gap` del encabezado, así que el margen propio del
+   mensaje sobra aquí y descuadraría el ritmo. */
+.ad-entrada__encabezado .ad-entrada__ayuda {
+  margin: 0;
+}
+
+/* El pie de un campo: el ejemplo, la unidad o el límite.
+
+   Va debajo del control y no dentro como `placeholder`, porque un placeholder
+   desaparece al escribir la primera letra — justo cuando hace falta para comprobar
+   el formato— y mientras está se confunde con un valor ya escrito. */
+.ad-campo__pie {
+  font-size: var(--ev-text-xs);
+  font-weight: normal;
+  color: var(--ev-text-subtle);
+}
+
+/* El formulario dentro de la caja. Es un elemento aparte porque «¿no puedes
+   entrar?» tiene que quedar fuera de él (ver la nota de `Entrada`), así que la caja
+   dejó de ser el `<form>` y el espaciado de los campos vive aquí. */
+.ad-entrada__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-4);
+}
+
+/* El pie de la caja de entrada: «¿no puedes entrar?» y, desplegado, su formulario. */
+.ad-entrada__pie {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-3);
+  margin: 0;
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+/* Un enlace que en realidad es un botón: no navega a ninguna parte, despliega un
+   formulario. Se pinta como enlace porque es lo que la persona espera pulsar ahí,
+   y se marca como `button` porque es lo que hace — un `<a href="#">` mentiría al
+   lector de pantalla y al teclado. */
+.ad-entrada__enlace {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ev-brand);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ad-entrada__enlace:hover {
+  color: var(--ev-brand-strong, var(--ev-brand));
+}
+
+.ad-entrada__enlace:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 2px;
+  border-radius: var(--ev-radius-sm);
+}
+
+/* El fallo del acceso: contraseña mala, o cuenta sin permiso. Debajo del botón,
+   en rojo y centrado como el resto de la caja.
+
+   Los dos tonos salen de los tokens y no de un hex a mano, así que en tema oscuro
+   el rojo se aclara solo — un #b91c1c fijo sobre fondo oscuro es ilegible. */
+.ad-entrada__error {
+  margin: 0;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-danger-subtle);
+  color: var(--ev-danger);
+  font-size: var(--ev-text-sm);
+  text-align: center;
+}
+
+/* Confirmación del ticket de acceso. Sin el borde de aviso de `__nota`: eso marca
+   una advertencia, y esto es que algo salió bien. */
+.ad-entrada__hecho {
+  margin: 0;
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+  text-align: center;
+}
+
+/* «¿No puedes entrar? Escríbenos…», centrado como el resto de la caja.
+
+   Solo la versión plegada, que es el `<p>`. Desplegado es un `<div>` con campos
+   dentro, y ahí el texto vuelve a la izquierda: una etiqueta centrada encima de un
+   campo obliga a buscar dónde empieza cada línea. */
+p.ad-entrada__pie {
+  text-align: center;
+}
