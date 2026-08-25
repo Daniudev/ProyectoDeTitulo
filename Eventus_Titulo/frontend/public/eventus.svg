@@ -1,6 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Marcador de mapa: la identidad del producto es "eventos ubicados en un mapa".
-       Provisional: el sistema de diseño definitivo llega con el port de la semana 4. -->
-  <path fill="#E0668C" d="M16 2c-5.2 0-9.5 4.2-9.5 9.5C6.5 19 16 30 16 30s9.5-11 9.5-18.5C25.5 6.2 21.2 2 16 2z"/>
-  <circle cx="16" cy="11.5" r="3.6" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10.5 0 95 95">
+  <!--
+    El isotipo de la marca. Sustituye al marcador de mapa provisional que estuvo
+    aquí desde la semana 1, cuya propia nota decía «provisional: el sistema de
+    diseño definitivo llega con el port de la semana 4». Llegó.
+
+    La geometría es la de `src/marca/trazos.js`, que a su vez la copia del kit:
+    cinco círculos de radio 11 en rueda —las personas— y el marcador —el lugar—
+    metido en el hueco que dejan los dos de abajo. El solape del pin con los
+    círculos de `cy=56` es del diseño, no un descuadre.
+
+    Ojo si esto se toca: `trazos.js` es la fuente de la verdad del dibujo y este
+    archivo es una copia, porque un favicon no puede importar un módulo de React.
+    Si el kit cambia, se cambian los dos.
+
+    El viewBox empieza en -10.5 y no en 0: el isotipo mide 74×95, y un favicon se
+    pinta en una caja cuadrada. Sin ese desplazamiento el navegador encaja un
+    dibujo vertical en un cuadrado y lo deja pegado a la izquierda.
+  -->
+  <style>
+    /*
+      El azul de marca, con su variante para tema oscuro — `--ev-brand` es
+      #1e3a8a en claro y #60a5fa en oscuro. Aquí van los dos valores literales y
+      no las variables CSS: un favicon se pinta fuera del documento, así que no
+      hereda ninguna variable de `tokens.css`.
+
+      Sin la variante oscura, el azul marino queda casi negro sobre la barra de
+      pestañas en tema oscuro, que es donde más se mira.
+    */
+    :root { --marca: #1e3a8a; }
+    @media (prefers-color-scheme: dark) { :root { --marca: #60a5fa; } }
+    .isotipo { fill: var(--marca); }
+  </style>
+  <g class="isotipo">
+    <circle cx="37" cy="11" r="11"/>
+    <circle cx="63" cy="26" r="11"/>
+    <circle cx="63" cy="56" r="11"/>
+    <circle cx="11" cy="26" r="11"/>
+    <circle cx="11" cy="56" r="11"/>
+    <path d="M37 95 L26.79 82.05 A13 13 0 1 1 47.21 82.05 Z"/>
+  </g>
 </svg>
