@@ -69,10 +69,11 @@ const MenuLateral = ({
   onListaDeEventos,
   onGuardados,
   onSoporte,
+  onPanel,
+  onPlanes,
   onCrearEvento,
   onMisEventos,
   onPromocionar,
-  onPanelAdmin,
   onEntrar,
   onRegistrarse,
   onSalir,
@@ -124,6 +125,15 @@ const MenuLateral = ({
   // Lo de organizar va en su propio grupo y no mezclado con lo de arriba: son
   // dos oficios distintos con la misma cuenta.
   const opcionesOrganizador = [
+    /*
+     * El panel va **primero**, y eso cambió al portarlo.
+     *
+     * Es el escritorio: lo que se abre para ver cómo va lo tuyo antes de decidir
+     * qué hacer. Ponerlo debajo de «Crear evento» daría por hecho que quien entra
+     * ya sabe qué quiere hacer, y la mitad de las veces viene justamente a
+     * averiguarlo.
+     */
+    ['speedometer2', 'Panel', onPanel],
     ['plus-circle', 'Crear evento', onCrearEvento],
     ['calendar-check', 'Mis eventos', onMisEventos],
     /*
@@ -138,6 +148,13 @@ const MenuLateral = ({
      * es de donde sale todo lo demás de organizar.
      */
     ['megaphone', 'Promocionar', onPromocionar],
+    /*
+     * «Planes» va el último del grupo y detrás de «Promocionar», que es el orden
+     * en que se pregunta: primero se quiere hacer algo con un evento concreto y
+     * solo entonces se mira cuánto cuesta. Al revés se lee como una tarifa antes
+     * de saber para qué.
+     */
+    ['tags', 'Planes', onPlanes],
   ]
 
   return (
@@ -216,15 +233,33 @@ const MenuLateral = ({
           {esAdmin && (
             <>
               <p className="va__menu-titulo">Administración</p>
-              <button
-                type="button"
+              {/*
+                Un enlace y no un botón, porque **lleva a otra página**: el panel del
+                equipo es una entrada de Vite aparte (`admin.html`), que es lo que hace
+                que su código no viaje en la aplicación de todos los visitantes. Ver la
+                cabecera de `admin/Admin.jsx`.
+
+                Marcarlo como enlace no es una formalidad: un `<button>` que navega le
+                niega a quien lo usa todo lo que un enlace trae de serie —abrir en otra
+                pestaña, copiar la dirección, el menú del botón derecho— y le miente al
+                lector de pantalla sobre lo que va a pasar al pulsarlo.
+
+                Y va en pestaña nueva: revisar una cola es otra tarea, y sacar a alguien
+                del mapa —perdiendo dónde estaba mirando— para volver después es peor
+                que abrir al lado. `noopener` porque la página de destino no tiene
+                ninguna razón para poder tocar esta.
+              */}
+              <a
                 className="va__menu-item"
+                href="/admin.html"
+                target="_blank"
+                rel="noopener noreferrer"
                 tabIndex={abierto ? 0 : -1}
-                onClick={onPanelAdmin}
               >
                 <i className="bi bi-shield-check" aria-hidden="true" />
-                Panel de incidentes
-              </button>
+                Panel del equipo
+                <i className="bi bi-box-arrow-up-right va__menu-item-fuera" aria-hidden="true" />
+              </a>
             </>
           )}
 

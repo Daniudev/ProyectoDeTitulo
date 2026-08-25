@@ -1553,3 +1553,27 @@ svg.va__buscador-marca[role='status'] {
   font-size: var(--ev-text-xs);
   color: var(--ev-text-muted);
 }
+
+/* ==========================================================================
+   Lo que sigue NO viene del prototipo — se escribió al portar (25 ago 2026)
+   ==========================================================================
+   Hasta aquí el archivo es `vista-app.css` del prototipo, verbatim. Estas dos
+   reglas son nuestras y van al final, rotuladas, para que la frontera entre lo
+   copiado y lo añadido siga viéndose en el diff. */
+
+/* «Panel del equipo» es el único elemento del menú que es un `<a>` y no un
+   `<button>`, porque lleva a otra página. Hereda todo el aspecto de
+   `.va__menu-item`; lo único que hay que apagar es el subrayado que un enlace
+   trae de serie y que ninguna otra fila del menú tiene. */
+a.va__menu-item {
+  text-decoration: none;
+}
+
+/* La flecha de «esto abre fuera». Va al final de la fila y separada del texto,
+   porque no es parte del nombre: avisa de que al pulsar se abre otra pestaña, que
+   es justo lo que un enlace sin marca no deja adivinar. */
+.va__menu-item-fuera {
+  margin-left: auto;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-subtle);
+}
