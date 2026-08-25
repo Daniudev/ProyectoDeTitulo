@@ -82,7 +82,19 @@ export const Organizador = ({ organizador, onVerPerfil }) => {
           <span className="ev-organizador__nombre">{nombre}</span>
         )}
         <span className="ev-organizador__meta">
-          {organizador.tipo} · {organizador.events_count} eventos publicados
+          {organizador.tipo}
+          {/*
+            El recuento se omite si no llega, igual que los seguidores de la línea
+            de abajo. `UsuarioPublico` no expone `events_count` —es del prototipo—,
+            así que sin esta guarda la ficha de cualquier evento decía
+            «Productora ·  eventos publicados», con el hueco donde iba la cifra.
+
+            Y omitir es mejor que poner un cero: «0 eventos publicados» debajo del
+            nombre de quien acaba de publicar su primero es falso además de feo. Es
+            la misma razón que su docstring da para los seguidores.
+          */}
+          {organizador.events_count > 0 &&
+            ` · ${organizador.events_count} eventos publicados`}
           {organizador.seguidores > 0 &&
             ` · ${organizador.seguidores.toLocaleString('es-CL')} siguen`}
         </span>

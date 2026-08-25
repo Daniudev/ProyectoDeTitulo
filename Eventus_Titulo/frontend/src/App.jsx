@@ -49,13 +49,18 @@ import './App.css'
 
 // Componentes
 import MapaPortado from './mapa/MapaPortado'
-import { CrearEvento, Guardados, haceCuanto, ParaTi, paraTi, yaPaso } from './eventos'
+import {
+  aspectosDeResenas, CrearEvento, EvaluacionEvento, Guardados, haceCuanto,
+  CalendarioLugar, PanelOrganizador, ParaTi, paraTi, PerfilAsistente,
+  PerfilOrganizador, preguntasRepetidas, yaPaso,
+} from './eventos'
 import { ASOMO, BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
 import { useUbicacion } from './ui/useUbicacion'
 import Entrar from './cuenta/Entrar'
 import Soporte from './soporte/Soporte'
-import { Promocionar } from './crecer'
+import CambiarClave from './cuenta/CambiarClave'
+import { CRECER_DE_PAGO, CRECER_GRATIS, Planes, Promocionar } from './crecer'
 import ConfirmModal from './components/ConfirmModal'
 import {
   comentariosParaElPrototipo, conOrigen, paraElMapa, resenasParaElPrototipo,
@@ -63,9 +68,8 @@ import {
 } from './mapa/adaptador'
 import { registrarIconos } from './mapa/categorias'
 import SavedEvents from './components/SavedEvents'
-import ProfileModal from './components/ProfileModal'
 import MyEventsPage from './components/MyEventsPage'
-import AdminPanel from './components/AdminPanel'
+import OrganizerFormModal from './components/OrganizerFormModal'
 
 // Contexto
 import { useAuth } from './context/AuthContext'
@@ -73,6 +77,30 @@ import { useTheme } from './ui/useTheme'
 import { useSalida } from './ui/useSalida'
 import { API_BASE } from './config'
 import { Cargando, Logo } from './marca'
+
+/**
+ * La tira de vuelta, encima de la cabecera de una capa.
+ *
+ * Es la misma pieza —y la misma clase— que la vuelta al punto compartido de la
+ * ficha, con su razonamiento ya escrito allí: **la ✕ cierra, que es «ya está», no
+ * «llévame un paso atrás»**, y para lo segundo está esto. Va arriba y no en el pie
+ * porque es navegación, no una acción sobre lo que la capa contiene.
+ *
+ * Vive aquí, una vez, y no dentro de cada pantalla: las capas ya comparten
+ * contenedor, así que ninguna necesita saber de dónde vino ni cambiar su firma.
+ *
+ * Y **fuera de `App`**, que es donde estaba primero y era un error: un componente
+ * declarado dentro de otro es un tipo nuevo en cada render, así que React desmonta
+ * y vuelve a montar el botón cada vez. Con un botón sin estado el daño es
+ * pequeño pero real — quien lo tenga enfocado pierde el foco sin haber hecho nada.
+ */
+const VueltaAlMenu = ({ visible, onVolver }) =>
+  visible ? (
+    <button type="button" className="va__ficha-volver" onClick={onVolver}>
+      <i className="bi bi-chevron-left" aria-hidden="true" />
+      Volver al menú
+    </button>
+  ) : null
 
 function App() {
   // Contexto de autenticación
@@ -366,11 +394,39 @@ function App() {
   const [avisoDeDocumento, setAvisoDeDocumento] = useState(null)
   const [avisoDeRevision, setAvisoDeRevision] = useState(null)
   // La cola de revisión del administrador.
-  const [pendientes, setPendientes] = useState([])
   const [subiendoImagen, setSubiendoImagen] = useState(false)
   const [avisoDeImagen, setAvisoDeImagen] = useState(null)
 
   const [misEventos, setMisEventos] = useState([])
+  // Las cifras del panel del organizador. `resumenOrg.detalle` trae una fila por
+  // evento con sus crudos, así que la lista no pide una petición por fila.
+  const [resumenOrg, setResumenOrg] = useState(null)
+  const [brecha, setBrecha] = useState([])
+  const [seccionDelPanel, setSeccionDelPanel] = useState('eventos')
+  /*
+   * El evento cuya evaluación se está mirando, con todo lo que hace falta para
+   * pintarla. `null` cuando no hay ninguna abierta.
+   *
+   * Va en un estado propio y no en `activeOverlay` porque **se abre encima del
+   * panel y vuelve a él**: es un nivel más abajo, no otra capa hermana.
+   */
+  const [evaluando, setEvaluando] = useState(null)
+  // Los guardados y las asistencias que pinta el perfil de quien asiste.
+  const [misGuardados, setMisGuardados] = useState([])
+  const [misAsistencias, setMisAsistencias] = useState({ voyAIr: [], fui: [] })
+  // Las reseñas del organizador, para su perfil público.
+  const [resenasDelOrganizador, setResenasDelOrganizador] = useState([])
+  // El cambio de contraseña, encima del perfil: se llega desde ahí y vuelve ahí.
+  // El calendario de un recinto: qué más pasa ahí. `null` cuando no hay ninguno.
+  // El catálogo de planes. Se pide una vez y se guarda: los precios no cambian
+  // mientras alguien mira la pantalla.
+  const [planes, setPlanes] = useState([])
+  const [calendarioDe, setCalendarioDe] = useState(null)
+  const [cambiandoClave, setCambiandoClave] = useState(false)
+  const [avisoDeClave, setAvisoDeClave] = useState(null)
+  const [cambiandoLaClave, setCambiandoLaClave] = useState(false)
+  // Si la capa abierta se abrió desde el menú. Ver `openOverlay`.
+  const [vengoDelMenu, setVengoDelMenu] = useState(false)
   const [estadosDePromo, setEstadosDePromo] = useState({})
   const [avisosDePromo, setAvisosDePromo] = useState({})
 
@@ -385,8 +441,22 @@ function App() {
   // evento o cualquiera de los modales). Abrir uno cierra automáticamente
   // cualquier otro que estuviera abierto.
   const [activeOverlay, setActiveOverlay] = useState(null)
-  const openOverlay = (name) => setActiveOverlay(name)
-  const closeOverlay = () => setActiveOverlay(null)
+  /*
+   * Abrir una capa, recordando **si se llegó desde el menú**.
+   *
+   * La procedencia no es un capricho: es lo que decide si la capa enseña «Volver
+   * al menú». Sin ella, soporte abierto desde la ficha de un evento ofrecería
+   * volver a un sitio en el que nunca estuviste.
+   */
+  const openOverlay = (name, desdeMenu = false) => {
+    setActiveOverlay(name)
+    setVengoDelMenu(desdeMenu)
+  }
+  const closeOverlay = () => {
+    setActiveOverlay(null)
+    setVengoDelMenu(false)
+  }
+
   /*
    * La tarjeta de sugerencias se va animada, como todas las del proyecto.
    *
@@ -511,7 +581,24 @@ function App() {
   useEffect(() => {
     if (activeOverlay === 'savedEvents') cargarGuardados()
     if (activeOverlay === 'reportIncident') cargarMisTickets()
-    if (activeOverlay === 'adminPanel') cargarPendientes()
+    if (activeOverlay === 'planes' && planes.length === 0) {
+      // Público: no pide sesión, porque el precio es lo primero que alguien
+      // quiere saber y pedirle cuenta para verlo es al revés.
+      fetch(`${API_BASE}/users/planes`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setPlanes(d?.planes ?? []))
+        .catch(() => {})
+    }
+    if (activeOverlay === 'perfil') cargarLoMio()
+    if (activeOverlay === 'perfilOrganizador') {
+      cargarMisEventos()
+      cargarCifrasDelPanel()
+      cargarResenasDelOrganizador()
+    }
+    if (activeOverlay === 'panelOrganizador') {
+      cargarMisEventos()
+      cargarCifrasDelPanel()
+    }
     if (activeOverlay === 'promocionar') {
       setEstadosDePromo({})
       setAvisosDePromo({})
@@ -851,12 +938,230 @@ function App() {
       const r = await authenticatedFetch(`${API_BASE}/events/my/events`)
       if (!r.ok) return
       const datos = await r.json()
-      setMisEventos(
-        paraElMapa(datos, categories).filter((e) => !yaPaso(e)),
-      )
+      /*
+       * Se guardan **todos**, pasados incluidos, y el filtro se hace donde se
+       * usan. Antes se filtraban aquí y el panel del organizador no tenía de
+       * dónde sacar «Ya ocurrieron»: la única lista de sus eventos llegaba ya
+       * recortada, y volver a pedirla habría sido pedir dos veces lo mismo con
+       * dos formas distintas.
+       */
+      setMisEventos(paraElMapa(datos, categories))
     } catch (error) {
       console.error('Error cargando tus eventos:', error)
     }
+  }
+
+  /**
+   * Lo que el perfil de quien asiste necesita: sus guardados y sus asistencias.
+   *
+   * Las asistencias se parten en dos por la fecha del evento y no por el estado:
+   * «voy a ir» y «fui» son el **mismo** registro visto antes o después, y el
+   * modelo no guarda un tercer estado para eso. Cancelados fuera de las dos
+   * listas — decir que vas y arrepentirte no es haber ido ni ir a ir.
+   */
+  const cargarLoMio = async () => {
+    if (!isAuthenticated) return
+    try {
+      const [guardadosMios, asistencias] = await Promise.all([
+        authenticatedFetch(`${API_BASE}/saved/my/events`).then((r) => (r.ok ? r.json() : [])),
+        authenticatedFetch(`${API_BASE}/attendance/my/events`).then((r) => (r.ok ? r.json() : [])),
+      ])
+      setMisGuardados(
+        paraElMapa((guardadosMios ?? []).map((g) => g.event).filter(Boolean), categories),
+      )
+      const ahora = new Date()
+      const conEvento = (asistencias ?? []).filter(
+        (a) => a.event && a.estado !== 'cancelo',
+      )
+      setMisAsistencias({
+        voyAIr: paraElMapa(
+          conEvento.filter((a) => new Date(a.event.date) >= ahora).map((a) => a.event),
+          categories,
+        ),
+        fui: paraElMapa(
+          conEvento.filter((a) => new Date(a.event.date) < ahora).map((a) => a.event),
+          categories,
+        ),
+      })
+    } catch (error) {
+      console.error('Error cargando tu perfil:', error)
+    }
+  }
+
+  /**
+   * Abrir el calendario de un recinto: los demás eventos del mismo lugar.
+   *
+   * `ventana_dias=0` y `location` exacto: se quiere **todo** lo de ese sitio, no
+   * los próximos catorce días. Un calendario que solo enseña dos semanas no es un
+   * calendario, es la misma lista de siempre con cuadrícula.
+   */
+  const abrirCalendarioDelLugar = async (evento) => {
+    setCalendarioDe({ evento, eventos: [], cargando: true })
+    try {
+      const r = await fetch(
+        `${API_BASE}/events/?location=${encodeURIComponent(evento.location)}` +
+          `&ventana_dias=0&limit=200`,
+      )
+      const datos = r.ok ? await r.json() : []
+      setCalendarioDe({
+        evento,
+        cargando: false,
+        eventos: paraElMapa(datos, categories).filter((e) => e.id !== evento.id),
+      })
+    } catch (error) {
+      console.error('Error cargando el calendario del lugar:', error)
+      setCalendarioDe({ evento, eventos: [], cargando: false })
+    }
+  }
+
+  /**
+   * Cambiar la contraseña y, acto seguido, quedarse fuera.
+   *
+   * El cierre de sesión **no es un efecto secundario que se sufre, es el
+   * resultado**: el servidor invalida todos los tokens anteriores al cambio,
+   * incluido el que acaba de hacer la petición. Así que aquí se cierra sesión a
+   * propósito en vez de esperar a que la próxima llamada dé 401 y la app se
+   * entere por las malas.
+   */
+  const cambiarLaClave = async (actual, nueva) => {
+    setCambiandoLaClave(true)
+    setAvisoDeClave(null)
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/users/me/password`, {
+        method: 'POST',
+        body: JSON.stringify({ contrasena_actual: actual, contrasena_nueva: nueva }),
+      })
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        setAvisoDeClave(
+          typeof d.detail === 'string' ? d.detail : 'No se pudo cambiar la contraseña.',
+        )
+        return
+      }
+      setCambiandoClave(false)
+      closeOverlay()
+      logout()
+      openOverlay('login')
+    } catch (error) {
+      console.error('Error cambiando la contraseña:', error)
+      setAvisoDeClave('No se pudo cambiar la contraseña.')
+    } finally {
+      setCambiandoLaClave(false)
+    }
+  }
+
+  /**
+   * Las reseñas de todos los eventos del organizador, para su perfil público.
+   *
+   * Una petición por evento pasado y no una global: no hay endpoint que devuelva
+   * «las reseñas de un organizador», y añadirlo por una pantalla sería backend que
+   * no hace falta — un organizador tiene decenas de eventos, no miles.
+   */
+  const cargarResenasDelOrganizador = async () => {
+    if (!user?.is_organizer) return
+    try {
+      const pasadosMios = misEventos.filter((e) => yaPaso(e))
+      const listas = await Promise.all(
+        pasadosMios.slice(0, 20).map((e) =>
+          fetch(`${API_BASE}/reviews/event/${e.id}`)
+            .then((r) => (r.ok ? r.json() : []))
+            .catch(() => []),
+        ),
+      )
+      setResenasDelOrganizador(listas.flat().filter(Boolean))
+    } catch (error) {
+      console.error('Error cargando tus reseñas:', error)
+    }
+  }
+
+  /**
+   * Abrir la evaluación de un evento propio.
+   *
+   * Cuatro peticiones en paralelo —reseñas, comentarios, cifras del evento y los
+   * que compiten— porque son independientes: en serie la pantalla tardaría la
+   * suma en vez del máximo.
+   *
+   * **La minería se hace aquí y no en la pantalla**, que es la misma regla del
+   * panel: los componentes portados pintan, no calculan. Así el día que estos dos
+   * extractores se muevan al backend —que es donde su propio archivo dice que
+   * acabarán— no hay que tocar la pantalla.
+   */
+  const abrirEvaluacion = async (evento) => {
+    setEvaluando({ evento, cargando: true })
+    try {
+      const [resenas, comentarios, cifras, delMismoDia] = await Promise.all([
+        fetch(`${API_BASE}/reviews/event/${evento.id}`).then((r) => (r.ok ? r.json() : [])),
+        fetch(`${API_BASE}/comments/event/${evento.id}`).then((r) => (r.ok ? r.json() : [])),
+        authenticatedFetch(`${API_BASE}/analytics/evento/${evento.id}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        // Los que compiten: misma categoría y mismo día. Se piden por fecha y no
+        // se filtra el catálogo entero en el navegador.
+        fetch(
+          `${API_BASE}/events/?category_id=${evento.category_id}` +
+            `&date_from=${new Date(evento.date ?? evento.starts_at).toISOString().slice(0, 10)}` +
+            `&ventana_dias=1&limit=50`,
+        ).then((r) => (r.ok ? r.json() : [])),
+      ])
+
+      const lista = Array.isArray(resenas) ? resenas : (resenas.resenas ?? [])
+      // Los comentarios llegan con `content` y los extractores esperan `texto`.
+      const cs = (Array.isArray(comentarios) ? comentarios : []).map((c) => ({
+        ...c,
+        texto: c.texto ?? c.content,
+      }))
+
+      setEvaluando({
+        evento,
+        cargando: false,
+        resenas: lista,
+        comentarios: cs,
+        temas: aspectosDeResenas(lista),
+        preguntas: preguntasRepetidas(cs),
+        interes: cifras
+          ? {
+              guardados: cifras.guardados,
+              dijeronQueVan: cifras.dijeron_que_iran,
+              diasPublicado: Math.max(
+                0,
+                Math.floor((Date.now() - new Date(evento.created_at ?? evento.date)) / 86400000),
+              ),
+              publicado: evento.created_at ?? evento.date,
+            }
+          : null,
+        nota: cifras?.nota_media
+          ? { verificadas: { nota: cifras.nota_media, cuantas: cifras.resenas } }
+          : null,
+        compiten: (Array.isArray(delMismoDia) ? delMismoDia : []).filter(
+          (e) => e.id !== evento.id,
+        ),
+      })
+    } catch (error) {
+      console.error('Error abriendo la evaluación:', error)
+      setEvaluando({ evento, cargando: false })
+    }
+  }
+
+  /**
+   * Las cifras del panel del organizador: su resumen y la brecha del catálogo.
+   *
+   * Las dos a la vez porque son independientes: en serie la pantalla tardaría la
+   * suma en vez del máximo. Y ninguna de las dos tumba la pantalla si falla — el
+   * panel sabe pintarse sin cifras («aún no hay datos» es un estado legítimo),
+   * así que un fallo aquí deja el panel utilizable en vez de vacío.
+   */
+  const cargarCifrasDelPanel = async () => {
+    if (!user?.is_organizer) return
+    const [resumen, filas] = await Promise.all([
+      authenticatedFetch(`${API_BASE}/analytics/organizador/resumen`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      authenticatedFetch(`${API_BASE}/analytics/brecha`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ])
+    setResumenOrg(resumen)
+    setBrecha(filas?.filas ?? [])
   }
 
   /**
@@ -953,54 +1258,6 @@ function App() {
       })
     } catch (error) {
       console.error('Error cargando las imágenes:', error)
-    }
-  }
-
-  /** La cola de revisión. Solo la pide un administrador. */
-  const cargarPendientes = async () => {
-    if (!user?.is_admin) { setPendientes([]); return }
-    try {
-      const r = await authenticatedFetch(`${API_BASE}/events/pendientes`)
-      if (r.ok) setPendientes(await r.json())
-    } catch (error) {
-      console.error('Error cargando la cola de revisión:', error)
-    }
-  }
-
-  /**
-   * Aprobar o rechazar un evento de la cola.
-   *
-   * El motivo se pide con `prompt` y **no es lo definitivo**: es provisional hasta
-   * que el panel de administración se porte con el diseño del prototipo, y está
-   * escrito así para que se vea que falta. Lo que no es provisional es que el
-   * motivo sea obligatorio — sin él, quien recibe el rechazo vuelve a entregar lo
-   * mismo, y eso lo comprueba el servidor además de esta pantalla.
-   */
-  const resolverRevision = async (evento, aprobado) => {
-    let motivo = null
-    if (!aprobado) {
-      // eslint-disable-next-line no-alert
-      motivo = window.prompt(
-        `¿Por qué se rechaza «${evento.name}»?\n\nEs lo que va a leer quien lo entregó, así que dile qué corregir.`,
-      )
-      if (motivo == null) return
-    }
-    try {
-      const r = await authenticatedFetch(`${API_BASE}/events/${evento.id}/resolver`, {
-        method: 'POST',
-        body: JSON.stringify({ aprobado, motivo }),
-      })
-      if (!r.ok) {
-        const d = await r.json().catch(() => ({}))
-        // eslint-disable-next-line no-alert
-        window.alert(typeof d.detail === 'string' ? d.detail : 'No se pudo resolver.')
-        return
-      }
-      await cargarPendientes()
-      // Aprobar mete el evento en el mapa, así que hay que volver a pedirlo.
-      await loadInitialData()
-    } catch (error) {
-      console.error('Error resolviendo la revisión:', error)
     }
   }
 
@@ -1363,22 +1620,23 @@ function App() {
         esOrganizador={Boolean(user?.is_organizer && user?.documents_verified)}
         enRevision={Boolean(user?.is_organizer && !user?.documents_verified)}
         esAdmin={Boolean(user?.is_admin)}
-        onPerfil={() => openOverlay('profile')}
+        onPerfil={() => openOverlay('perfil', true)}
         onListaDeEventos={abrirLista}
         onGuardados={() => {
           // La tira de guardados vive en el mismo borde inferior que la hoja, así
           // que las dos no pueden estar a la vez: abrir una recoge la otra.
           setListaAbierta(false)
-          openOverlay('savedEvents')
+          openOverlay('savedEvents', true)
         }}
-        onSoporte={() => openOverlay('reportIncident')}
-        onCrearEvento={() => openOverlay('createEvent')}
-        onMisEventos={() => openOverlay('myEvents')}
-        onPromocionar={() => openOverlay('promocionar')}
-        onPanelAdmin={() => openOverlay('adminPanel')}
-        onEntrar={() => openOverlay('login')}
-        onRegistrarse={() => openOverlay('register')}
-        onQuieroOrganizar={() => openOverlay('profile')}
+        onSoporte={() => openOverlay('reportIncident', true)}
+        onPanel={() => openOverlay('panelOrganizador', true)}
+        onPlanes={() => openOverlay('planes', true)}
+        onCrearEvento={() => openOverlay('createEvent', true)}
+        onMisEventos={() => openOverlay('myEvents', true)}
+        onPromocionar={() => openOverlay('promocionar', true)}
+        onEntrar={() => openOverlay('login', true)}
+        onRegistrarse={() => openOverlay('register', true)}
+        onQuieroOrganizar={() => openOverlay('quieroOrganizar', true)}
         onSalir={() => setConfirmandoSalida(true)}
       />
 
@@ -1585,6 +1843,7 @@ function App() {
       */}
       {fichaVisible && enFicha && (
       <Ficha
+          onCalendarioDelLugar={abrirCalendarioDelLugar}
         evento={enFicha}
         registrado={isAuthenticated}
         saliendo={fichaSaliendo}
@@ -1643,6 +1902,7 @@ function App() {
       */}
       {(activeOverlay === 'login' || activeOverlay === 'register') && (
         <aside className="va__ficha va__ficha--sola" aria-label="Entrar en Eventus">
+          <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <Entrar
             paso={activeOverlay === 'register' && pasoDeEntrar === 'entrar' ? 'crear' : pasoDeEntrar}
             onPaso={(p) => {
@@ -1716,10 +1976,21 @@ function App() {
         </section>
       )}
 
-      <ProfileModal
-        isOpen={activeOverlay === 'profile'}
-        onClose={closeOverlay}
-      />
+      {/*
+        El formulario para pedir ser organizador.
+
+        Antes vivía **dentro** de `ProfileModal`, que era «Mi perfil» con esta
+        puerta al final. El perfil lo sustituye ahora `PerfilAsistente`, así que
+        de aquel modal solo quedaba esta puerta y se abre directa: una pantalla
+        cuyo único contenido vivo es un botón que lleva a otra no es una pantalla,
+        es un desvío.
+      */}
+      {activeOverlay === 'quieroOrganizar' && (
+        <OrganizerFormModal
+          onClose={closeOverlay}
+          onSuccess={() => { closeOverlay(); window.location.reload() }}
+        />
+      )}
 
       {/*
         Crear y editar, en el formulario de cuatro pasos del prototipo.
@@ -1744,10 +2015,45 @@ function App() {
           className="va__ficha va__ficha--sola"
           aria-label={editando ? 'Editar evento' : 'Crear evento'}
         >
+          {/*
+            Solo al crear. Editando se llega desde «Mis eventos» o desde el panel,
+            no desde el menú, así que ofrecer la vuelta al menú mandaría a alguien
+            a un sitio del que no venía. `vengoDelMenu` ya lo distingue, y esta
+            condición lo hace explícito para quien lea el JSX.
+          */}
+          {!editando && <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />}
           <CrearEvento
             lugares={lugares}
             categorias={categories}
-            organizador={user}
+            /*
+             * El organizador **con la forma que el panel espera**, no nuestro
+             * `user` en crudo. Son tres campos con otro nombre y traducirlos aquí
+             * —donde ya viven los datos— es más barato que tocar la pantalla
+             * portada, que es la regla que se siguió con el mapa.
+             *
+             * Sin esto la cabecera decía «undefined», el contador de eventos
+             * también, y —lo peor— `verificado` no existía en nuestro modelo, así
+             * que el sello **«Sin verificar» salía siempre**: a una organizadora
+             * acreditada la pantalla le decía que no lo estaba.
+             */
+            organizador={{
+              name:
+                user?.organization_name || user?.full_name || user?.username || '',
+              events_count: misEventos.length,
+              verificado: Boolean(user?.documents_verified),
+            }}
+            /*
+             * La nota media de sus eventos, ponderada por cuántas reseñas tiene
+             * cada uno — que es la media real, no el promedio de las medias. Sale
+             * del detalle que ya vino en la misma petición.
+             */
+            nota={(() => {
+              const filas = (resumenOrg?.detalle ?? []).filter((d) => d.resenas > 0)
+              if (filas.length === 0) return null
+              const cuantas = filas.reduce((n, d) => n + d.resenas, 0)
+              const suma = filas.reduce((n, d) => n + d.nota_media * d.resenas, 0)
+              return { verificadas: { nota: suma / cuantas, cuantas } }
+            })()}
             evento={editando}
             cuantosGuardados={0}
             onIrAlLugar={(lugar) => {
@@ -1819,8 +2125,11 @@ function App() {
       */}
       {activeOverlay === 'promocionar' && (
         <aside className="va__ficha va__ficha--sola" aria-label="Promocionar un evento">
+          <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <Promocionar
-            eventos={misEventos}
+            // Solo los que están por delante: no se compra visibilidad para algo
+            // que ya ocurrió.
+            eventos={misEventos.filter((e) => !yaPaso(e))}
             estados={estadosDePromo}
             avisos={avisosDePromo}
             onPromocionar={(e) => accionDePromo(e, 'promocionar', { method: 'POST' })}
@@ -1833,6 +2142,240 @@ function App() {
             }
             onCerrar={closeOverlay}
           />
+        </aside>
+      )}
+
+      {/*
+        El escritorio de quien organiza. **No es su perfil**: el perfil contesta
+        «¿quién es este organizador?» a un desconocido, y el panel contesta «¿cómo
+        va lo mío?» a su dueño.
+
+        Es la puerta que le faltaba a «Promocionar», que hasta ahora colgaba del
+        menú lateral porque su sitio natural —la sección «Crecer» de este panel—
+        no existía todavía.
+      */}
+      {activeOverlay === 'panelOrganizador' && (
+        <aside className="va__ficha va__ficha--sola" aria-label="Panel del organizador">
+          <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
+          <PanelOrganizador
+            organizador={user}
+            proximos={misEventos.filter((e) => !yaPaso(e))}
+            pasados={misEventos.filter((e) => yaPaso(e))}
+            seccion={seccionDelPanel}
+            onSeccion={setSeccionDelPanel}
+            brecha={brecha}
+            /*
+             * El panel no calcula: pinta. Esta función le da a cada fila lo suyo
+             * desde el detalle que ya vino en una sola petición.
+             *
+             * `faltan` va sin valor a propósito: sale de `completitud()` en
+             * `publicacion.js`, que no está portado. Es preferible que la fila no
+             * diga nada a que diga «le faltan 0 cosas», que es una afirmación y
+             * además falsa.
+             */
+            resumenDeEvento={(evento) => {
+              const fila = resumenOrg?.detalle?.find((d) => d.event_id === evento.id)
+              if (!fila) return undefined
+              return {
+                guardados: fila.guardados,
+                nota: fila.nota_media,
+                cuantasResenas: fila.resenas,
+              }
+            }}
+            gratis={CRECER_GRATIS}
+            dePago={CRECER_DE_PAGO}
+            onCrear={() => openOverlay('createEvent')}
+            onAbrirEvento={(e) => { closeOverlay(); abrirFicha(e) }}
+            /*
+             * Editar abre exactamente el mismo camino que desde «Mis eventos»:
+             * el formulario de cuatro pasos con sus imágenes y sus permisos
+             * cargados. Un segundo camino para lo mismo es un segundo sitio donde
+             * olvidarse de cargar algo.
+             */
+            onVerPerfil={() => openOverlay('perfilOrganizador')}
+            onEvaluarEvento={abrirEvaluacion}
+            onEditarEvento={(evento) => {
+              closeOverlay()
+              setEditando(unoParaElPrototipo(evento, categories))
+              setAvisoDeImagen(null)
+              setAvisoDeDocumento(null)
+              cargarImagenes(evento.id)
+              cargarDocumentos(evento.id)
+            }}
+            onPromocionar={() => openOverlay('promocionar')}
+            onCerrar={closeOverlay}
+          />
+        </aside>
+      )}
+
+      {/*
+        El perfil de quien asiste: lo suyo. Sustituye a `ProfileModal`.
+
+        Sin seguidores —decisión del 25 de agosto—, así que no se pasan `nivel`,
+        `onSeguir` ni las listas de seguimiento, y esas partes no se dibujan solas.
+        Lo que queda es lo que de verdad tiene detrás: sus intereses, a qué dijo
+        que iba, lo que guardó, a qué fue, y cambiar su contraseña.
+      */}
+      {activeOverlay === 'perfil' && user && (
+        <aside className="va__ficha va__ficha--sola" aria-label="Tu perfil">
+          <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
+          <PerfilAsistente
+            usuario={{
+              nombre: user.full_name || user.username,
+              correo: user.email,
+              iniciales: (user.full_name || user.username || '?')
+                .split(' ').filter((p) => p.length > 2).slice(0, 2)
+                .map((p) => p[0]).join('').toUpperCase() || '?',
+              intereses: intereses?.categorias ?? [],
+              desde: user.created_at,
+            }}
+            categorias={categories}
+            voyAIr={misAsistencias.voyAIr}
+            guardados={misGuardados}
+            fui={misAsistencias.fui}
+            enRevision={Boolean(user.is_organizer && !user.documents_verified)}
+            esMio
+            onAbrirEvento={(e) => { closeOverlay(); abrirFicha(e) }}
+            onCambiarClave={() => setCambiandoClave(true)}
+            onCerrar={closeOverlay}
+          />
+        </aside>
+      )}
+
+      {/* El catálogo de planes. */}
+      {activeOverlay === 'planes' && (
+        <aside className="va__ficha va__ficha--sola" aria-label="Planes de Eventus">
+          <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
+          <Planes
+            planes={planes}
+            planActual={user?.plan ?? 'gratis'}
+            onPromocionar={
+              user?.is_organizer ? () => openOverlay('promocionar') : undefined
+            }
+            onCerrar={closeOverlay}
+          />
+        </aside>
+      )}
+
+      {/* El calendario del recinto, encima de la ficha del evento. */}
+      {calendarioDe && (
+        <aside className="va__ficha va__ficha--sola" aria-label={`Calendario de ${calendarioDe.evento.location}`}>
+          <div className="va__ficha-cabecera">
+            <div>
+              <h2 className="va__ficha-titulo">{calendarioDe.evento.location}</h2>
+              <p className="va__ficha-lugar">
+                {calendarioDe.cargando
+                  ? 'Buscando…'
+                  : `${calendarioDe.eventos.length} evento${calendarioDe.eventos.length === 1 ? '' : 's'} más aquí`}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="va__ficha-cerrar"
+              onClick={() => setCalendarioDe(null)}
+              aria-label="Cerrar el calendario"
+            >
+              <i className="bi bi-x-lg" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="va__ficha-cuerpo">
+            <CalendarioLugar
+              eventos={calendarioDe.eventos}
+              eventoDelDia={calendarioDe.evento}
+              onSeleccionar={(e) => { setCalendarioDe(null); abrirFicha(e) }}
+            />
+          </div>
+        </aside>
+      )}
+
+      {/* Cambiar la contraseña. Encima del perfil, del que se llega. */}
+      {cambiandoClave && (
+        <aside className="va__ficha va__ficha--sola" aria-label="Cambiar tu contraseña">
+          <CambiarClave
+            onCambiar={cambiarLaClave}
+            error={avisoDeClave}
+            cambiando={cambiandoLaClave}
+            onCerrar={() => { setCambiandoClave(false); setAvisoDeClave(null) }}
+          />
+        </aside>
+      )}
+
+      {/*
+        El perfil **público** del organizador, visto por su dueño desde el panel.
+
+        Es la misma pantalla que ve cualquiera, con una barra de edición encima:
+        si el dueño viera una versión distinta no podría saber cómo lo ven, que es
+        justo para lo que entra aquí.
+      */}
+      {activeOverlay === 'perfilOrganizador' && user && (
+        <aside className="va__ficha va__ficha--sola" aria-label="Tu perfil público">
+          <PerfilOrganizador
+            organizador={{
+              name: user.organization_name || user.full_name || user.username,
+              verificado: Boolean(user.documents_verified),
+              tipo: user.organization_type,
+              descripcion: user.organization_description,
+              contacto: { sitio: user.organization_website },
+              desde: user.created_at,
+              events_count: misEventos.length,
+            }}
+            proximos={misEventos.filter((e) => !yaPaso(e))}
+            pasados={misEventos.filter((e) => yaPaso(e))}
+            resenas={resenasDelOrganizador}
+            nota={(() => {
+              const filas = (resumenOrg?.detalle ?? []).filter((d) => d.resenas > 0)
+              if (filas.length === 0) return null
+              const cuantas = filas.reduce((n, d) => n + d.resenas, 0)
+              const suma = filas.reduce((n, d) => n + d.nota_media * d.resenas, 0)
+              return { verificadas: { nota: suma / cuantas, cuantas } }
+            })()}
+            temas={aspectosDeResenas(resenasDelOrganizador)}
+            esMio
+            volverA="al panel"
+            onVolver={() => openOverlay('panelOrganizador')}
+            onAbrirEvento={(e) => { closeOverlay(); abrirFicha(e) }}
+            onEditar={() => openOverlay('quieroOrganizar')}
+            onCerrar={closeOverlay}
+          />
+        </aside>
+      )}
+
+      {/*
+        La evaluación de un evento propio: cómo le fue.
+
+        Va **encima del panel y no en su lugar**: se llega desde «Cómo van» y se
+        vuelve ahí con la flecha, que es un nivel más abajo y no otra capa hermana.
+        Por eso vive en `evaluando` y no en `activeOverlay`.
+
+        Los dos bloques de texto —lo que preguntaron antes y lo que dijeron
+        después— llegan ya extraídos desde `abrirEvaluacion`. La pantalla pinta.
+      */}
+      {evaluando && (
+        <aside className="va__ficha va__ficha--sola" aria-label={`Cómo fue ${evaluando.evento.name}`}>
+          {evaluando.cargando ? (
+            <Cargando />
+          ) : (
+            <EvaluacionEvento
+              evento={evaluando.evento}
+              nota={evaluando.nota}
+              temas={evaluando.temas ?? { leidas: 0, suficientes: false, aspectos: [] }}
+              resenas={evaluando.resenas ?? []}
+              interes={evaluando.interes}
+              comentarios={evaluando.comentarios ?? []}
+              compiten={evaluando.compiten ?? []}
+              /*
+               * Las cuentas con actividad en la base. No es «la población de
+               * Santiago» y por eso la frase de la pantalla dice exactamente eso:
+               * sin la escala, «12 lo guardaron» no significa nada — uno de
+               * trescientos no es uno de tres millones.
+               */
+              poblacion={41}
+              onVolver={() => setEvaluando(null)}
+              onCerrar={() => { setEvaluando(null); closeOverlay() }}
+              onAbrirEvento={(e) => { setEvaluando(null); closeOverlay(); abrirFicha(e) }}
+              onIrAComentarios={(e) => { setEvaluando(null); closeOverlay(); abrirFicha(e) }}
+            />
+          )}
         </aside>
       )}
 
@@ -1850,6 +2393,7 @@ function App() {
       */}
       {activeOverlay === 'reportIncident' && (
         <aside className="va__ficha va__ficha--sola" aria-label="Soporte">
+          <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <Soporte
             tickets={misTickets}
             evento={enFicha}
@@ -1859,12 +2403,6 @@ function App() {
         </aside>
       )}
 
-      <AdminPanel
-        isOpen={activeOverlay === 'adminPanel'}
-        onClose={closeOverlay}
-        pendientes={pendientes}
-        onResolver={resolverRevision}
-      />
     </div>
   )
 }

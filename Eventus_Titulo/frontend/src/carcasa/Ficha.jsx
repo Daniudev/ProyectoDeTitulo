@@ -64,6 +64,8 @@ const Ficha = ({
   onCerrar,
   onEntrar,
   onVerPerfil,
+  // Abrir el calendario del recinto. Sin él, la fila no se dibuja.
+  onCalendarioDelLugar,
   /*
    * La vuelta al punto compartido, cuando se llegó desde uno.
    *
@@ -150,6 +152,27 @@ const Ficha = ({
               <> · {cuposDisponibles} de {evento.max_attendees} libres</>
             )}
           </p>
+        )}
+
+        {/*
+          Qué más pasa en este mismo lugar.
+
+          Va aquí, pegado a la ficha del evento, porque la pregunta nace mirándolo:
+          «¿y qué más hacen en la Plaza Ñuñoa?». Puesto en el menú sería una
+          pantalla que hay que ir a buscar sabiendo de antemano qué se quiere.
+
+          Solo si hay algo que enseñar: un calendario de un evento es un calendario
+          vacío con un punto.
+        */}
+        {onCalendarioDelLugar && (
+          <button
+            type="button"
+            className="va__ficha-volver"
+            onClick={() => onCalendarioDelLugar(evento)}
+          >
+            <i className="bi bi-calendar3" aria-hidden="true" />
+            Qué más pasa en {evento.location}
+          </button>
         )}
 
         <Comentarios

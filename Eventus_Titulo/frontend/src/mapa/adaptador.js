@@ -133,7 +133,7 @@ const ORIGEN_API = API_BASE.replace(/\/api\/?$/, '')
 export const conOrigen = (url) =>
   typeof url === 'string' && url.startsWith('/') ? `${ORIGEN_API}${url}` : url
 
-const enUtc = (valor) => {
+export const enUtc = (valor) => {
   if (typeof valor !== 'string' || !valor) return valor
   // ¿Ya trae zona? `Z` al final, o un ±hh:mm después de la hora.
   if (/(?:Z|[+-]\d{2}:?\d{2})$/.test(valor)) return valor
