@@ -22,6 +22,7 @@ from app.models import (  # Importar para que SQLAlchemy lo reconozca
 from app.routes import (
     users, categories, events, comments, likes, saved_events, support_tickets,
     attendance as rutas_attendance, reviews as rutas_reviews,
+    analytics as rutas_analytics,
 )
 
 
@@ -86,6 +87,7 @@ app.include_router(saved_events.router)
 app.include_router(support_tickets.router)
 app.include_router(rutas_attendance.router)
 app.include_router(rutas_reviews.router)
+app.include_router(rutas_analytics.router)
 
 
 # Endpoint de prueba - Tu primer endpoint! 🎉
@@ -143,6 +145,28 @@ async def api_info():
 # Manejo de errores global
 @app.exception_handler(404)
 async def not_found_handler(request, exc):
+    """
+    Un 404 que **no se come el mensaje de quien lo lanzó**.
+
+    Este manejador atrapa *todos* los 404, no solo los de una ruta inexistente, y
+    tal como estaba los reescribía todos como «La ruta /api/events/87 no existe».
+    O sea que un evento que no existe —o que es de otro— se anunciaba como si el
+    endpoint fuera el que faltaba: falso, y además desorienta a quien depura,
+    porque manda a mirar el enrutado cuando el problema son los datos.
+
+    Y borraba de paso todos los `detail` que los servicios escriben con cuidado
+    («Evento no encontrado», «El evento no existe»), que son los que la pantalla
+    enseña tal cual.
+
+    Ahora: si el 404 trae mensaje propio, se respeta y se devuelve en `detail`,
+    que es la forma que usa el resto de la API. Solo cuando no lo trae —una ruta
+    de verdad inexistente— se responde lo de la ruta.
+    """
+    detalle = getattr(exc, "detail", None)
+    # `Not Found` es el texto por defecto de Starlette cuando no hay ruta.
+    if detalle and detalle != "Not Found":
+        return JSONResponse(status_code=404, content={"detail": detalle})
+
     return JSONResponse(
         status_code=404,
         content={

@@ -5,7 +5,7 @@ Lógica de negocio compleja: búsquedas, filtros, geolocalización
 from datetime import timedelta
 
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_, desc, asc
+from sqlalchemy import and_, or_, desc, asc, func
 from fastapi import HTTPException, status
 from typing import List, Optional, Tuple
 
@@ -323,22 +323,18 @@ class EventService:
         current_user_id: int
     ) -> Event:
         """
-        Actualizar evento (solo el organizador puede actualizar)
+        Actualizar un evento propio, sea cual sea su estado.
+
+        Mismo arreglo y mismo motivo que en `delete_event`: con `get_event_by_id`
+        un borrador recién creado no se podía **editar**, que es literalmente lo
+        único que se puede hacer con un borrador. Ver la nota de allí.
         """
-        event = EventService.get_event_by_id(db, event_id, include_relations=False)
-        if not event:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Evento no encontrado"
-            )
-        
-        # Verificar que el usuario es el organizador
-        if event.organizer_id != current_user_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo el organizador puede actualizar este evento"
-            )
-        
+        # `_evento_propio` ya lanza 404 si no existe y 403 si no es tuyo, así que
+        # las dos comprobaciones que había aquí sobraban. Se quitan y no se dejan
+        # «por si acaso»: una comprobación duplicada es un sitio más donde los dos
+        # mensajes pueden dejar de coincidir.
+        event = EventService._evento_propio(db, event_id, current_user_id)
+
         # Verificar categoría si se actualiza
         if event_update.category_id:
             category = db.query(Category).filter(Category.id == event_update.category_id).first()
@@ -377,6 +373,10 @@ class EventService:
         )
         if cambio_el_permiso:
             event.estado = EN_REVISION
+            # Vuelve a la cola como uno nuevo, así que su espera empieza de cero.
+            # Conservar la fecha de la entrega anterior lo pondría el primero de la
+            # cola y ya «fuera de plazo» sin que nadie haya tardado nada.
+            event.enviado_a_revision_at = utcnow()
             event.revisado_at = None
             event.motivo_rechazo = None
 
@@ -409,22 +409,22 @@ class EventService:
     @staticmethod
     def delete_event(db: Session, event_id: int, current_user_id: int) -> bool:
         """
-        Eliminar evento (solo el organizador puede eliminar)
+        Dar de baja un evento propio, sea cual sea su estado.
+
+        **Por `_evento_propio` y no por `get_event_by_id`**, y el cambio arregla un
+        fallo que estuvo latente hasta que existieron los estados de revisión
+        (25 ago 2026): `get_event_by_id` sale de `_consulta_base` **sin**
+        `incluir_no_publicados`, así que solo ve lo publicado. Consecuencia medida:
+        alguien creaba un evento —que nace en `borrador`— y recibía un 404 al
+        intentar darlo de baja. Un 404 sobre algo suyo que existe y que está viendo
+        en «Mis eventos».
+
+        Lo mismo valía para un rechazado, que es justo el que más ganas dan de
+        borrar. `_evento_propio` ya hace las dos comprobaciones —existe y es tuyo—
+        y ve los no publicados a propósito.
         """
-        event = EventService.get_event_by_id(db, event_id, include_relations=False)
-        if not event:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Evento no encontrado"
-            )
-        
-        # Verificar que el usuario es el organizador
-        if event.organizer_id != current_user_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo el organizador puede eliminar este evento"
-            )
-        
+        event = EventService._evento_propio(db, event_id, current_user_id)
+
         # Baja lógica, no borrado. Antes esto hacía `db.delete(event)`, que
         # devolvía un 500 en cuanto el evento tenía un solo me gusta, comentario
         # o guardado: SQLAlchemy intentaba poner `event_id = NULL` en las filas
@@ -788,6 +788,9 @@ class EventService:
             )
 
         event.estado = EN_REVISION
+        # El reloj del plazo empieza **aquí**, no cuando se creó el borrador. Es lo
+        # que permite al panel del equipo decir cuánto lleva esperando de verdad.
+        event.enviado_a_revision_at = utcnow()
         # Se limpia el motivo del rechazo anterior: seguir enseñándolo mientras se
         # revisa la corrección dice que el problema sigue ahí.
         event.motivo_rechazo = None
@@ -809,7 +812,12 @@ class EventService:
             EventService._consulta_base(db, incluir_no_publicados=True)
             .filter(Event.estado == EN_REVISION)
             .options(joinedload(Event.organizer), joinedload(Event.category))
-            .order_by(asc(Event.created_at))
+            # Por cuándo se **entregó**, no por cuándo se creó. Con `created_at` un
+            # borrador de hace un mes entregado hoy se colaba delante de uno
+            # entregado la semana pasada, o sea que la cola atendía al revés justo
+            # a quien más lleva esperando. `coalesce` por si quedara alguna fila
+            # anterior a esta columna: cae a la creación, que es lo que había.
+            .order_by(asc(func.coalesce(Event.enviado_a_revision_at, Event.created_at)))
             .all()
         )
 
