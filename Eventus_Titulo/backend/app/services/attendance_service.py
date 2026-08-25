@@ -35,7 +35,7 @@ abierta, y entonces no se comprueba nada.
 from typing import Optional, Tuple
 
 from fastapi import HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.attendance import (
     Attendance, CANCELO, CONFIRMADO_EN_PUERTA, DIJO_QUE_IBA,
@@ -171,8 +171,26 @@ class AttendanceService:
 
     @staticmethod
     def mis_eventos(db: Session, user_id: int, incluir_cancelados: bool = False):
-        """Las filas de asistencia de una persona, la más reciente primero."""
-        consulta = db.query(Attendance).filter(Attendance.user_id == user_id)
+        """
+        Las filas de asistencia de una persona, la más reciente primero, **con su
+        evento cargado**.
+
+        El evento viaja con la fila por la misma razón que en
+        `GET /api/saved/my/events`, que es su ruta hermana y ya lo hacía: quien
+        pide «a qué dije que iba» quiere una lista de eventos, no una lista de
+        identificadores que luego hay que resolver de uno en uno. Sin esto, pintar
+        once asistencias eran once peticiones más.
+
+        `joinedload` y no una consulta por fila: una sola ida a la base. Y el
+        evento dado de baja se filtra, porque una asistencia a algo retirado no
+        tiene nada que enseñar.
+        """
+        consulta = (
+            db.query(Attendance)
+            .join(Event, Attendance.event_id == Event.id)
+            .filter(Attendance.user_id == user_id, Event.deleted_at.is_(None))
+            .options(joinedload(Attendance.event))
+        )
         if not incluir_cancelados:
             consulta = consulta.filter(
                 Attendance.estado.in_((DIJO_QUE_IBA, CONFIRMADO_EN_PUERTA))

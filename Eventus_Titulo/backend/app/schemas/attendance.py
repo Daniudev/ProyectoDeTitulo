@@ -20,6 +20,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.event import EventResponseSimple
+
 from app.models.attendance import ESTADOS
 from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
@@ -37,6 +39,9 @@ class AttendanceResponse(BaseModel):
     estado: str = Field(..., description=f"Uno de: {', '.join(ESTADOS)}")
     created_at: FechaUTCOpcional = None
     updated_at: FechaUTCOpcional = None
+    # El evento, igual que en `GET /api/saved/my/events`. Sin él, una lista de
+    # asistencias es una lista de números que hay que resolver una por una.
+    event: Optional[EventResponseSimple] = None
 
     class Config:
         from_attributes = True
