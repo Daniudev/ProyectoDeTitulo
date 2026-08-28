@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { Button } from '../ui'
+import { CONDICIONES_ENUMERADAS, claveValida, queLeFaltaALaClave } from './clave'
 
 /**
  * Cambiar la propia contraseña.
@@ -31,10 +32,15 @@ const CambiarClave = ({ onCambiar, onCerrar, error, cambiando = false }) => {
   const [repetida, setRepetida] = useState('')
 
   const coinciden = nueva.length > 0 && nueva === repetida
-  // Ocho es lo que pide el servidor. Se comprueba aquí también para no gastar
-  // una ida y vuelta en decir algo que se sabe antes de salir.
-  const larga = nueva.length >= 8
-  const puede = actual.length > 0 && larga && coinciden && !cambiando
+  /*
+   * Las mismas cinco condiciones que al crear la cuenta, y **tienen que ser las
+   * mismas**: si aquí se pidiera menos, se podría rebajar una contraseña buena
+   * cambiándola. El servidor las valida igual en `CambioContrasena.validar_nueva`;
+   * se comprueban aquí para no gastar una ida y vuelta en decir algo que se sabe
+   * antes de salir, y para poder enseñar cuál falta mientras se escribe.
+   */
+  const fuerte = claveValida(nueva)
+  const puede = actual.length > 0 && fuerte && coinciden && !cambiando
 
   return (
     <>
@@ -84,12 +90,13 @@ const CambiarClave = ({ onCambiar, onCerrar, error, cambiando = false }) => {
             autoComplete="new-password"
             onChange={(e) => setNueva(e.target.value)}
           />
+          {/* Antes decía «faltan tres caracteres», porque la única regla era el
+              largo. Ahora son cinco y se enseñan enteras: contar caracteres que
+              faltan sirve cuando falta una cosa, y desorienta cuando faltan tres. */}
           <span className="ad-campo__pie">
             {nueva.length === 0
-              ? 'Al menos 8 caracteres.'
-              : larga
-                ? 'Bien de largo.'
-                : `Faltan ${8 - nueva.length} caracteres.`}
+              ? `La contraseña necesita ${CONDICIONES_ENUMERADAS}.`
+              : (queLeFaltaALaClave(nueva) ?? 'Sirve.')}
           </span>
         </label>
 

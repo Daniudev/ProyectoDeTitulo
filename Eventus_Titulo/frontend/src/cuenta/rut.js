@@ -50,8 +50,26 @@ export const digitoVerificador = (cuerpo) => {
 }
 
 /**
- * ¿Es un RUT válido? Comprueba el largo y el dígito, no si existe: eso no lo
- * puede saber nadie sin preguntarle al Registro Civil.
+ * Los RUT de relleno que **sí cuadran con la fórmula**.
+ *
+ * `11.111.111-1` y `22.222.222-2` pasan el módulo 11 —lo hacen los ocho, del 1 al
+ * 8— y son los que se teclean cuando hay que poner un RUT y no se quiere poner el
+ * propio. Los probó Daniel el 28-08-2026 y entraron los dos: el validador estaba
+ * bien y la regla estaba incompleta.
+ *
+ * Por eso la comprobación no puede ser solo aritmética. El dígito verificador dice
+ * que el número está bien escrito, no que sea de alguien.
+ *
+ * **Solo los ocho dígitos repetidos.** No se rechaza `12.345.678-5` aunque sea el
+ * ejemplo de todo el mundo: es un número perfectamente asignable, y es el que sale
+ * en el `placeholder` del formulario. Una lista más larga empieza a rechazar RUT de
+ * verdad, que es un fallo peor — a quien le toque uno «raro» no tiene otro.
+ */
+const REPETIDO = /^(\d)\1+$/
+
+/**
+ * ¿Es un RUT válido? Comprueba el largo, el dígito y que no sea uno de relleno. No
+ * si existe: eso no lo puede saber nadie sin preguntarle al Registro Civil.
  *
  * Acepta escrito como sea —«12345678-9», «12.345.678-9», «123456789»—, porque el
  * formato es cosa de `formatearRut` y rechazar por un punto que falta es
@@ -67,6 +85,7 @@ export const rutValido = (valor) => {
   // `Number('K')` daría `NaN`, que compara falso con todo y colaría como error
   // de dígito en vez de como lo que es: un RUT mal escrito.
   if (!/^\d+$/.test(cuerpo)) return false
+  if (REPETIDO.test(cuerpo)) return false
   return limpio.slice(-1) === digitoVerificador(cuerpo)
 }
 

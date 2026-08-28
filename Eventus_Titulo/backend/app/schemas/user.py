@@ -8,6 +8,51 @@ from datetime import datetime
 import re
 from app.schemas.fechas import FechaUTC, FechaUTCOpcional
 
+
+# Las condiciones de una contraseña, y el orden en que se nombran al faltar.
+#
+# Se escriben una vez y las usan los dos sitios que piden una contraseña —crear la
+# cuenta y cambiarla—, porque si el cambio fuera más laxo que el registro se podría
+# rebajar una contraseña buena cambiándola.
+#
+# Son las mismas cinco que enseña el formulario en `frontend/src/cuenta/clave.js`, y
+# tienen que seguir siéndolo: la lista de allí es la promesa y ésta es la que decide.
+REGLAS_DE_CONTRASENA = [
+    (r".{8,}", "al menos 8 caracteres"),
+    (r"[A-ZÁÉÍÓÚÜÑ]", "una mayúscula"),
+    (r"[a-záéíóúüñ]", "una minúscula"),
+    (r"\d", "un número"),
+    (r"[^A-Za-z0-9]", "un símbolo"),
+]
+
+
+def validar_fortaleza(clave: str) -> str:
+    """
+    Que la contraseña no sea adivinable de un vistazo.
+
+    Antes la única regla era el largo, y con eso «12345678» pasaba: ocho dígitos
+    seguidos están en la primera página de cualquier lista de contraseñas
+    filtradas. El largo mide cuánto se tarda en escribirla, no cuánto se tarda en
+    adivinarla.
+
+    El mensaje nombra **todo lo que falta de una vez** y no lo primero que falla.
+    Ir descubriendo las reglas de una en una, a un intento por regla, es la peor
+    forma de contarlas — y quien las quiera ver antes de escribir nada las tiene en
+    la «i» del formulario.
+
+    Esto **no toca a las cuentas que ya existen**: entrar no valida la contraseña
+    contra estas reglas, solo la compara con la guardada. Solo se aplica a la que se
+    crea o se cambia, que es cuando se puede elegir.
+    """
+    faltan = [texto for patron, texto in REGLAS_DE_CONTRASENA if not re.search(patron, clave)]
+    if faltan:
+        if len(faltan) == 1:
+            enumeradas = faltan[0]
+        else:
+            enumeradas = ", ".join(faltan[:-1]) + " y " + faltan[-1]
+        raise ValueError(f"La contraseña necesita {enumeradas}")
+    return clave
+
 # Esquema base con campos comunes
 class UserBase(BaseModel):
     username: str
@@ -45,9 +90,7 @@ class UserCreate(UserBase):
 
     @validator('password')
     def validate_password(cls, v):
-        if len(v) < 8:
-            raise ValueError('La contraseña debe tener al menos 8 caracteres')
-        return v
+        return validar_fortaleza(v)
 
     @validator('rut')
     def validate_rut(cls, v):
@@ -55,6 +98,14 @@ class UserCreate(UserBase):
             return v
         if not re.match(r'^\d{1,2}\.\d{3}\.\d{3}[-][0-9kK]{1}$', v):
             raise ValueError('RUT debe tener formato XX.XXX.XXX-X')
+        # Los de relleno pasan el módulo 11 —los ocho, de 11.111.111-1 a
+        # 88.888.888-8— y son los que se teclean para no poner el propio. El dígito
+        # verificador dice que el número está bien escrito, no que sea de alguien.
+        # La misma regla que `frontend/src/cuenta/rut.js`; solo los dígitos
+        # repetidos, para no rechazar RUT de verdad.
+        cuerpo_escrito = v.split('-')[0].replace('.', '')
+        if len(set(cuerpo_escrito)) == 1:
+            raise ValueError('Ese RUT no es válido: escribe el tuyo')
         # Validar dígito verificador
         clean = v.replace('.', '').replace('-', '').upper()
         body, dv = clean[:-1], clean[-1]
@@ -75,11 +126,9 @@ class CambioContrasena(BaseModel):
 
     @validator('contrasena_nueva')
     def validar_nueva(cls, v):
-        # El mismo mínimo que al registrarse. Si aquí fuera más laxo, se podría
+        # Las mismas reglas que al registrarse. Si aquí fueran más laxas, se podría
         # rebajar una contraseña buena cambiándola.
-        if len(v) < 8:
-            raise ValueError('La contraseña debe tener al menos 8 caracteres')
-        return v
+        return validar_fortaleza(v)
 
 
 # Esquema para login
@@ -132,6 +181,50 @@ class BecomeOrganizer(BaseModel):
         # El mismo validador que al crear la cuenta, reutilizado: dos copias de
         # esto se habrían desincronizado en el primer cambio.
         return UserCreate.validate_rut(v)
+
+    @validator('organization_name')
+    def validar_nombre(cls, v):
+        """
+        Que tenga letras. `min_length=2` las contaba sin mirar cuáles, y por ahí
+        entró una solicitud llamada «41231241254» el 28-08-2026. Un nombre puede
+        llevar cifras —«Productora 22»— pero no puede ser solo cifras.
+        """
+        if len(re.findall(r'[^\W\d_]', v, flags=re.UNICODE)) < 2:
+            raise ValueError('El nombre de la organización tiene que llevar letras')
+        return v
+
+    @validator('phone')
+    def validar_telefono(cls, v):
+        """
+        Un teléfono chileno: nueve dígitos, con o sin `+56`, y un primer dígito que
+        exista —9 en los móviles, de 2 a 8 en los códigos de área de la red fija—.
+
+        El mínimo de ocho caracteres aceptaba `123213123`, que no es de nadie.
+        """
+        digitos = re.sub(r'\D', '', v)
+        if digitos.startswith('56') and len(digitos) > 9:
+            digitos = digitos[2:]
+        if not re.fullmatch(r'[2-9]\d{8}', digitos):
+            raise ValueError('El teléfono tiene que ser chileno, de nueve dígitos')
+        return v
+
+    @validator('organization_website')
+    def validar_enlace(cls, v):
+        """
+        Una dirección con punto y extensión, o una cuenta con arroba.
+
+        `min_length=4` sin espacios dejaba pasar `ASDASDASDA`. Es el punto lo que
+        separa un dominio de una palabra suelta. No se comprueba que la página
+        exista —eso es una petición a internet desde el validador— sino que tenga la
+        forma de una dirección; lo demás lo abre quien aprueba la solicitud.
+        """
+        limpio = v.strip()
+        cuenta = re.fullmatch(r'@[A-Za-z0-9._]{2,30}', limpio)
+        etiqueta = r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?'
+        direccion = re.fullmatch(rf'(https?://)?({etiqueta}\.)+[A-Za-z]{{2,}}(/\S*)?', limpio)
+        if not cuenta and not direccion:
+            raise ValueError('Escribe una dirección como miorg.cl o una cuenta como @miorg')
+        return limpio
 
 # Esquema para actualizar usuario
 class UserUpdate(BaseModel):

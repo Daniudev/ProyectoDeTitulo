@@ -282,7 +282,11 @@ RECINTOS = [
 USUARIOS = [
     {
         "username": "admin", "email": "admin@eventus.cl",
-        "first_name": "Admin", "last_name": "Eventus", "cuerpo_rut": 11111111,
+        # 11111111 hasta el 28-08-2026, y era un RUT de relleno: ocho dígitos
+        # iguales pasan el módulo 11 pero ya no pasan `validate_rut`. Los datos de
+        # desarrollo tienen que cumplir las mismas reglas que el formulario, o el
+        # seed siembra algo que la aplicación rechazaría.
+        "first_name": "Admin", "last_name": "Eventus", "cuerpo_rut": 10482395,
         "is_admin": True, "is_organizer": False,
     },
     {

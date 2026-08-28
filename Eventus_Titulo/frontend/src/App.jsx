@@ -826,8 +826,15 @@ function App() {
         phone: datos.phone,
       })
       if (!org.success) {
+        /*
+         * El punto se le quita al motivo antes de pegarlo. Desde que
+         * `AuthContext` devuelve frases terminadas, encadenarlas a pelo daba
+         * «…desde «¿No puedes entrar?».. Puedes volver a pedirla» — dos puntos
+         * seguidos en mitad del aviso más largo de la pantalla.
+         */
+        const motivo = String(org.error ?? '').replace(/\.\s*$/, '')
         setErrorDeEntrar(
-          `Tu cuenta ya está creada y tienes sesión. La solicitud de organizador no se pudo enviar: ${org.error}. Puedes volver a pedirla desde el menú.`,
+          `Tu cuenta ya está creada y tienes sesión. La solicitud de organizador no se pudo enviar: ${motivo}. Puedes volver a pedirla desde el menú.`,
         )
         return
       }

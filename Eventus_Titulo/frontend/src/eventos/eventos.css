@@ -3856,13 +3856,18 @@
    al volver, y estos cuatro bloques además llevan una franja de color o un icono a
    la izquierda marcando un margen que el texto luego no respeta.
 
-   Son los cuatro que traen su propio recuadro: el aviso del reloj de arena y el de
-   la llave, el acuse de «mira tu correo» y la nota de los límites del prototipo.
-   Lo centrado sigue siendo lo corto. */
+   Son los que traen su propio recuadro: los avisos del reloj de arena y de la
+   llave, el de lo que falta por rellenar, el acuse de «mira tu correo» y el texto
+   de los términos. Lo centrado sigue siendo lo corto.
+
+   La nota de los límites del prototipo estaba en esta lista y ya no: se quitó de
+   la pantalla el 27-08-2026 porque había dejado de ser cierta —esto habla con la
+   API de verdad— y porque seis líneas debajo del botón se llevan la última mirada,
+   que es del botón. */
 .ev-entrar .ev-resenas__aviso,
 .ev-entrar .ev-soporte__enviado,
 .ev-entrar .ev-crear__ayuda,
-.ev-entrar .ev-eval__limite {
+.ev-entrar .ev-entrar__terminos {
   text-align: left;
 }
 
@@ -3896,14 +3901,6 @@
   width: auto;
   min-height: 48px;
   font-size: 1.35rem;
-}
-
-/* Por qué los tres proveedores están apagados. Un botón que no responde y no dice
-   nada es un callejón; con esto, la salida está a una línea de distancia. */
-.ev-entrar__nota {
-  margin: 0;
-  font-size: var(--ev-text-xs);
-  color: var(--ev-text-muted);
 }
 
 /* Las dos casillas. `.ev-crear__casilla` las alinea a la izquierda porque en
@@ -3968,10 +3965,225 @@
   color: var(--ev-text-muted);
 }
 
-/* El RUT que no cuadra. En rojo y con texto, no solo en rojo: el color no lo ve
-   todo el mundo y no dice **qué** revisar. */
+/* El RUT que no cuadra —y, desde el 27-08-2026, cualquier campo que falte. En rojo
+   y con texto, no solo en rojo: el color no lo ve todo el mundo y no dice **qué**
+   revisar. */
 .ev-entrar__ayuda-campo--mal {
   color: var(--ev-danger);
+}
+
+/* --- Lo que falta, marcado ------------------------------------------------
+   El recuadro del campo que hay que revisar. Va con el pie en rojo de arriba, que
+   es quien dice el motivo: el borde solo sirve para **encontrar** el campo desde el
+   aviso de la cabecera, y por eso se pinta el borde y no el fondo — un fondo rojo
+   detrás del texto que se está escribiendo compite con lo que se escribe.
+
+   Solo aparece después del primer intento de enviar. Marcar en rojo un campo vacío
+   que todavía no se ha tocado es acusar de un error que nadie ha cometido. */
+.ev-punto__campo--mal input,
+.ev-punto__campo--mal select,
+.ev-punto__campo--mal textarea {
+  border-color: var(--ev-danger);
+}
+
+/* El aviso de arriba nombra los campos, así que es lo que hay que leer antes de
+   volver a pulsar. En ámbar y no en rojo: no ha fallado nada todavía —no se ha
+   enviado— y el rojo se reserva para lo que el servidor sí rechazó. El mismo
+   recuadro sirve para los dos, con el color del borde como única diferencia. */
+.ev-entrar__falta {
+  border-left: 3px solid var(--ev-warning);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-warning-subtle);
+  color: var(--ev-text);
+}
+
+.ev-entrar__falta .bi {
+  flex: none;
+  color: var(--ev-warning);
+}
+
+/* --- La etiqueta con su «i» -----------------------------------------------
+   El nombre del campo y el botón de ayuda en la misma línea, y el botón pegado al
+   nombre y no al final del ancho: es la ayuda **de esa palabra**, y a diez
+   centímetros de distancia parece otra cosa.
+
+   `position: relative` es para el globo, que se cuelga de aquí y no de la «i». Si
+   se colgara de la «i» tendría su ancho —16 px— como referencia y habría que
+   centrarlo a mano; anclado a la etiqueta mide lo que mide el campo, y así no
+   puede salirse de la tarjeta ni por la izquierda ni por la derecha. */
+.ev-entrar__etiqueta {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+}
+
+/* El envoltorio de la «i» y su globo. Sin `position` a propósito: es lo que deja
+   que el globo se ancle a la etiqueta de arriba. */
+.ev-entrar__pista {
+  display: inline-flex;
+}
+
+/* El globo: aparece al pasar el puntero y se va al sacarlo, sin nada que cerrar.
+   Lo enseña el CSS y no un estado de React, así que no puede quedarse abierto.
+
+   `:focus-within` además de `:hover` cubre los dos casos donde no hay puntero: el
+   teclado, que llega tabulando, y el móvil, donde tocar la «i» la enfoca. Con
+   `:hover` solo, la ayuda no existiría en un teléfono.
+
+   `visibility` junto a `opacity` y no solo `opacity`: un globo transparente sigue
+   ocupando su sitio para el ratón y se lee en un lector de pantalla. Con
+   `visibility` desaparece de las dos cosas, y aun así la transición funciona
+   —`opacity` es lo que se anima—. */
+.ev-entrar__globo {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 3;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-radius: var(--ev-radius-sm);
+  /* Invertido: sobre el texto en el color del texto. Los dos testigos cambian con
+     el tema, así que en oscuro se invierte solo. */
+  background: var(--ev-text);
+  color: var(--ev-surface);
+  font-size: var(--ev-text-xs);
+  font-weight: normal;
+  line-height: 1.4;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  pointer-events: none;
+}
+
+.ev-entrar__pista:hover .ev-entrar__globo,
+.ev-entrar__pista:focus-within .ev-entrar__globo {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Quien haya pedido que no se mueva nada: aparece igual, pero de golpe. */
+@media (prefers-reduced-motion: reduce) {
+  .ev-entrar__globo {
+    transition: none;
+  }
+}
+
+.ev-entrar__info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 24 px de objetivo para un glifo de 12: el mínimo cómodo para el dedo sin que
+     el icono crezca hasta pesar más que el nombre del campo. */
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-sm);
+  cursor: pointer;
+}
+
+.ev-entrar__info:hover {
+  color: var(--ev-brand);
+}
+
+.ev-entrar__info:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 1px;
+}
+
+/* --- Las cinco condiciones de la contraseña -------------------------------
+   Una lista y no un párrafo: hay que poder mirar **cuál** falta, y en un párrafo
+   corrido «una mayúscula, un número y un símbolo» se lee entero cada vez.
+
+   Dos columnas cuando cabe. Cinco líneas debajo del campo empujan el botón fuera
+   de la pantalla en un móvil apaisado; en dos columnas son tres. */
+.ev-entrar__requisitos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 2px var(--ev-space-3);
+  margin: var(--ev-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-entrar__requisito {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  font-size: var(--ev-text-xs);
+  font-weight: normal;
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+/* Cumplida: el círculo se cierra en verde. El icono cambia además del color,
+   porque quien no distingue el verde del gris tiene que poder verlo igual. */
+.ev-entrar__requisito--ok {
+  color: var(--ev-text);
+}
+
+.ev-entrar__requisito--ok .bi {
+  color: var(--ev-success);
+}
+
+/* --- Los términos, desplegados en la misma capa ---------------------------
+   La casilla, el enlace que los abre y el texto, juntos: son una sola decisión y
+   se leen como un bloque. */
+.ev-entrar__terminos-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+}
+
+/* El texto, en una caja que se desplaza y no en la página: son siete apartados, y
+   desplegados enteros dejan el botón de crear la cuenta a dos pantallas de scroll
+   del formulario que se estaba rellenando. La altura da para tres o cuatro
+   apartados, bastante para que se vea que hay más y se pueda leer sin salir. */
+.ev-entrar__terminos {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--ev-space-3);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+  font-size: var(--ev-text-xs);
+  line-height: 1.6;
+  color: var(--ev-text-muted);
+}
+
+.ev-entrar__terminos:focus-visible {
+  outline: 2px solid var(--ev-brand);
+  outline-offset: 1px;
+}
+
+/* Es un borrador y lleva fecha. Un texto legal sin fecha no se puede comparar con
+   el que había antes. */
+.ev-entrar__terminos-version {
+  margin: 0 0 var(--ev-space-2);
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ev-text-muted);
+}
+
+.ev-entrar__terminos h3 {
+  margin: 0 0 2px;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.ev-entrar__terminos p {
+  margin: 0 0 var(--ev-space-2);
+}
+
+.ev-entrar__terminos section:last-child p {
+  margin-bottom: 0;
 }
 
 /* El «o con tu correo», con su línea a los lados. Es un separador y no un título:

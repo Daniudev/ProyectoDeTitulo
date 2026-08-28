@@ -1,19 +1,14 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import Button from '../ui/Button'
+import { CONDICIONES_ENUMERADAS, REQUISITOS_CLAVE, queLeFaltaALaClave } from './clave'
+import { enlaceValido, pareceDescripcion, telefonoValido, tieneNombre } from './contacto'
+import { correoValido } from './correo'
 import { TIPOS_DE_ORGANIZACION } from './organizacion'
 import { formatearRut, rutValido } from './rut'
+import { TERMINOS, TERMINOS_VERSION } from './terminos'
 import { sugerirUsuario, usuarioValido } from './usuario'
 import { ACCESO } from '../soporte/soporte'
-
-/**
- * El largo mínimo de la contraseña, **8 y no 6**.
- *
- * Estaba en 6 aquí y en 8 en el backend (`UserCreate.validate_password`), así que
- * el formulario dejaba pulsar «crear cuenta» con una clave que el servidor iba a
- * rechazar. Se alinea con el que manda, que es el que valida de verdad.
- */
-const CLAVE_MINIMA = 8
 
 /**
  * Entrar en Eventus: la pantalla que no existía.
@@ -76,6 +71,26 @@ const CLAVE_MINIMA = 8
  * ir probando direcciones — es enumeración de cuentas. Se contesta siempre igual:
  * *si* hay una cuenta con ese correo, le llega un mensaje. Cuesta un poco de
  * comodidad y evita convertir la pantalla en un comprobador de direcciones.
+ *
+ * ------------------------------------------------------------------------
+ * El botón no se apaga: se pulsa, y dice qué falta
+ * ------------------------------------------------------------------------
+ * Es el cambio del 27-08-2026, y viene de probar la pantalla: el botón apagado no
+ * dice **cuál** de los seis campos está mal. Quien deja uno a medias ve un botón
+ * que no responde, y la única salida era una nota debajo explicando en general que
+ * hacían falta todos.
+ *
+ * Ahora el botón siempre se puede pulsar. Al pulsarlo con algo incompleto no se
+ * envía nada: se levanta `intentado`, sale un aviso que **nombra los campos** y
+ * cada uno de ellos se marca en rojo con lo que le falta debajo. Y hasta el primer
+ * intento no hay nada en rojo: nadie ha hecho nada mal todavía por no haber
+ * terminado de escribir.
+ *
+ * Las reglas viven fuera —`correo.js`, `clave.js`, `rut.js`— porque el servidor
+ * valida las mismas y las dos comprobaciones tienen que dar el mismo resultado.
+ * La del correo hacía falta: aquí no hay `<form>` que se envíe, así que el
+ * `type="email"` del navegador nunca llegaba a comprobar nada y `@.com` pasaba de
+ * largo hasta reventar en un 422 del backend, a dos pantallas del campo.
  */
 const Entrar = ({
   paso = 'entrar',
@@ -131,6 +146,23 @@ const Entrar = ({
    */
   const [via, setVia] = useState('correo')
 
+  /*
+   * Si ya se pulsó el botón. Es lo que cambia el formulario de callado a marcado:
+   * hasta el primer intento no hay nada en rojo, y desde el primer intento cada
+   * campo que falta dice lo suyo.
+   */
+  const [intentado, setIntentado] = useState(false)
+
+  // El desplegable de los términos. Empieza cerrado: es algo a lo que se recurre,
+  // no algo que haya que leer para pasar. La «i» de la contraseña no lleva estado
+  // — es un globo de CSS que va con el puntero. Ver más abajo.
+  const [verTerminos, setVerTerminos] = useState(false)
+
+  /* El globo de la «i» necesita un `id` para colgarlo del botón con
+     `aria-describedby`: es como un lector de pantalla lo lee, ya que «pasar el
+     puntero por encima» ahí no existe. */
+  const idDelGlobo = useId()
+
   // Recuperar la cuenta y avisar de que no puedes entrar.
   const [correoDeContacto, setCorreoDeContacto] = useState('')
   const [queTePasa, setQueTePasa] = useState('')
@@ -139,56 +171,156 @@ const Entrar = ({
   const enFormulario = paso === 'entrar' || creando
   const enOrganizacion = paso === 'organizacion'
 
-  // Nada de validar el formato del correo a mano: el navegador ya sabe, y una
-  // expresión regular escrita a ojo rechaza direcciones válidas de verdad.
-  const correoParece = correo.includes('@') && correo.trim().length > 4
-
   /*
-   * Entrar y crear no piden lo mismo, y **entrar no puede exigir 8 caracteres**:
-   * quien tenga una cuenta más antigua con una clave de 6 no podría ni intentarlo.
-   * Al crear sí, que es cuando se decide.
-   */
-  const puedeEntrar = correoParece && clave.length > 0
-  const puedeCrear =
-    nombre.trim().length >= 2 &&
-    apellido.trim().length >= 2 &&
-    usuarioValido(usuario) &&
-    correoParece &&
-    clave.length >= CLAVE_MINIMA &&
-    terminos
-
-  /*
+   * Lo que le falta a cada campo, o `null` si está bien.
+   *
+   * Uno por campo y no un booleano por formulario, que es lo que había: con un
+   * booleano solo se puede apagar el botón, y apagar el botón no dice cuál de los
+   * seis campos es. Así el aviso de arriba puede nombrarlos y cada campo puede
+   * escribir debajo lo suyo.
+   *
+   * **Entrar no puede exigir la contraseña fuerte.** Quien tenga una cuenta
+   * anterior a esta regla no podría ni intentarlo; ahí solo se comprueba que haya
+   * escrito algo. Las reglas nuevas se aplican al crearla, que es cuando se decide.
+   *
    * En el paso de organización **no hay campos opcionales**, y es una decisión de
    * Daniel del 06-08-2026: esto es una solicitud que alguien del equipo tiene que
-   * aprobar, y no se puede aprobar lo que no está. Un «(opcional)» aquí significa
-   * «llega a la cola sin lo que hace falta para decidir».
-   *
-   * Las columnas siguen siendo `nullable=True` en la base de datos, y está bien:
-   * un asistente no tiene organización. Lo obligatorio es el formulario, no la
-   * columna. Lo que sí hay que cambiar es el schema `BecomeOrganizer`, donde
-   * `organization_description` y `organization_website` son `Optional` y el
-   * teléfono no aparece — anotado en el checklist.
+   * aprobar, y no se puede aprobar lo que no está. Las columnas siguen siendo
+   * `nullable=True` en la base de datos, y está bien: un asistente no tiene
+   * organización. Lo obligatorio es el formulario, no la columna.
    */
-  const telefonoOk = telefono.replace(/\D/g, '').length >= 8
-  // Un enlace que alguien pueda abrir, o un @ de Instagram. No se comprueba que
-  // exista —eso es una petición a internet— pero sí que no sea una palabra sola.
-  const webOk = orgWeb.trim().length >= 4 && !/\s/.test(orgWeb.trim())
-  const puedeEnviarOrganizacion =
-    orgNombre.trim().length >= 2 &&
-    orgTipo !== '' &&
-    rutValido(rut) &&
-    telefonoOk &&
-    // El mismo mínimo que el de contar un incidente, unas líneas más abajo: por
-    // debajo de eso no hay nada que leer.
-    orgQue.trim().length >= 20 &&
-    webOk
+  const fallos = {
+    nombre: nombre.trim().length >= 2 ? null : 'Escribe tu nombre.',
+    apellido: apellido.trim().length >= 2 ? null : 'Escribe tu apellido.',
+    usuario: usuarioValido(usuario)
+      ? null
+      : 'Entre 3 y 30 caracteres: minúsculas, números, punto, guion o guion bajo.',
+    correo: correoValido(correo)
+      ? null
+      : 'Escribe un correo completo, con nombre, arroba y dominio.',
+    clave: creando ? queLeFaltaALaClave(clave) : clave.length > 0 ? null : 'Escribe tu contraseña.',
+    terminos: terminos ? null : 'Hay que aceptar los términos para crear la cuenta.',
+    // Dos caracteres bastaban y `41231241254` los tenía. Ahora hacen falta letras.
+    orgNombre:
+      orgNombre.trim().length >= 2 && tieneNombre(orgNombre)
+        ? null
+        : 'Escribe el nombre de tu organización.',
+    orgTipo: orgTipo !== '' ? null : 'Elige un tipo.',
+    /*
+     * El RUT es el de `rut.js`: largo, cuerpo y dígito verificador, el mismo
+     * algoritmo que corre en el servidor. Vacío y mal escrito no dicen lo mismo: a
+     * un campo en blanco no se le pide que revise el dígito verificador.
+     */
+    rut: rutValido(rut)
+      ? null
+      : rut.trim() === ''
+        ? 'Escribe tu RUT.'
+        : 'Revisa el RUT, incluido el dígito verificador.',
+    // Nueve dígitos y un primer dígito que exista, no ocho dígitos cualesquiera.
+    telefono: telefonoValido(telefono)
+      ? null
+      : 'Un teléfono chileno de nueve dígitos, con o sin +56.',
+    /*
+     * Veinte caracteres —el mismo mínimo que el de contar un incidente— y algo con
+     * forma de frase. Lo que ninguna regla puede decir es si lo escrito **significa**
+     * algo; eso lo lee quien aprueba la solicitud. Ver `pareceDescripcion`.
+     */
+    orgQue:
+      orgQue.trim().length >= 20 && pareceDescripcion(orgQue)
+        ? null
+        : 'Describe en un par de líneas a qué se dedican.',
+    // Con un punto y su extensión, o con arroba delante. Antes bastaban cuatro
+    // caracteres sin espacios, y por ahí entró `ASDASDASDA`.
+    orgWeb: enlaceValido(orgWeb)
+      ? null
+      : 'Una dirección como miorg.cl, o tu cuenta como @miorg.',
+  }
 
-  const titulos = {
-    entrar: ['Entrar', 'Para guardar eventos, seguir a quien organiza y reseñar'],
+  /*
+   * Qué campos mira cada paso, y **con qué nombre se llaman en pantalla**. El
+   * aviso de «revisa estos campos» tiene que decir «Correo», no «correo»: si no
+   * coincide con la etiqueta que hay encima del recuadro, no se encuentra.
+   */
+  const CAMPOS = {
+    entrar: [['correo', 'Correo'], ['clave', 'Contraseña']],
     crear: [
-      'Crear cuenta',
-      quiereOrganizar ? 'Tus datos · paso 1 de 2' : 'Es gratis, y solo hace falta para lo tuyo',
+      ['nombre', 'Nombre'],
+      ['apellido', 'Apellido'],
+      ['usuario', 'Nombre de usuario'],
+      ['correo', 'Correo'],
+      ['clave', 'Contraseña'],
+      ['terminos', 'Términos y privacidad'],
     ],
+    organizacion: [
+      ['orgNombre', 'Nombre de la organización'],
+      ['orgTipo', 'Tipo'],
+      ['rut', 'RUT'],
+      ['telefono', 'Teléfono'],
+      ['orgQue', 'Descripción de la organización'],
+      ['orgWeb', 'Web o Instagram'],
+    ],
+  }
+  const camposDelPaso = CAMPOS[enOrganizacion ? 'organizacion' : creando ? 'crear' : 'entrar']
+  const faltan = camposDelPaso.filter(([campo]) => fallos[campo])
+
+  /** Marcado solo después del primer intento. Ver la nota de cabecera. */
+  const marcado = (campo) => intentado && Boolean(fallos[campo])
+  const claseCampo = (campo) => `ev-punto__campo${marcado(campo) ? ' ev-punto__campo--mal' : ''}`
+
+  /**
+   * El pie de un campo: el ejemplo mientras va bien, lo que falta cuando no.
+   *
+   * **En esta pantalla no queda ni un `placeholder`.** Es la decisión de Daniel del
+   * 28-08-2026 y cierra lo que se venía arreglando campo a campo: el texto de
+   * dentro del recuadro desaparece con la primera letra —justo cuando se empieza a
+   * poder escribir mal—, y un campo con texto gris dentro se lee de lejos como un
+   * campo ya rellenado. Los dos problemas son del sitio, no del texto.
+   *
+   * Así que lo que decía cada `placeholder` está aquí abajo, donde se queda. Y
+   * cuando hay algo que corregir, el ejemplo se cambia por el motivo en vez de
+   * sumar una línea más: un campo nunca tiene dos pies.
+   *
+   * El ejemplo va solo, sin «por ejemplo:» delante. Debajo de un recuadro de
+   * correo, `nombre@correo.cl` ya no puede ser otra cosa, y dos palabras de
+   * presentación por campo suman una línea de ruido por campo.
+   */
+  const pieDe = (campo, ejemplo) =>
+    marcado(campo) ? (
+      <span className="ev-entrar__ayuda-campo ev-entrar__ayuda-campo--mal">{fallos[campo]}</span>
+    ) : ejemplo ? (
+      <span className="ev-entrar__ayuda-campo">{ejemplo}</span>
+    ) : null
+
+  /** El aviso de arriba, con los campos por su nombre. Uno por paso. */
+  const avisoDeLoQueFalta = intentado && faltan.length > 0 && (
+    <p className="ev-resenas__aviso ev-entrar__falta" role="alert">
+      <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
+      <span>
+        {faltan.length === 1 ? 'Falta un campo por revisar' : 'Faltan campos por revisar'}:{' '}
+        {faltan.map(([, nombre]) => nombre).join(', ')}.
+      </span>
+    </p>
+  )
+
+  /** Cambiar de paso limpia las marcas: lo del paso anterior ya no está a la vista. */
+  const irA = (siguiente) => {
+    setIntentado(false)
+    onPaso(siguiente)
+  }
+
+  /*
+   * El título es el nombre de la tarjeta, no la acción del botón. «Entrar» es lo
+   * que dice el botón de abajo; arriba va «Inicio de sesión», que es dónde estás.
+   * Lo mismo con «Registrarse».
+   *
+   * Y la bajada solo cuando **dice algo que no se ve**: cuántos pasos quedan. Las
+   * dos que había —«para guardar eventos, seguir a quien organiza y reseñar» y «es
+   * gratis, y solo hace falta para lo tuyo»— vendían la pantalla a alguien que ya
+   * decidió entrar en ella. `null` se salta el párrafo entero, no deja el hueco.
+   */
+  const titulos = {
+    entrar: ['Inicio de sesión', null],
+    crear: ['Registrarse', quiereOrganizar ? 'Tus datos · paso 1 de 2' : null],
     organizacion: ['Tu organización', 'Para poder publicar · paso 2 de 2'],
     // `recuperar` y `enviado` se fueron con el correo que no existe; ver la nota
     // de más abajo. «¿No puedes entrar?» pasa a ser el título de este paso, que
@@ -246,10 +378,28 @@ const Entrar = ({
     phone: telefono.trim(),
   })
 
-  const terminar = () => onEntrar?.(via, { comoOrganizador: quiereOrganizar, ...datos() })
+  const terminar = () => {
+    if (faltan.length > 0) {
+      setIntentado(true)
+      return
+    }
+    setIntentado(false)
+    onEntrar?.(via, { comoOrganizador: quiereOrganizar, ...datos() })
+  }
 
   /** Con el correo: o se acaba aquí, o se sigue al paso 2. */
   const conCorreo = () => {
+    /*
+     * Aquí se para lo incompleto, y **no en el `disabled` del botón**. La
+     * diferencia está en lo que se ve: un botón apagado no dice qué falta, y este
+     * camino levanta el aviso con los campos por su nombre. Ver la nota de
+     * cabecera.
+     */
+    if (faltan.length > 0) {
+      setIntentado(true)
+      return
+    }
+    setIntentado(false)
     setVia('correo')
     if (creando && quiereOrganizar) {
       onPaso('organizacion')
@@ -288,7 +438,7 @@ const Entrar = ({
       <div className="va__ficha-cabecera">
         <div>
           <h2 className="va__ficha-titulo">{titulo}</h2>
-          <p className="va__ficha-lugar">{bajada}</p>
+          {bajada && <p className="va__ficha-lugar">{bajada}</p>}
         </div>
         <button
           type="button"
@@ -332,9 +482,12 @@ const Entrar = ({
                 a alguien y para la sugerencia de usuario. */}
             {creando && (
               <>
+                {/* Y sin pie tampoco: un ejemplo debajo de «Nombre» no enseña nada
+                    que la etiqueta no diga ya. El pie está para lo que tiene forma
+                    —un correo, un RUT, un enlace—, no para todos los campos. */}
                 <div className="ev-crear__dos">
                   {/* 50 es el largo de `first_name` y `last_name`. */}
-                  <label className="ev-punto__campo">
+                  <label className={claseCampo('nombre')}>
                     <span>Nombre</span>
                     <input
                       type="text"
@@ -342,11 +495,11 @@ const Entrar = ({
                       autoComplete="given-name"
                       maxLength={50}
                       onChange={(e) => escribirNombre(e.target.value)}
-                      placeholder="Daniel"
                     />
+                    {pieDe('nombre')}
                   </label>
 
-                  <label className="ev-punto__campo">
+                  <label className={claseCampo('apellido')}>
                     <span>Apellido</span>
                     <input
                       type="text"
@@ -354,12 +507,12 @@ const Entrar = ({
                       autoComplete="family-name"
                       maxLength={50}
                       onChange={(e) => escribirApellido(e.target.value)}
-                      placeholder="Urrutia"
                     />
+                    {pieDe('apellido')}
                   </label>
                 </div>
 
-                <label className="ev-punto__campo">
+                <label className={claseCampo('usuario')}>
                   <span>Nombre de usuario</span>
                   <input
                     type="text"
@@ -375,16 +528,21 @@ const Entrar = ({
                       // sabe con cuál de los dos se registró.
                       setUsuario(e.target.value.toLowerCase())
                     }}
-                    placeholder="como te van a ver"
                   />
-                  <span className="ev-entrar__ayuda-campo">
-                    Minúsculas, números, punto y guion. Es lo que se ve en tu perfil.
-                  </span>
+                  {/* Un ejemplo y no la regla escrita: «minúsculas, números, punto y
+                      guion» obliga a montar el nombre en la cabeza, y `nombre.apellido`
+                      se copia. La regla sigue estando y sale aquí mismo, pero solo
+                      cuando lo escrito no la cumple.
+
+                      El ejemplo es genérico y no un nombre real —estaba puesto el de
+                      Daniel—: un campo que se rellena solo desde el nombre y el
+                      apellido no necesita enseñar los de otra persona. */}
+                  {pieDe('usuario', 'nombre.apellido')}
                 </label>
               </>
             )}
 
-            <label className="ev-punto__campo">
+            <label className={claseCampo('correo')}>
               <span>Correo</span>
               <input
                 type="email"
@@ -392,8 +550,8 @@ const Entrar = ({
                 autoComplete="email"
                 maxLength={254}
                 onChange={(e) => setCorreo(e.target.value)}
-                placeholder="tu@correo.cl"
               />
+              {pieDe('correo', 'nombre@correo.cl')}
             </label>
 
             {/* La contraseña, con el ojo dentro del campo.
@@ -402,15 +560,52 @@ const Entrar = ({
                 heredada— sirve para lo mismo (que no se te cuele una errata) y
                 cuesta un campo entero, y quien copia y pega en los dos no
                 comprueba nada. */}
-            <label className="ev-punto__campo">
-              <span>Contraseña</span>
+            <label className={claseCampo('clave')}>
+              <span className="ev-entrar__etiqueta">
+                Contraseña
+                {/*
+                  La «i». Lo pidió Daniel el 27-08-2026 después de quedarse fuera sin
+                  saber por qué, y resuelve un problema concreto: **las reglas de una
+                  contraseña hay que poder consultarlas antes de escribirla**, no solo
+                  descubrirlas al fallar.
+
+                  Es un globo que aparece al pasar el puntero y se va al sacarlo, no
+                  un desplegable que hay que abrir y volver a cerrar: lo que cuenta
+                  son dos líneas, y para dos líneas un clic de ida y otro de vuelta
+                  son dos clics de más. Lo enseña y lo esconde el CSS —`:hover` y
+                  `:focus-visible`—, así que no hay estado que se pueda quedar abierto
+                  al cambiar de paso.
+
+                  Sigue siendo un `<button>` y no un `<span>`: con `tabIndex` a mano
+                  se llega igual, pero solo un control de verdad sale en la lista de
+                  elementos de un lector de pantalla y admite `aria-describedby`, que
+                  es como se lee el globo sin puntero. No hace nada al pulsarlo, y por
+                  eso lleva `preventDefault`: vive dentro de la etiqueta del campo, y
+                  sin él un clic movería el foco al recuadro de la contraseña.
+                */}
+                {creando && (
+                  <span className="ev-entrar__pista">
+                    <button
+                      type="button"
+                      className="ev-entrar__info"
+                      onClick={(e) => e.preventDefault()}
+                      aria-describedby={idDelGlobo}
+                      aria-label="Qué necesita una contraseña segura"
+                    >
+                      <i className="bi bi-info-circle" aria-hidden="true" />
+                    </button>
+                    <span className="ev-entrar__globo" id={idDelGlobo} role="tooltip">
+                      Necesita {CONDICIONES_ENUMERADAS}.
+                    </span>
+                  </span>
+                )}
+              </span>
               <span className="ev-entrar__clave">
                 <input
                   type={verClave ? 'text' : 'password'}
                   value={clave}
                   autoComplete={creando ? 'new-password' : 'current-password'}
                   onChange={(e) => setClave(e.target.value)}
-                  placeholder={creando ? `Al menos ${CLAVE_MINIMA} caracteres` : 'Tu contraseña'}
                 />
                 <button
                   type="button"
@@ -422,6 +617,44 @@ const Entrar = ({
                   <i className={`bi bi-eye${verClave ? '-slash' : ''}`} aria-hidden="true" />
                 </button>
               </span>
+
+              {/*
+                Las cinco condiciones, marcándose mientras se escribe.
+
+                Al crear la cuenta y no al entrar: en el paso de entrar no hay nada
+                que cumplir, la contraseña ya es la que es. Y aparece sola en cuanto
+                se teclea la primera letra —no hay que ir a buscar la «i»— porque el
+                sitio donde importa saber la regla es mientras se está inventando la
+                clave. Cinco líneas que se van poniendo en verde valen más que un
+                «no cumple los requisitos» al final: se ve cuál falta.
+
+                El globo de la «i» dice lo mismo en una frase, y es para antes de
+                escribir nada. Los dos salen de `REQUISITOS_CLAVE`, así que no pueden
+                contradecirse.
+              */}
+              {creando ? (
+                (clave.length > 0 || marcado('clave')) && (
+                  <ul className="ev-entrar__requisitos">
+                    {REQUISITOS_CLAVE.map((requisito) => {
+                      const cumple = requisito.cumple(clave)
+                      return (
+                        <li
+                          key={requisito.clave}
+                          className={`ev-entrar__requisito${cumple ? ' ev-entrar__requisito--ok' : ''}`}
+                        >
+                          <i
+                            className={`bi bi-${cumple ? 'check-circle-fill' : 'circle'}`}
+                            aria-hidden="true"
+                          />
+                          <span>{requisito.texto}</span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )
+              ) : (
+                pieDe('clave')
+              )}
             </label>
 
             {/* -------------------------------------------- las dos casillas */}
@@ -443,20 +676,70 @@ const Entrar = ({
                   <span>Quiero organizar eventos</span>
                 </label>
 
-                <label className="ev-crear__casilla ev-entrar__casilla">
-                  <input
-                    type="checkbox"
-                    checked={terminos}
-                    onChange={(e) => setTerminos(e.target.checked)}
-                  />
-                  <span>Acepto los términos y la privacidad</span>
-                </label>
+                {/*
+                  La casilla decía «acepto los términos» y **no había términos**: ni
+                  enlace, ni pantalla, ni texto. Aceptar lo que no se puede leer no
+                  es un descuido de maquetación —`terms_accepted` se guarda en la
+                  base de datos como si significara algo—.
+
+                  El texto se despliega aquí mismo y no en otra capa: esta pantalla
+                  ya es una capa sobre el mapa, y abrir una segunda encima obligaría
+                  a cerrarla para volver a un formulario a medio llenar. Es
+                  provisional y lo dice dentro; ver `terminos.js`.
+                */}
+                <div className="ev-entrar__terminos-bloque">
+                  <label className="ev-crear__casilla ev-entrar__casilla">
+                    <input
+                      type="checkbox"
+                      checked={terminos}
+                      onChange={(e) => setTerminos(e.target.checked)}
+                    />
+                    <span>Acepto los términos y la privacidad</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    className="ev-entrar__enlace"
+                    onClick={() => setVerTerminos((v) => !v)}
+                    aria-expanded={verTerminos}
+                  >
+                    {verTerminos ? 'Ocultar los términos' : 'Leer los términos y la privacidad'}
+                  </button>
+
+                  {verTerminos && (
+                    /* Con `tabIndex` porque es una caja que se desplaza: sin él, quien
+                       navega con teclado no puede llegar a moverla y solo ve el primer
+                       apartado. */
+                    <div
+                      className="ev-entrar__terminos"
+                      role="region"
+                      aria-label="Términos y privacidad"
+                      tabIndex={0}
+                    >
+                      <p className="ev-entrar__terminos-version">{TERMINOS_VERSION}</p>
+                      {TERMINOS.map(({ titulo, cuerpo }) => (
+                        <section key={titulo}>
+                          <h3>{titulo}</h3>
+                          <p>{cuerpo}</p>
+                        </section>
+                      ))}
+                    </div>
+                  )}
+
+                  {marcado('terminos') && (
+                    <span className="ev-entrar__ayuda-campo ev-entrar__ayuda-campo--mal">
+                      {fallos.terminos}
+                    </span>
+                  )}
+                </div>
               </>
             )}
 
+            {avisoDeLoQueFalta}
+
             {error && (
-              <p className="ev-resenas__aviso" role="alert">
-                <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+              <p className="ev-resenas__aviso ev-entrar__falta" role="alert">
+                <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
                 <span>{error}</span>
               </p>
             )}
@@ -472,7 +755,9 @@ const Entrar = ({
               }
               block
               loading={enviando}
-              disabled={enviando || (creando ? !puedeCrear : !puedeEntrar)}
+              /* Solo se apaga mientras se envía. Lo incompleto lo para `conCorreo`,
+                 que además puede decir qué falta. */
+              disabled={enviando}
               onClick={conCorreo}
             >
               {creando ? (quiereOrganizar ? 'Continuar' : 'Crear mi cuenta') : 'Entrar'}
@@ -487,7 +772,7 @@ const Entrar = ({
               <button
                 type="button"
                 className="ev-entrar__enlace"
-                onClick={() => onPaso('acceso')}
+                onClick={() => irA('acceso')}
               >
                 ¿No puedes entrar?
               </button>
@@ -498,7 +783,7 @@ const Entrar = ({
               <button
                 type="button"
                 className="ev-entrar__enlace"
-                onClick={() => onPaso(creando ? 'entrar' : 'crear')}
+                onClick={() => irA(creando ? 'entrar' : 'crear')}
               >
                 {creando ? 'Entrar' : 'Crear una'}
               </button>
@@ -510,18 +795,31 @@ const Entrar = ({
 
         {enOrganizacion && (
           <>
-            {/* El texto va dentro de un `<span>`, y no es adorno: este bloque es
-                `display: flex`, así que **cada elemento inline se vuelve una columna
-                propia**. Sin el span, el `<strong>` partía el párrafo en tres
-                columnas más la del icono —cuatro tiras de texto de dos palabras de
-                ancho, sin envolverse—. Es el mismo remedio que ya usa
-                `.ev-soporte__enviado`. */}
+            {/*
+              El aviso, dicho en una línea y sin explicar la política.
+
+              Decía «publicar espera a que alguien del equipo revise esto: es lo que
+              evita que cualquiera anuncie un evento en nombre de otro» — cierto, y
+              es el argumento de por qué existe la revisión, que no es lo que
+              necesita saber quien está rellenando el formulario. Lo que necesita
+              saber es que queda en validación y que le vamos a avisar. Lo pidió así
+              Daniel el 27-08-2026: mensajes genéricos, no cercanos, y que se
+              entiendan de una pasada.
+
+              Y **no dice «por correo»**. Decirlo compromete a montar el envío de
+              correo, que no está presupuestado; «te notificaremos» lo cumple igual
+              un aviso dentro de la propia aplicación, que es lo que hay. Prometer un
+              canal concreto deja a alguien mirando su bandeja de entrada.
+
+              El texto va dentro de un `<span>`, y no es adorno: este bloque es
+              `display: flex`, así que cada elemento inline se vuelve una columna
+              propia y un párrafo suelto se parte en tiras de dos palabras.
+            */}
             <p className="ev-resenas__aviso">
               <i className="bi bi-hourglass-split" aria-hidden="true" />
               <span>
-                Tu cuenta queda funcionando desde ya. <strong>Publicar espera</strong>{' '}
-                a que alguien del equipo revise esto: es lo que evita que cualquiera
-                anuncie un evento en nombre de otro.
+                Tu cuenta quedará en validación. Te notificaremos cuando esté
+                aprobada.
               </span>
             </p>
 
@@ -529,7 +827,7 @@ const Entrar = ({
                 `organization_name`, 15 en `phone`, 200 en `organization_website`.
                 Cortar aquí es preferible a que el servidor rechace un formulario
                 entero por tres letras de más. */}
-            <label className="ev-punto__campo">
+            <label className={claseCampo('orgNombre')}>
               <span>Nombre de la organización</span>
               <input
                 type="text"
@@ -537,11 +835,11 @@ const Entrar = ({
                 autoComplete="organization"
                 maxLength={100}
                 onChange={(e) => setOrgNombre(e.target.value)}
-                placeholder="Como quieres que aparezca en tus eventos"
               />
+              {pieDe('orgNombre')}
             </label>
 
-            <label className="ev-punto__campo">
+            <label className={claseCampo('orgTipo')}>
               <span>Tipo</span>
               <select value={orgTipo} onChange={(e) => setOrgTipo(e.target.value)}>
                 <option value="">Elige uno…</option>
@@ -551,12 +849,18 @@ const Entrar = ({
                   </option>
                 ))}
               </select>
+              {pieDe('orgTipo')}
             </label>
 
             {/* El RUT y el teléfono, juntos porque los dos son «cómo dar contigo»
                 y ninguno de los dos necesita el ancho entero. */}
             <div className="ev-crear__dos">
-              <label className="ev-punto__campo">
+              {/* El RUT se comprueba con `rutValido`: largo, cuerpo y **dígito
+                  verificador**, el mismo módulo 11 que corre en el servidor
+                  (`UserCreate.validate_rut`). Aquí se avisa mientras se escribe y no
+                  solo al enviar, porque un dígito mal puesto se corrige en el
+                  momento y no dos pantallas después. */}
+              <label className={claseCampo('rut')}>
                 <span>RUT</span>
                 <input
                   type="text"
@@ -567,16 +871,22 @@ const Entrar = ({
                   // tecla: reformatear mientras se escribe manda el cursor al final
                   // y hace imposible corregir una cifra del medio.
                   onBlur={() => setRut(formatearRut(rut))}
-                  placeholder="12.345.678-9"
                 />
-                {rut !== '' && !rutValido(rut) && (
+                {rut !== '' && !rutValido(rut) ? (
                   <span className="ev-entrar__ayuda-campo ev-entrar__ayuda-campo--mal">
                     Ese RUT no cuadra. Revisa el último dígito.
                   </span>
+                ) : (
+                  /* `12.345.678-5`, y el 5 importa: el ejemplo que había —
+                     `12.345.678-9`— **no es un RUT válido**. Al 12.345.678 le toca un
+                     5 por el módulo 11, así que copiarlo daba «ese RUT no cuadra». Un
+                     ejemplo que el propio validador rechaza es peor que no poner
+                     ninguno. */
+                  pieDe('rut', '12.345.678-5')
                 )}
               </label>
 
-              <label className="ev-punto__campo">
+              <label className={claseCampo('telefono')}>
                 <span>Teléfono</span>
                 <input
                   type="tel"
@@ -586,25 +896,24 @@ const Entrar = ({
                      «+56 9 1234 5678» mide exactamente 15. No sobra ni uno. */
                   maxLength={15}
                   onChange={(e) => setTelefono(e.target.value)}
-                  placeholder="+56 9 1234 5678"
                 />
+                {pieDe('telefono', '+56 9 1234 5678')}
               </label>
             </div>
 
-            <label className="ev-punto__campo">
-              <span>Qué organizan</span>
-              <textarea
-                rows={3}
-                value={orgQue}
-                onChange={(e) => setOrgQue(e.target.value)}
-                placeholder="Dos líneas bastan. Esto es lo que lee quien decide si va a tu evento."
-              />
+            {/* «Qué organizan» sonaba a pregunta de conversación y dejaba dudando
+                si se esperaba una categoría —que ya se eligió arriba, en «Tipo»— o un
+                texto. «Descripción de la organización» dice qué se escribe. */}
+            <label className={claseCampo('orgQue')}>
+              <span>Descripción de la organización</span>
+              <textarea rows={3} value={orgQue} onChange={(e) => setOrgQue(e.target.value)} />
+              {pieDe('orgQue', 'Dos líneas. Es lo que lee quien aprueba la solicitud')}
             </label>
 
             {/* `type="text"` y no `url`: la etiqueta dice «o Instagram», y un
                 `type="url"` rechaza «@tucuenta» con un mensaje del navegador que no
                 explica nada. Se acepta lo uno o lo otro y se dice cuál abajo. */}
-            <label className="ev-punto__campo">
+            <label className={claseCampo('orgWeb')}>
               <span>Web o Instagram</span>
               <input
                 type="text"
@@ -612,39 +921,33 @@ const Entrar = ({
                 autoComplete="url"
                 maxLength={200}
                 onChange={(e) => setOrgWeb(e.target.value)}
-                placeholder="https://… o @tucuenta"
               />
-              <span className="ev-entrar__ayuda-campo">
-                Algo que el equipo pueda abrir para comprobar quién eres.
-              </span>
+              {pieDe('orgWeb', 'miorg.cl, o tu cuenta como @miorg')}
             </label>
 
+            {avisoDeLoQueFalta}
+
             {error && (
-              <p className="ev-resenas__aviso" role="alert">
-                <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+              <p className="ev-resenas__aviso ev-entrar__falta" role="alert">
+                <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
                 <span>{error}</span>
               </p>
             )}
 
+            {/* Aquí estaba la nota de «aquí no hay campos opcionales», que explicaba
+                en general por qué el botón no respondía. La sustituye el aviso de
+                arriba, que nombra los campos que faltan y los marca en el formulario:
+                dice lo mismo y además dice cuáles. */}
             <Button
               variant="accent"
               icon="send"
               block
               loading={enviando}
-              disabled={enviando || !puedeEnviarOrganizacion}
+              disabled={enviando}
               onClick={terminar}
             >
               Enviar a revisión
             </Button>
-
-            {/* Por qué el botón está apagado. Con seis campos obligatorios y sin
-                esto, quien deja uno a medias solo ve un botón que no responde. */}
-            {!puedeEnviarOrganizacion && (
-              <p className="ev-entrar__nota">
-                Aquí no hay campos opcionales: el equipo necesita todo esto para
-                poder aprobarte.
-              </p>
-            )}
 
             {/* Volver es un enlace abajo y no una flecha en la cabecera, como en los
                 otros tres pasos de esta misma pantalla. Lo escrito no se pierde: la
@@ -652,7 +955,7 @@ const Entrar = ({
             <button
               type="button"
               className="ev-entrar__enlace"
-              onClick={() => onPaso('crear')}
+              onClick={() => irA('crear')}
             >
               Volver a tus datos
             </button>
@@ -697,6 +1000,11 @@ const Entrar = ({
               </span>
             </p>
 
+            {/* Estos dos `placeholder` no eran ejemplos sino instrucciones —«cualquiera
+                al que tengas acceso», «con qué correo creaste la cuenta»—, y son las que
+                peor aguantan estar dentro del recuadro: desaparecen al escribir la
+                primera palabra, que es cuando todavía queda instrucción por seguir.
+                Bajan al pie como todo lo demás. */}
             <label className="ev-punto__campo">
               <span>Un correo donde podamos contestarte</span>
               <input
@@ -704,8 +1012,10 @@ const Entrar = ({
                 value={correoDeContacto}
                 autoComplete="email"
                 onChange={(e) => setCorreoDeContacto(e.target.value)}
-                placeholder="cualquiera al que tengas acceso"
               />
+              <span className="ev-entrar__ayuda-campo">
+                Cualquiera al que tengas acceso, no hace falta que sea el de la cuenta
+              </span>
             </label>
 
             <label className="ev-punto__campo">
@@ -714,8 +1024,11 @@ const Entrar = ({
                 rows={4}
                 value={queTePasa}
                 onChange={(e) => setQueTePasa(e.target.value)}
-                placeholder="Con qué correo o red social creaste la cuenta, si lo recuerdas, y qué ocurre al intentar entrar."
               />
+              <span className="ev-entrar__ayuda-campo">
+                Con qué correo o red social creaste la cuenta, si lo recuerdas, y qué
+                ocurre al intentar entrar
+              </span>
             </label>
 
             <Button
@@ -755,23 +1068,23 @@ const Entrar = ({
             <button
               type="button"
               className="ev-entrar__enlace"
-              onClick={() => onPaso('entrar')}
+              onClick={() => irA('entrar')}
             >
               Volver a entrar
             </button>
           </>
         )}
 
-        {/* Dónde acaba el prototipo, dicho aparte y no escondido. */}
-        <p className="ev-eval__limite">
-          En el prototipo no hay backend ni se negocia nada con Google, Facebook ni
-          X: cualquiera de estos botones te deja dentro. Los campos, los pasos y las
-          validaciones son los de verdad —el RUT se comprueba con su dígito, igual
-          que en el servidor—, pero <strong>nadie puede decir si tu nombre de
-          usuario está libre</strong> ni mandar un correo, y la solicitud de
-          organizador no llega a ninguna cola: la del equipo vive en la otra
-          entrada, <code>admin.html</code>.
-        </p>
+        {/*
+          Aquí iba la nota de los límites del prototipo —«en el prototipo no hay
+          backend… cualquiera de estos botones te deja dentro»—, y se va por dos
+          motivos. El primero es que **ya no es verdad**: esta pantalla habla con la
+          API de verdad desde que se portó, no hay botones de proveedor que dejen
+          entrar a nadie, y la solicitud de organizador sí llega a la cola del
+          equipo. El segundo es que un párrafo de seis líneas debajo del botón es lo
+          último que se lee en una pantalla donde lo último que se lee tendría que
+          ser el botón.
+        */}
       </div>
     </>
   )

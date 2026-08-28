@@ -3,6 +3,119 @@ import { API_BASE } from '../config'
 
 const AuthContext = createContext()
 
+/**
+ * Cómo se llama cada campo en pantalla. Sin esto, un error de validación del
+ * servidor llega diciendo «email» y «password», que son los nombres de la API y no
+ * los de las etiquetas que la persona tiene delante.
+ */
+const NOMBRES_DE_CAMPO = {
+  email: 'El correo',
+  password: 'La contraseña',
+  username: 'El nombre de usuario',
+  first_name: 'El nombre',
+  last_name: 'El apellido',
+  phone: 'El teléfono',
+  rut: 'El RUT',
+  terms_accepted: 'Los términos',
+  organization_name: 'El nombre de la organización',
+  organization_type: 'El tipo de organización',
+  organization_description: 'La descripción de la organización',
+  organization_website: 'La web o Instagram',
+}
+
+/**
+ * El `detail` de FastAPI, convertido en algo que se pueda enseñar.
+ *
+ * ------------------------------------------------------------------------
+ * Por qué hacía falta
+ * ------------------------------------------------------------------------
+ * `error.detail || 'Error en el registro'` sirve mientras el servidor conteste con
+ * una frase —«El email ya está registrado»—, y **se rompe con un 422**: ahí el
+ * `detail` de Pydantic es una lista de objetos `{loc, msg, type}`. Como una lista
+ * no vacía es un valor con verdad, el respaldo nunca entraba y lo que salía era la
+ * lista tal cual. En React eso no se puede pintar: un objeto como hijo revienta el
+ * árbol, así que un correo mal escrito o una contraseña floja podían tumbar la
+ * pantalla en vez de explicarse.
+ *
+ * Y era justo el caso que más importa contar. Un 422 es «no puedes registrarte
+ * **por esto**»; convertirlo en «Error en el registro» —o en una pantalla en
+ * blanco— deja a la persona sin saber qué corregir. Es lo que reportó Daniel el
+ * 27-08-2026: el mensaje era demasiado genérico para saber por qué no podía.
+ *
+ * `Value error, ` se recorta porque es un prefijo que Pydantic añade a lo que
+ * escribimos nosotros en el validador; el texto de detrás ya está en castellano y
+ * ya está escrito para leerse.
+ *
+ * Lo que Pydantic escribe por su cuenta viene en inglés, así que las frases que se
+ * pueden llegar a ver se traducen (`EN_CASTELLANO`) — y **son las únicas que llevan
+ * el nombre del campo delante**, porque son trozos sueltos: «está sin rellenar» no
+ * dice de qué.
+ *
+ * A las nuestras no se les pone nada. Están escritas para sostenerse solas —«El
+ * teléfono tiene que ser chileno», «Escribe una dirección como miorg.cl»— y
+ * prefijarlas daba frases sin gramática: «La web o Instagram Escribe una dirección
+ * como miorg.cl». Cuando se añada un validador nuevo en el backend, que su mensaje
+ * se pueda leer solo.
+ */
+const EN_CASTELLANO = [
+  [/^value is not a valid email address.*/i, 'no parece una dirección válida'],
+  [/^field required$/i, 'está sin rellenar'],
+  [/^input should be a valid string$/i, 'tiene que ser texto'],
+  [/^string should have at least (\d+) characters?$/i, 'necesita al menos $1 caracteres'],
+  [/^string should have at most (\d+) characters?$/i, 'no puede pasar de $1 caracteres'],
+]
+const textoDelError = (detalle, respaldo) => {
+  if (typeof detalle === 'string' && detalle.trim()) return detalle
+
+  if (Array.isArray(detalle)) {
+    const frases = detalle
+      .map((fallo) => {
+        const campo = Array.isArray(fallo?.loc) ? fallo.loc[fallo.loc.length - 1] : null
+        const crudo = String(fallo?.msg ?? '')
+        // `Value error, ` marca las nuestras: es el prefijo que Pydantic pone a lo
+        // que lanza un validador escrito por nosotros.
+        const nuestro = crudo.startsWith('Value error,')
+        let mensaje = crudo.replace(/^Value error,\s*/, '')
+        if (!mensaje) return null
+        if (nuestro) return mensaje
+
+        for (const [patron, castellano] of EN_CASTELLANO) {
+          if (patron.test(mensaje)) {
+            const nombre = NOMBRES_DE_CAMPO[campo]
+            mensaje = mensaje.replace(patron, castellano)
+            return nombre ? `${nombre} ${mensaje}` : mensaje
+          }
+        }
+        // Algo de Pydantic que no está traducido: se enseña tal cual, con el campo
+        // delante, que es mejor que esconderlo.
+        const nombre = NOMBRES_DE_CAMPO[campo]
+        return nombre ? `${nombre}: ${mensaje}` : mensaje
+      })
+      // Sin el punto final de cada una: se lo pone el enganche de abajo, y así dos
+      // fallos no salen como «…falta.. El nombre…».
+      .map((frase) => frase.replace(/\.\s*$/, ''))
+      .filter(Boolean)
+    if (frases.length) return `${frases.join('. ')}.`
+  }
+
+  return respaldo
+}
+
+/**
+ * El cuerpo de una respuesta que salió mal, si es que se puede leer.
+ *
+ * Un 500 detrás de un proxy contesta HTML, y `response.json()` lanza. Sin esto, esa
+ * excepción caía en el `catch` de fuera y se contaba como «Error de conexión»,
+ * que es mentira: la conexión funcionó y el servidor contestó.
+ */
+const cuerpoDelFallo = async (response) => {
+  try {
+    return await response.json()
+  } catch {
+    return null
+  }
+}
+
 export const useAuth = () => {
   const context = useContext(AuthContext)
   if (!context) {
@@ -53,10 +166,25 @@ export const AuthProvider = ({ children }) => {
         localStorage.setItem('user', JSON.stringify(data.user))
         
         return { success: true }
-      } else {
-        const error = await response.json()
-        return { success: false, error: error.detail || 'Error en el login' }
       }
+
+      const fallo = await cuerpoDelFallo(response)
+      /*
+       * El 401 se reescribe. El servidor dice «Credenciales incorrectas», que es
+       * correcto y no dice qué hacer; esto dice qué revisar. Lo que **no** puede
+       * decir es cuál de los dos está mal: distinguir «ese correo no existe» de
+       * «esa contraseña no es» convierte la pantalla en un comprobador de qué
+       * direcciones tienen cuenta en Eventus. Es la misma razón por la que
+       * recuperar la cuenta contesta igual exista o no.
+       */
+      if (response.status === 401) {
+        return {
+          success: false,
+          error:
+            'El correo o la contraseña no coinciden. Revisa los dos; si acabas de crear la cuenta, entra con el correo y no con el nombre de usuario.',
+        }
+      }
+      return { success: false, error: textoDelError(fallo?.detail, 'No se pudo iniciar sesión.') }
     } catch (error) {
       console.error('Error en login:', error)
       return { success: false, error: 'Error de conexión' }
@@ -77,9 +205,12 @@ export const AuthProvider = ({ children }) => {
       if (response.ok) {
         const data = await response.json()
         return { success: true, user: data }
-      } else {
-        const error = await response.json()
-        return { success: false, error: error.detail || 'Error en el registro' }
+      }
+
+      const fallo = await cuerpoDelFallo(response)
+      return {
+        success: false,
+        error: textoDelError(fallo?.detail, 'No se pudo crear la cuenta.'),
       }
     } catch (error) {
       console.error('Error en registro:', error)
@@ -103,9 +234,12 @@ export const AuthProvider = ({ children }) => {
         setUser(updatedUser)
         localStorage.setItem('user', JSON.stringify(updatedUser))
         return { success: true }
-      } else {
-        const error = await response.json()
-        return { success: false, error: error.detail || 'Error al procesar solicitud' }
+      }
+
+      const fallo = await cuerpoDelFallo(response)
+      return {
+        success: false,
+        error: textoDelError(fallo?.detail, 'No se pudo enviar la solicitud.'),
       }
     } catch {
       return { success: false, error: 'Error de conexión' }
