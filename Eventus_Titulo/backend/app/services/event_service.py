@@ -9,7 +9,7 @@ from sqlalchemy import and_, or_, desc, asc, func
 from fastapi import HTTPException, status
 from typing import List, Optional, Tuple
 
-from app.core.time import utcnow
+from app.core.time import inicio_de_hoy, utcnow
 from app.core import almacen, planes
 from app.core.planes import PLANES
 from app.models.event import (
@@ -236,30 +236,89 @@ class EventService:
         if filters.date_to:
             conditions.append(Event.date <= filters.date_to)
 
-        # La ventana del mapa, y son DOS ventanas, no una.
+        # La ventana del mapa. Mira hacia adelante o hacia atrás según el signo, y
+        # nunca las dos cosas: son dos preguntas distintas.
         #
-        # Un evento normal entra al mapa 14 días antes; uno destacado, 60. Eso no
-        # es un rango de fechas único: es una condición **por evento**, y de ahí
-        # el OR. Escribirlo como un solo rango habría obligado a elegir entre
-        # esconder los destacados o adelantar todos, que son las dos formas de
-        # que el destacado no signifique nada.
-        #
-        # Un rango explícito (`date_from`/`date_to`) manda sobre la ventana: quien
-        # pide fechas concretas sabe lo que quiere, y el pipeline de ML pide el
-        # histórico completo.
+        # Un rango explícito (`date_from`/`date_to`) manda sobre ella: quien pide
+        # fechas concretas sabe lo que quiere. Y `ventana_dias=0` la desactiva —es
+        # lo que usan el calendario del recinto, las estadísticas y el pipeline de
+        # ML para pedir el histórico entero.
         if filters.ventana_dias and not (filters.date_from or filters.date_to):
             ahora = utcnow()
-            hasta_normal = ahora + timedelta(days=filters.ventana_dias)
-            # Los destacados nunca ven menos que la ventana estándar: si alguien
-            # pide 90 días, los destacados también llegan a 90.
-            hasta_destacado = ahora + timedelta(
-                days=max(filters.ventana_dias, planes.VENTANA_AMPLIADA_DIAS)
+            #
+            # Qué se está viendo, dicho una vez
+            # ---------------------------------
+            # Un evento **no ha terminado** mientras quede antes de su hora de
+            # término; y si nadie declaró una, **dura lo que su día**. Es la misma
+            # regla que `rango()` en `frontend/src/eventos/formato.js`, y tiene que
+            # serlo: con una regla en cada sitio, el calendario diría «ya pasó» de
+            # algo que el mapa sigue pintando.
+            #
+            # `date >= inicio_de_hoy()` dice «su día todavía no ha acabado» sin
+            # calcular el final del día de cada fila.
+            #
+            # Las dos mitades se escriben enteras en vez de negar una con `not_()`,
+            # y **no es duplicación**: en SQL, `NOT` de una comparación con NULL da
+            # NULL, y una condición NULL descarta la fila. Con `not_()`, los
+            # eventos sin `ends_at` —hoy son los 369 de la base— se habrían caído
+            # de la ventana hacia atrás en silencio, que es justo la mitad que se
+            # está añadiendo. `IS NULL` sí es un booleano de verdad.
+            comienza_hoy_o_despues = Event.date >= inicio_de_hoy()
+            sin_termino = Event.ends_at.is_(None)
+            con_termino = Event.ends_at.isnot(None)
+
+            en_marcha_o_por_venir = or_(
+                and_(con_termino, Event.ends_at >= ahora),
+                and_(sin_termino, comienza_hoy_o_despues),
             )
-            conditions.append(Event.date >= ahora)
-            conditions.append(or_(
-                and_(Event.destacado.is_(False), Event.date <= hasta_normal),
-                and_(Event.destacado.is_(True), Event.date <= hasta_destacado),
-            ))
+            ya_termino = or_(
+                and_(con_termino, Event.ends_at < ahora),
+                and_(sin_termino, Event.date < inicio_de_hoy()),
+            )
+
+            if filters.ventana_dias > 0:
+                # ---------------------------------------------------------------
+                # Hacia adelante: lo que está en marcha y lo que viene
+                # ---------------------------------------------------------------
+                # El suelo es «no ha terminado» y no `date >= ahora`, que es lo que
+                # había. La diferencia es un evento que empezó a las 18:00 cuando
+                # son las 20:00: sigue ocurriendo y el mapa lo estaba escondiendo.
+                # Es justo el que más falta hace ver, porque todavía se puede ir.
+                #
+                # Y son DOS techos, no uno. Un evento normal entra 14 días antes;
+                # uno destacado, 60. No es un rango único: es una condición **por
+                # evento**, y de ahí el OR. Con un solo rango habría que elegir
+                # entre esconder los destacados o adelantar todos, que son las dos
+                # formas de que destacar no signifique nada. Los destacados nunca
+                # ven menos que la ventana pedida: si se piden 90 días, 90 para
+                # todos.
+                hasta_normal = ahora + timedelta(days=filters.ventana_dias)
+                hasta_destacado = ahora + timedelta(
+                    days=max(filters.ventana_dias, planes.VENTANA_AMPLIADA_DIAS)
+                )
+                conditions.append(en_marcha_o_por_venir)
+                conditions.append(or_(
+                    and_(Event.destacado.is_(False), Event.date <= hasta_normal),
+                    and_(Event.destacado.is_(True), Event.date <= hasta_destacado),
+                ))
+            else:
+                # ---------------------------------------------------------------
+                # Hacia atrás: solo lo que ya terminó, y por poco tiempo
+                # ---------------------------------------------------------------
+                # Existe para una cosa concreta: **poder reseñar lo que fuiste a
+                # ver**. Hasta ahora, lo que terminaba desaparecía del mapa y con
+                # ello la forma de encontrarlo; la reseña quedaba a merced de que la
+                # persona recordara el nombre y lo buscara.
+                #
+                # Por poco tiempo a propósito. Una reseña se escribe con el recuerdo
+                # fresco, y un mapa con meses de eventos terminados encima es
+                # exactamente lo que se quiso quitar de en medio.
+                #
+                # Aquí no hay ventana ampliada para los destacados: haber pagado por
+                # aparecer antes no es haber pagado por seguir apareciendo después.
+                desde = ahora - timedelta(days=abs(filters.ventana_dias))
+                conditions.append(ya_termino)
+                conditions.append(Event.date >= desde)
         
         # Filtro por organizador
         if filters.organizer_id:

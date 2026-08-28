@@ -530,12 +530,22 @@ function App() {
       const params = new URLSearchParams()
       if (query) params.append('search', query)
       if (categoryId) params.append('category_id', categoryId)
-      // Siempre explícito, incluido el 0: sin el parámetro la API aplicaría su
-      // ventana por defecto, así que «Todo» no traería el histórico.
+      /*
+       * Siempre explícito: sin el parámetro la API aplicaría su ventana por
+       * defecto, así que ningún chip haría lo que dice.
+       *
+       * El valor **lleva signo**: positivo mira hacia adelante —lo que está en
+       * marcha y lo que viene— y negativo hacia atrás, solo lo terminado. Ver
+       * `VENTANAS` en `carcasa/BarraDeControles.jsx`.
+       */
       params.append('ventana_dias', String(dias))
-      // Sin ventana pueden ser cientos de eventos; con ella son decenas. El
-      // techo de la API es 500.
-      params.append('limit', dias === 0 ? '500' : '100')
+      /*
+       * El techo de la API es 500, y hace falta pasar de 100 en «Todo»: un año por
+       * delante son cientos de eventos y el corte por cantidad volvería a ser
+       * arbitrario, que es lo que la ventana vino a arreglar. Los chips cortos y el
+       * de hacia atrás caben de sobra en 100.
+       */
+      params.append('limit', dias > 30 ? '500' : '100')
 
       // `buscando` es lo que convierte el logo de la barra en el indicador de
       // carga. Sin ponerlo, esa decisión del prototipo —una sola señal de carga

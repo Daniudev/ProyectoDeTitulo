@@ -34,10 +34,12 @@ async def get_events(
     date_from: datetime = Query(None, description="Desde esta fecha (ISO 8601)"),
     date_to: datetime = Query(None, description="Hasta esta fecha (ISO 8601)"),
     ventana_dias: int = Query(
-        planes.VENTANA_ESTANDAR_DIAS, ge=0, le=365,
+        planes.VENTANA_ESTANDAR_DIAS, ge=-365, le=365,
         description=(
-            "Cuántos días hacia adelante mirar cuando no se dan fechas explícitas. "
-            "Los eventos destacados usan una ventana ampliada. "
+            "Cuántos días mirar cuando no se dan fechas explícitas. "
+            "Positivo: hacia adelante, lo que está en marcha y lo que viene "
+            "(los destacados usan una ventana ampliada). "
+            "Negativo: hacia atrás, solo lo que ya terminó. "
             "0 desactiva la ventana y devuelve todo el histórico."
         ),
     ),
@@ -51,6 +53,21 @@ async def get_events(
     **Por defecto devuelve una ventana de dos semanas hacia adelante**, no todo el
     histórico. Es una decisión de producto de Daniel (23 ago 2026) y resuelve dos
     problemas a la vez.
+
+    **La ventana tiene signo desde el 28 ago 2026.** Positiva mira hacia adelante y
+    negativa hacia atrás, y nunca las dos cosas: son dos preguntas distintas y el
+    mapa no puede contestar las dos a la vez sin volver a llenarse.
+
+    Hacia adelante entra lo que **todavía no ha terminado**, no lo que aún no ha
+    empezado. Antes el suelo era `date >= ahora`, así que un evento que empezó a
+    las 18:00 desaparecía del mapa a las 18:01 — el que más falta hace ver, porque
+    todavía se puede llegar. Un evento sin hora de término declarada dura lo que su
+    día, igual que en `formato.js`.
+
+    Hacia atrás salen **solo los que ya terminaron**, y por pocos días: es para
+    poder encontrar lo que fuiste a ver y dejar la reseña. Lo pidió Daniel el 28 ago
+    2026. Sin esto, lo que terminaba desaparecía y con ello la única forma de dar
+    con ello sin recordar el nombre exacto.
 
     El primero es que el mapa no puede pintar todo: con 372 eventos sembrados y un
     tope de 100, el corte lo hacía el `limit` y por tanto era **arbitrario** —se

@@ -356,9 +356,15 @@ class EventFilters(BaseModel):
     location: Optional[str] = None
     date_from: FechaUTCOpcional = None
     date_to: FechaUTCOpcional = None
-    # Ventana del mapa en días. Solo se aplica si no hay fechas explícitas.
-    # `None` o 0 = sin ventana, o sea todo el histórico.
-    ventana_dias: Optional[int] = None
+    # Ventana del mapa en días, **con signo**. Solo se aplica si no hay fechas
+    # explícitas.
+    #
+    #   > 0  hacia adelante: lo que está en marcha y lo que viene
+    #   < 0  hacia atrás: solo lo que ya terminó, para poder reseñarlo
+    #   0 o None  sin ventana, o sea todo el histórico
+    #
+    # El techo tiene que coincidir con el de la ruta, por lo mismo que `limit`.
+    ventana_dias: Optional[int] = Field(None, ge=-365, le=365)
     organizer_id: Optional[int] = None
     skip: int = Field(0, ge=0)
     # El techo tiene que coincidir con el de la ruta (`routes/events.py`).

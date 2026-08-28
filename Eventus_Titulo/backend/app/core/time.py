@@ -76,3 +76,25 @@ def desde_local(anio: int, mes: int, dia: int, hora: int = 0, minuto: int = 0) -
     """
     local = datetime(anio, mes, dia, hora, minuto, tzinfo=ZONA_LOCAL)
     return local.astimezone(timezone.utc)
+
+
+def inicio_de_hoy() -> datetime:
+    """
+    La medianoche de hoy en Santiago, devuelta en UTC.
+
+    Es la frontera de «este evento todavía es de hoy». Hace falta porque un evento
+    sin hora de término **dura lo que su día**, que es la regla que ya usa
+    `formato.js` en el frontend (`rango()`): «Noche de museos» empieza a las 18:00,
+    nadie declaró cuándo acaba, y hasta la medianoche se cuenta como que está
+    ocurriendo.
+
+    Comparar `date >= inicio_de_hoy()` dice exactamente eso sin tener que calcular
+    el final del día de cada fila: si la fecha cae hoy o después, el final de su
+    día todavía no ha llegado.
+
+    En hora de Santiago y no en UTC, que es lo que separa esto de un `utcnow()`
+    truncado: a las 21:00 de Chile ya es el día siguiente en UTC, así que la
+    medianoche UTC habría dado por terminados los eventos de esta noche.
+    """
+    ahora_local = datetime.now(ZONA_LOCAL)
+    return desde_local(ahora_local.year, ahora_local.month, ahora_local.day)

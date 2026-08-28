@@ -6,20 +6,45 @@ import { Cargando, Logo } from '../marca'
 import { desborda, useArrastreHorizontal, useSobra, velo } from './ayudantes'
 
 /*
- * Las ventanas temporales que se ofrecen.
+ * Las ventanas temporales que se ofrecen. **Tienen signo**, y el signo es la
+ * decisión de Daniel del 28-08-2026: el mapa enseña lo que está en marcha y lo que
+ * viene, y nunca las dos cosas a la vez que lo que ya pasó.
  *
- * 14 días es la de por defecto de la API (`routes/events.py`), así que al abrir
- * la app el chip marcado coincide con lo que se está viendo — si no, la pantalla
- * diría que no hay filtro mientras sí lo hay.
+ * 14 días es la de por defecto de la API (`routes/events.py`), así que al abrir la
+ * app el chip marcado coincide con lo que se está viendo — si no, la pantalla diría
+ * que no hay filtro mientras sí lo hay.
  *
- * `0` significa sin ventana, o sea el histórico completo: es la única forma de
- * ver los eventos pasados desde la pantalla.
+ * ------------------------------------------------------------------------
+ * «Todo» son 365 días y ya no 0
+ * ------------------------------------------------------------------------
+ * `ventana_dias=0` desactiva la ventana entera y devuelve el histórico, o sea
+ * trescientos y pico de pines de cosas que ya ocurrieron. Eso era «Todo» hasta hoy,
+ * y es justo lo que se quita: un mapa lleno de eventos a los que ya no se puede ir
+ * no ayuda a decidir a dónde ir.
+ *
+ * 365 no es un número redondo elegido a ojo, es **el techo de la API**
+ * (`ge=-365, le=365`). O sea que este chip sigue significando «todo lo que el mapa
+ * puede enseñar», solo que ahora eso empieza en hoy.
+ *
+ * El `0` no desaparece del backend: lo siguen usando el calendario del recinto, las
+ * estadísticas y el pipeline de ML, que sí quieren el histórico.
+ *
+ * ------------------------------------------------------------------------
+ * «Ya pasaron» son cinco días hacia atrás, y es para reseñar
+ * ------------------------------------------------------------------------
+ * Negativo quiere decir hacia atrás y **solo lo terminado**. Existe porque quitar
+ * lo pasado del mapa quitaba también la forma de encontrarlo, y encontrarlo es lo
+ * que hace falta para dejar una reseña de algo a lo que fuiste.
+ *
+ * Cinco días y no treinta: una reseña se escribe con el recuerdo fresco, y una
+ * ventana larga vuelve a llenar el mapa por otra puerta.
  */
 export const VENTANAS = [
   { dias: 7, etiqueta: 'Esta semana' },
   { dias: 14, etiqueta: 'Dos semanas' },
   { dias: 30, etiqueta: 'Este mes' },
-  { dias: 0, etiqueta: 'Todo' },
+  { dias: 365, etiqueta: 'Todo' },
+  { dias: -5, etiqueta: 'Ya pasaron' },
 ]
 
 /**
