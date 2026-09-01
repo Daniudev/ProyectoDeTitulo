@@ -50,19 +50,29 @@ COPY . .
 # dentro, lo hace como root de ese contenedor. No es raíz de la máquina, pero es
 # un escalón que se regala gratis.
 #
-# El `chown` de /app/database importa: el volumen se monta ahí, y si la carpeta
-# pertenece a root el proceso no puede crear el archivo de la base y el
-# contenedor muere al arrancar con un error de permisos que no dice eso.
+# El `chown` de /app/uploads importa: el volumen se monta ahí, y si la carpeta
+# pertenece a root el proceso no puede escribir las imágenes que sube la gente y
+# falla con un error de permisos que no dice eso.
+#
+# `/app/database` se sigue creando por si alguien arranca con SQLite (sin
+# `DATABASE_URL`), pero desde la semana 6 la base normal es el servicio `db`.
 RUN useradd --create-home --shell /bin/bash eventus \
-    && mkdir -p /app/database \
+    && mkdir -p /app/database /app/uploads \
     && chown -R eventus:eventus /app
 USER eventus
 
 EXPOSE 8000
 
-# La base vive aquí, y aquí se monta el volumen. Sin volumen, `docker rm` se
-# lleva los datos: la capa de escritura de un contenedor muere con él.
-VOLUME ["/app/database"]
+# Aquí iba `VOLUME ["/app/database"]`, de cuando la base era un archivo SQLite
+# dentro de la imagen. Se quita en la semana 6 por dos razones:
+#
+#   1. La base ya no vive en el contenedor del backend, vive en el servicio `db`.
+#   2. `VOLUME` en un Dockerfile crea un volumen **anónimo** en cada `docker run`
+#      que nadie limpia. Con la base fuera no guarda nada útil, así que solo
+#      dejaba basura acumulándose en el disco.
+#
+# Los volúmenes que sí hacen falta se declaran donde se pueden nombrar y borrar:
+# en `docker-compose.yml`.
 
 # CMD en forma de lista ("exec form") y no como una cadena.
 #
