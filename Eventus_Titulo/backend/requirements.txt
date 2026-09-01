@@ -4,6 +4,10 @@ uvicorn[standard]>=0.32.0
 
 # Base de datos y ORM (sin Alembic: decisión B del plan, las tablas se crean con create_all)
 sqlalchemy>=2.0.36
+# El driver de PostgreSQL. Es `psycopg` (la versión 3), no `psycopg2`: la URL que
+# lo elige es `postgresql+psycopg://`. El extra `[binary]` trae la librería de C ya
+# compilada, así que instalar no necesita compilador ni las cabeceras de Postgres.
+psycopg[binary]>=3.2.0
 
 # Autenticación y seguridad
 python-jose[cryptography]>=3.3.0

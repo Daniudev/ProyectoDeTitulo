@@ -1,19 +1,71 @@
 # Compose de desarrollo. Semana 2, laboratorio de Docker.
 #
 #     docker compose up --build      levantar
+#     docker compose up -d db        levantar SOLO la base (el modo del día a día)
 #     docker compose down            parar (los datos sobreviven, están en el volumen)
 #     docker compose down -v         parar Y BORRAR los datos
 #
-# En la semana 6 este archivo gana un servicio `db` con PostgreSQL y el backend
-# deja de usar SQLite. La forma ya está preparada para eso: el backend lee
-# `DATABASE_URL` de la configuración, así que cambiar de motor es cambiar una
-# variable, no el código (`app/core/database.py`).
+# Semana 6: la base pasa de SQLite a PostgreSQL. El backend lee `DATABASE_URL` de
+# la configuración, así que cambiar de motor fue cambiar una variable y no el
+# código (`app/core/database.py`).
 
 services:
+  # ---------------------------------------------------------------------------
+  # La base de datos.
+  #
+  # Corre aquí y no instalada en el sistema por la misma razón que todo lo demás
+  # está en Docker: la versión, la contraseña y los datos quedan descritos en un
+  # archivo que se versiona, y `down -v` los devuelve a cero sin dejar rastro en
+  # la máquina.
+  # ---------------------------------------------------------------------------
+  db:
+    # Versión fijada, no `postgres:latest`. Y es la 17 a propósito: es la que
+    # ofrece Azure Database for PostgreSQL Flexible Server, que es donde esto
+    # va a correr en la semana 10. Desarrollar contra una versión más nueva que
+    # la de producción es fabricarse una sorpresa para el final.
+    image: postgres:17-alpine
+    container_name: eventus-db
+    environment:
+      # Credenciales de DESARROLLO LOCAL. Están escritas aquí a propósito y no
+      # es una contradicción con lo del `.env`: esta base solo escucha en el
+      # 127.0.0.1 de esta máquina y sus datos se regeneran con `seed.py`. No hay
+      # nada que proteger.
+      #
+      # La de producción es otra cosa: un valor generado, guardado como secreto
+      # de Container Apps, que no aparece en ningún archivo ni en ninguna imagen.
+      POSTGRES_USER: eventus
+      POSTGRES_PASSWORD: eventus_local
+      POSTGRES_DB: eventus
+    ports:
+      # Publicado para que el backend lanzado desde el `venv` —que es como se
+      # trabaja el día a día— pueda conectarse en `localhost:5432`. El backend
+      # del contenedor NO usa este puerto: va por la red interna del compose.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # La lección del 23 de agosto, otra vez: sin volumen, los datos viven en la
+      # capa de escritura del contenedor y mueren con él. La ruta es la que
+      # espera la imagen oficial.
+      - eventus-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # `depends_on` sin esto solo espera a que el contenedor **arranque**, no a
+      # que Postgres esté listo para aceptar conexiones. Son varios segundos de
+      # diferencia, y en ellos el backend se cae con "connection refused" al
+      # intentar crear las tablas. Con `condition: service_healthy` se espera de
+      # verdad.
+      test: ["CMD-SHELL", "pg_isready -U eventus -d eventus"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   backend:
     build: ./backend
     # Nombre fijo para que `docker compose exec backend ...` sea predecible.
     container_name: eventus-backend
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "8000:8000"
     volumes:
@@ -24,17 +76,12 @@ services:
       # código dentro y no monta nada: una imagen que depende de una carpeta del
       # host no es reproducible, que es justo lo que se buscaba con Docker.
       - ./backend:/app
-      # La base, en un volumen con nombre, y montada DENTRO del anterior.
-      #
-      # El orden no es lo que decide: Docker resuelve los montajes anidados por
-      # ruta más específica, así que `/app/database` gana sobre `/app`. Si no
-      # estuviera, la base del contenedor sería el archivo del host y `docker
-      # compose down -v` no la limpiaría.
-      #
-      # Comprobado en el laboratorio del 23 de agosto: con volumen, 86 eventos
-      # sobreviven a destruir el contenedor; sin volumen, los mismos 12 eventos
-      # de prueba pasaron a 0. La capa de escritura de un contenedor muere con él.
-      - eventus-db:/app/database
+      # Ya no hace falta un volumen para la base: los datos viven en `eventus-pgdata`,
+      # que es del servicio `db`. Hasta la semana 6 aquí iba `eventus-db:/app/database`
+      # montado DENTRO del bind anterior, porque Docker resuelve los montajes
+      # anidados por ruta más específica y `/app/database` ganaba sobre `/app`.
+      # El volumen sigue declarado abajo para no borrar la base de SQLite de nadie
+      # al actualizar; se puede quitar con `docker volume rm` cuando sobre.
 
       # Y otro para las imágenes que sube la gente, por exactamente el mismo
       # motivo. Hoy `uploads/` sobrevive porque va dentro del bind de `/app` —
@@ -51,11 +98,17 @@ services:
       # publicado, y no se puede quitar de una capa ya construida.
       - ./backend/.env
     environment:
-      # Dentro del contenedor la base va al volumen, no a la ruta del host.
-      DATABASE_URL: sqlite:////app/database/eventus.db
+      # Dentro del contenedor la base es el servicio `db`, alcanzable por su
+      # nombre: Docker le da resolución de DNS dentro de la red del compose.
+      # Definida aquí y no en el `.env` porque el `.env` lo comparte el backend
+      # que se lanza a mano desde el `venv`, y ese sí necesita `localhost`.
+      DATABASE_URL: postgresql+psycopg://eventus:eventus_local@db:5432/eventus
     command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     restart: unless-stopped
 
 volumes:
+  eventus-pgdata:
+  # De la etapa de SQLite. Se queda declarado para no dejar huérfano el volumen
+  # de quien venga de antes de la semana 6.
   eventus-db:
   eventus-uploads:
