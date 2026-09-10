@@ -2243,7 +2243,18 @@ function App() {
               iniciales: (user.full_name || user.username || '?')
                 .split(' ').filter((p) => p.length > 2).slice(0, 2)
                 .map((p) => p[0]).join('').toUpperCase() || '?',
-              intereses: intereses?.categorias ?? [],
+              /*
+               * Los IDs sueltos, que es lo que `PerfilAsistente` compara contra
+               * `categoria.id`. Antes decía `intereses?.categorias`, y ese campo
+               * no existe: `/users/me/intereses` devuelve `{ intereses: [...] }`
+               * con filas `{ category_id, category_name, peso }`, así que la
+               * expresión daba `undefined`, caía en el `?? []` y **el bloque
+               * salía vacío siempre**, tuviera intereses o no.
+               *
+               * Es el mismo `map` que hace `quienMira` unas líneas más arriba
+               * para las recomendaciones, y por el mismo motivo.
+               */
+              intereses: intereses.map((x) => x.category_id),
               desde: user.created_at,
             }}
             categorias={categories}

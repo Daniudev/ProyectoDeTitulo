@@ -328,8 +328,14 @@ const PerfilAsistente = ({
                 </button>
               )}
             </div>
-            {/* La zona es de la app para servirte, no de nadie más. */}
-            {esMio && (
+            {/* La zona es de la app para servirte, no de nadie más.
+                Y se pinta **solo si llega**: `usuario.zona` no existe en el
+                modelo —`users` no guarda comuna ni radio— y la app no lo pasa,
+                así que sin esta guarda `usuario.zona.comuna` reventaba el render
+                entero y el perfil propio salía en blanco. Misma regla que las
+                listas de seguimiento de más abajo: una fila que solo sabe decir
+                «no» no se pone. */}
+            {esMio && usuario.zona && (
               <p className="ev-perfil__zona">
                 <i className="bi bi-geo-alt" aria-hidden="true" />
                 Cerca de {usuario.zona.comuna} · {usuario.zona.radioKm} km
