@@ -451,7 +451,7 @@ const PerfilAsistente = ({
             <div className="ev-perfil__plegado">
               <button type="button" className="ev-perfil__actividad" onClick={onCambiarClave}>
                 <i className="bi bi-key" aria-hidden="true" />
-                <span className="ev-perfil__actividad-texto">Cambiar la contraseña</span>
+                <span className="ev-perfil__actividad-texto">Cambiar contraseña</span>
                 <i className="bi bi-chevron-right" aria-hidden="true" />
               </button>
               <button type="button" className="ev-perfil__actividad">

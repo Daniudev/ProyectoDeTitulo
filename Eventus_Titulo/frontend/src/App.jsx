@@ -2318,7 +2318,7 @@ function App() {
 
       {/* Cambiar la contraseña. Encima del perfil, del que se llega. */}
       {cambiandoClave && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Cambiar tu contraseña">
+        <aside className="va__ficha va__ficha--sola" aria-label="Cambiar contraseña">
           <CambiarClave
             onCambiar={cambiarLaClave}
             error={avisoDeClave}

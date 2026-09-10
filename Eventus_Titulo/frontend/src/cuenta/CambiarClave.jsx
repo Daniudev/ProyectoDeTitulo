@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { Button } from '../ui'
-import { CONDICIONES_ENUMERADAS, claveValida, queLeFaltaALaClave } from './clave'
+import { CONDICIONES_ENUMERADAS, REQUISITOS_CLAVE, claveValida } from './clave'
 
 /**
  * Cambiar la propia contraseña.
@@ -25,6 +25,20 @@ import { CONDICIONES_ENUMERADAS, claveValida, queLeFaltaALaClave } from './clave
  * para echar a alguien de una sesión que no controlas— y por eso se dice **antes**
  * y no después. Descubrir que te han cerrado la sesión sin haberlo pedido se
  * parece demasiado a un fallo.
+ *
+ * ------------------------------------------------------------------------
+ * Viste como los demás formularios de la app, no como el panel
+ * ------------------------------------------------------------------------
+ * Nació con las clases `ad-campo`, que son las del panel del equipo. El panel es
+ * una entrada aparte que **no carga `eventos.css`** a propósito, y por eso
+ * `admin.css` se define sus propios campos; esta pantalla, en cambio, vive
+ * dentro de la app y sí lo carga. Heredaba la tipografía y los recuadros del
+ * panel estando rodeada de la app, y se notaba.
+ *
+ * Ahora usa lo mismo que `Entrar.jsx`: `ev-entrar` de contenedor,
+ * `ev-punto__campo` por campo, `ev-entrar__etiqueta` de rótulo y
+ * `ev-entrar__ayuda-campo` para la letra pequeña. Ni una regla de CSS nueva —el
+ * problema era el juego de clases, no que faltara estilo.
  */
 const CambiarClave = ({ onCambiar, onCerrar, error, cambiando = false }) => {
   const [actual, setActual] = useState('')
@@ -46,8 +60,7 @@ const CambiarClave = ({ onCambiar, onCerrar, error, cambiando = false }) => {
     <>
       <div className="va__ficha-cabecera">
         <div>
-          <h2 className="va__ficha-titulo">Cambiar tu contraseña</h2>
-          <p className="va__ficha-lugar">Vas a tener que volver a entrar</p>
+          <h2 className="va__ficha-titulo">Cambiar contraseña</h2>
         </div>
         <button
           type="button"
@@ -60,7 +73,7 @@ const CambiarClave = ({ onCambiar, onCerrar, error, cambiando = false }) => {
       </div>
 
       <form
-        className="va__ficha-cuerpo ev-perfil__cuerpo"
+        className="va__ficha-cuerpo ev-entrar"
         onSubmit={(e) => {
           e.preventDefault()
           if (puede) onCambiar?.(actual, nueva)
@@ -68,12 +81,11 @@ const CambiarClave = ({ onCambiar, onCerrar, error, cambiando = false }) => {
       >
         <p className="ev-crear__ayuda">
           Al cambiarla se cierran <strong>todas</strong> las sesiones abiertas,
-          también esta. Es lo que hace que sirva para echar a alguien de un
-          dispositivo que ya no tienes.
+          también esta.
         </p>
 
-        <label className="ad-campo">
-          <span>Tu contraseña actual</span>
+        <label className="ev-punto__campo">
+          <span className="ev-entrar__etiqueta">Tu contraseña actual</span>
           <input
             type="password"
             value={actual}
@@ -82,26 +94,51 @@ const CambiarClave = ({ onCambiar, onCerrar, error, cambiando = false }) => {
           />
         </label>
 
-        <label className="ad-campo">
-          <span>La nueva</span>
+        <label className="ev-punto__campo">
+          <span className="ev-entrar__etiqueta">La nueva</span>
           <input
             type="password"
             value={nueva}
             autoComplete="new-password"
             onChange={(e) => setNueva(e.target.value)}
           />
-          {/* Antes decía «faltan tres caracteres», porque la única regla era el
-              largo. Ahora son cinco y se enseñan enteras: contar caracteres que
-              faltan sirve cuando falta una cosa, y desorienta cuando faltan tres. */}
-          <span className="ad-campo__pie">
-            {nueva.length === 0
-              ? `La contraseña necesita ${CONDICIONES_ENUMERADAS}.`
-              : (queLeFaltaALaClave(nueva) ?? 'Sirve.')}
-          </span>
+          {/*
+            Las cinco condiciones marcándose mientras se escribe, igual que al
+            crear la cuenta. Antes eran una frase que decía cuál faltaba; se
+            cambian por la lista porque **son la misma exigencia y tienen que
+            enseñarse igual**, y porque una lista que se va poniendo en verde
+            dice cuánto queda, que una frase no.
+
+            Salen las dos de `REQUISITOS_CLAVE`, así que no pueden contradecirse
+            ni desincronizarse con el servidor.
+          */}
+          {nueva.length > 0 ? (
+            <ul className="ev-entrar__requisitos">
+              {REQUISITOS_CLAVE.map((requisito) => {
+                const cumple = requisito.cumple(nueva)
+                return (
+                  <li
+                    key={requisito.clave}
+                    className={`ev-entrar__requisito${cumple ? ' ev-entrar__requisito--ok' : ''}`}
+                  >
+                    <i
+                      className={`bi bi-${cumple ? 'check-circle-fill' : 'circle'}`}
+                      aria-hidden="true"
+                    />
+                    <span>{requisito.texto}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <span className="ev-entrar__ayuda-campo">
+              La contraseña necesita {CONDICIONES_ENUMERADAS}.
+            </span>
+          )}
         </label>
 
-        <label className="ad-campo">
-          <span>La nueva otra vez</span>
+        <label className="ev-punto__campo">
+          <span className="ev-entrar__etiqueta">La nueva otra vez</span>
           <input
             type="password"
             value={repetida}
@@ -112,19 +149,26 @@ const CambiarClave = ({ onCambiar, onCerrar, error, cambiando = false }) => {
             Se pide dos veces porque no se puede leer lo que se escribe. Y el aviso
             de que no coinciden aparece **mientras** se escribe y no al enviar: al
             enviar ya se perdió el tiempo de escribirla entera.
+
+            Vacío no dice nada —ni el pie ni el rojo—: un campo que no se ha tocado
+            no tiene todavía nada que corregir, y una línea de texto reservando su
+            hueco debajo de cada campo es ruido por campo.
           */}
-          <span className="ad-campo__pie">
-            {repetida.length === 0
-              ? 'Para asegurarnos de que no hay una errata.'
-              : coinciden
-                ? 'Coinciden.'
-                : 'No coinciden.'}
-          </span>
+          {repetida.length > 0 && (
+            <span
+              className={`ev-entrar__ayuda-campo${coinciden ? '' : ' ev-entrar__ayuda-campo--mal'}`}
+            >
+              {coinciden ? 'Coinciden.' : 'No coinciden.'}
+            </span>
+          )}
         </label>
 
+        {/* El mismo aviso con el que `Entrar.jsx` da la cara cuando el servidor
+            dice que no: recuadro, icono y `role="alert"`. */}
         {error && (
-          <p className="ad-entrada__error" role="alert">
-            <i className="bi bi-exclamation-circle" aria-hidden="true" /> {error}
+          <p className="ev-resenas__aviso ev-entrar__falta" role="alert">
+            <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
+            <span>{error}</span>
           </p>
         )}
 
