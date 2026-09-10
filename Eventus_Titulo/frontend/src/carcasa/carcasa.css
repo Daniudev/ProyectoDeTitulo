@@ -673,7 +673,22 @@ svg.va__buscador-marca[role='status'] {
   border-top: 1px solid var(--ev-border);
   border-radius: var(--ev-radius-lg) var(--ev-radius-lg) 0 0;
   box-shadow: var(--ev-shadow-lg);
-  transition: transform var(--ev-dur) var(--ev-ease);
+  /* --- Cómo se ancla la hoja ---------------------------------------------
+     Recorre casi el alto de la pantalla, y eso cambia lo que hace falta.
+
+     Iba a `--ev-dur` (200 ms) con `--ev-ease`, la curva simétrica que usan las
+     tarjetas. Para un desplazamiento de 12 o 16 px está bien; para uno de ~80 %
+     del alto, acelerar y frenar en 200 ms se lee como un salto y no como que la
+     hoja sube. La misma distancia en 320 ms se lee como que llega.
+
+     Y la curva es `--ev-ease-out` —sin aceleración de entrada— porque la hoja
+     casi siempre viene de un dedo: al soltar, el gesto ya traía velocidad, y una
+     curva que arranca despacio la contradice justo en el fotograma en el que el
+     dedo la deja. Saliendo a toda velocidad y frenando al final, el anclaje
+     continúa el gesto en vez de reiniciarlo.
+
+     `prefers-reduced-motion` sigue mandando: más abajo baja esto a 1 ms. */
+  transition: transform var(--ev-dur-slow) var(--ev-ease-out);
   will-change: transform;
 }
 
@@ -830,6 +845,27 @@ svg.va__buscador-marca[role='status'] {
 .va__ficha--sola {
   bottom: var(--ev-space-3);
   max-height: calc(100% - 150px);
+}
+
+/* --- El relevo de la hoja ------------------------------------------------
+   `--va-relevo` va de 0 a 1 mientras el dedo sube la hoja, y la escribe
+   `Hoja.jsx` directamente en la raíz — sin pasar por React, que en un
+   `pointermove` no puede haber un render de por medio.
+
+   La hoja sube **por detrás** de la ficha, así que sin esto la tarjeta se ve
+   flotando encima de la lista durante todo el gesto y desaparece de golpe al
+   soltar. Desvaneciéndola a la vez, el relevo se lee como lo que es: una
+   superficie cediéndole el sitio a otra.
+
+   Con transición, para que volver sea suave; sin ella mientras hay dedo, porque
+   seguir al gesto con 200 ms de retraso se nota más que no seguirlo. */
+.va__ficha {
+  opacity: calc(1 - var(--va-relevo, 0));
+  transition: opacity var(--ev-dur) var(--ev-ease);
+}
+
+.va-arrastrando .va__ficha {
+  transition: none;
 }
 
 @keyframes va-ficha-entra {
@@ -1225,6 +1261,7 @@ svg.va__buscador-marca[role='status'] {
 
   .va__ficha {
     animation: none;
+    transition-duration: 1ms;
   }
 }
 

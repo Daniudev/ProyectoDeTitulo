@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { repartirPromocionados, TarjetaEvento } from '../eventos'
 import { ANCHO_PANEL, useEsCompacta, useSobra, velo } from './ayudantes'
@@ -111,6 +111,54 @@ const Hoja = ({
     return Math.max(0, alto - ASOMO)
   }, [])
 
+  /*
+   * ------------------------------------------------------------------------
+   * El relevo, mientras el dedo sube
+   * ------------------------------------------------------------------------
+   * La hoja va un `z-index` por debajo de la ficha del evento, así que sube
+   * **por detrás** de ella. Antes la ficha no se enteraba hasta soltar: durante
+   * todo el gesto se veía la tarjeta flotando encima de la lista que trepaba, y
+   * al soltar desaparecía de golpe. Con un toque no se nota, porque ahí el
+   * relevo ocurre en el mismo instante en que la hoja arranca.
+   *
+   * El primer intento fue un umbral —pasada la mitad, fuera la ficha—, y se
+   * sentía como un imán a media pantalla: descartar la ficha es un `setState`
+   * que desmonta su árbol entero, y ese trabajo en mitad de un gesto se come
+   * fotogramas que el dedo nota. Un relevo binario, además, no puede ser fluido
+   * por definición: pasa de 1 a 0 sin nada en medio.
+   *
+   * Así que es continuo y **no pasa por React**. Se escribe una variable de CSS
+   * en la raíz, de 0 a 1, y `.va__ficha` la lee para su opacidad. Misma razón
+   * que el `transform` de aquí al lado: en un `pointermove` no puede haber un
+   * render de por medio.
+   *
+   * Llega a 1 —ficha del todo ida— justo en el punto de anclaje, no al final del
+   * recorrido: pasado ese punto la hoja ya se va a quedar la pantalla, y lo que
+   * queda de gesto no debe seguir cambiando nada.
+   */
+  const relevar = useCallback(
+    (donde, alto) => {
+      const recogida = desplazamientoDe('minima', alto)
+      if (recogida <= 0) return
+      const avance = (recogida - donde) / (recogida / 2)
+      const cuanto = Math.min(Math.max(avance, 0), 1)
+      document.documentElement.style.setProperty('--va-relevo', String(cuanto))
+    },
+    [desplazamientoDe],
+  )
+
+  /** Devolver la ficha a su opacidad. Con transición, que aquí ya no hay dedo. */
+  const soltarElRelevo = useCallback(() => {
+    document.documentElement.classList.remove('va-arrastrando')
+    document.documentElement.style.removeProperty('--va-relevo')
+  }, [])
+
+  /*
+   * Si la hoja se desmonta a media faena —cambio de ancho, cierre de sesión—, la
+   * variable se quedaría puesta y la ficha invisible sin que nada la explique.
+   */
+  useEffect(() => soltarElRelevo, [soltarElRelevo])
+
   const alPulsar = (e) => {
     if (!esCompacta || !hojaRef.current) return
     const alto = hojaRef.current.offsetHeight
@@ -122,6 +170,9 @@ const Hoja = ({
     // 200 ms por detrás, y se fija dónde está antes del primer movimiento.
     hojaRef.current.style.transition = 'none'
     hojaRef.current.style.transform = `translateY(${desde}px)`
+    // Mientras hay dedo, la opacidad de la ficha tampoco lleva transición: iría
+    // 200 ms por detrás del gesto, que es justo lo que se quiere evitar.
+    document.documentElement.classList.add('va-arrastrando')
     e.currentTarget.setPointerCapture(e.pointerId)
   }
 
@@ -134,6 +185,7 @@ const Hoja = ({
     arrastreRef.current = donde
     // Directo al nodo. Aquí no puede haber un render de por medio.
     hojaRef.current.style.transform = `translateY(${donde}px)`
+    relevar(donde, alto)
   }
 
   const alSoltar = () => {
@@ -150,6 +202,13 @@ const Hoja = ({
       hojaRef.current.style.transition = ''
       hojaRef.current.style.transform = ''
     }
+    /*
+     * Soltada, manda la posición de reposo. Si se ancla arriba, `moverHoja`
+     * descarta la ficha en este mismo lote y la variable ya no pinta nada; si
+     * vuelve abajo, la ficha reaparece **con transición**, porque aquí ya no hay
+     * dedo al que seguir.
+     */
+    soltarElRelevo()
     onPosicion?.(cercana)
   }
 

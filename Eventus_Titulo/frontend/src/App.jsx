@@ -222,7 +222,36 @@ function App() {
    */
   const { valor: hojaVisible, saliendo: hojaSaliendo } = useSalida(listaAbierta)
 
-  const { valor: fichaVisible, saliendo: fichaSaliendo } = useSalida(Boolean(enFicha))
+  /*
+   * El **evento**, no un booleano.
+   *
+   * Con `Boolean(enFicha)` el gancho retenía un `true` mientras la ficha se iba,
+   * pero el render de abajo pedía además `enFicha` para poder pasar `evento`, y
+   * ese ya era nulo: la condición caía en el mismo fotograma y la ficha se
+   * desmontaba antes de animarse. O sea que la salida estaba cableada
+   * —`saliendo={fichaSaliendo}`— y no se veía nunca. Reteniendo el objeto hay
+   * qué pintar durante esos 200 ms, que es lo que el gancho vino a resolver.
+   */
+  const { valor: fichaVisible, saliendo: fichaSaliendo } = useSalida(enFicha, {
+    /*
+     * Cerrar sí se anima; que te releven, no.
+     *
+     * Desplegar la hoja en un celular y abrir el panel de un punto **no cierran**
+     * la ficha: la relevan. Las dos superficies quieren la misma pantalla, y
+     * `moverHoja` y `abrirGrupo` sueltan `enFicha` en el mismo lote en que colocan
+     * a quien toma el relevo.
+     *
+     * Con la salida animada, esos 200 ms se veían como la ficha desvaneciéndose
+     * **por encima** de la hoja que subía —va un `z-index` por delante—, o sea dos
+     * movimientos peleándose en los mismos píxeles. Lo cazó Daniel el 10 de
+     * septiembre de 2026: «se ve raro cómo toma el protagonismo». Es la misma
+     * razón por la que `paraTiPuesta` lleva su propio `animar`, unas líneas abajo.
+     *
+     * Soltándola de golpe, la hoja sube sola y limpia. La ✕ de la ficha sigue
+     * animándose, que es cuando cerrar es cerrar de verdad.
+     */
+    animar: !panelDeGrupo && !(esCompacta && posicionHoja === 'maxima'),
+  })
 
   /**
    * Colocar la hoja.
@@ -456,6 +485,103 @@ function App() {
     setActiveOverlay(null)
     setVengoDelMenu(false)
   }
+
+  /*
+   * ==========================================================================
+   * Una sola tarjeta en pantalla
+   * ==========================================================================
+   *
+   * Cinco estados sueltos —`enFicha`, `activeOverlay`, `calendarioDe`,
+   * `cambiandoClave` y `evaluando`— pintan cada uno un `.va__ficha`, todos en la
+   * misma posición absoluta y con el mismo `z-index`. Ninguno sabía de los otros,
+   * así que abrir un evento y luego ir al menú → Perfil dejaba las dos montadas,
+   * una tapando a la otra. En un celular, donde la tarjeta ocupa el ancho entero,
+   * se veían los bordes de la de abajo asomando y no había forma de saber cuántas
+   * había abiertas. Lo cazó Daniel el 10 de septiembre de 2026 mirando la app en
+   * el modo móvil de las herramientas del navegador.
+   *
+   * La regla, en una línea: **se pinta la de más arriba y ninguna más.**
+   *
+   * ------------------------------------------------------------------------
+   * Ocultar no es cerrar, y la diferencia es el camino de vuelta
+   * ------------------------------------------------------------------------
+   * La de debajo **no se destruye**: su estado sigue vivo y vuelve a pintarse en
+   * cuanto la de arriba se va. Es lo que sostiene los dos apilamientos que son
+   * deliberados —el calendario del recinto sobre la ficha, y cambiar la
+   * contraseña sobre el perfil—: cerrarlas de verdad dejaría al usuario en el
+   * mapa en vez de devolverlo de donde vino.
+   *
+   * ------------------------------------------------------------------------
+   * El relevo no se anima, y aquí eso sale gratis
+   * ------------------------------------------------------------------------
+   * Cuando una tarjeta tapa a otra, la de abajo desaparece **en el mismo
+   * fotograma**, sin desvanecerse. Es la doctrina que `useSalida` ya tiene
+   * escrita: dos contenidos distintos fundiéndose en los mismos píxeles no se
+   * lee como una transición, se lee como un fallo de pintado. La de arriba
+   * estrena su animación de entrada y tapa el hueco.
+   *
+   * Lo que sí se anima es **cerrar**: al irse la de arriba, la de abajo vuelve a
+   * montarse y entra con `va-ficha-entra`, y la ficha del evento ahora se va con
+   * `va-ficha-sale` de verdad (ver la nota de `fichaVisible`).
+   *
+   * El orden es de arriba abajo. `activeOverlay` va por debajo del calendario y
+   * de cambiar clave porque las dos se abren *desde* una capa y vuelven a ella.
+   */
+  /*
+   * Cada capa se retiene mientras se va, como ya hacían la hoja y la ficha.
+   * Cerrar una tarjeta era un corte seco: `useSalida` solo lo usaban tres
+   * superficies y las diez de `activeOverlay` desaparecían en un fotograma.
+   *
+   * Y se retienen **también para el reparto de aquí abajo**: mientras una capa
+   * se está yendo sigue contando como la de encima, así la de debajo no
+   * reaparece a media salida. Es lo que hace que cerrar el calendario devuelva
+   * la ficha *después* y no *durante* — dos contenidos distintos en los mismos
+   * píxeles es justo lo que `useSalida` documenta como un fallo de pintado.
+   */
+  const capaDeOverlay =
+    (activeOverlay && activeOverlay !== 'sideMenu' ? activeOverlay : null) ??
+    (editando ? 'createEvent' : null)
+  const { valor: overlayPuesto, saliendo: overlaySaliendo } = useSalida(capaDeOverlay)
+  const { valor: calendarioVisible, saliendo: calendarioSaliendo } = useSalida(calendarioDe)
+  const { valor: claveVisible, saliendo: claveSaliendo } = useSalida(cambiandoClave)
+  const { valor: evaluacionVisible, saliendo: evaluacionSaliendo } = useSalida(evaluando)
+
+  /** La clase de una tarjeta, con la de salida puesta cuando toca. */
+  const claseDeFicha = (saliendo) =>
+    `va__ficha va__ficha--sola${saliendo ? ' va__ficha--saliendo' : ''}`
+
+  const ORDEN_DE_LAS_CAPAS = [
+    ['cambiandoClave', () => Boolean(claveVisible)],
+    ['evaluando', () => Boolean(evaluacionVisible)],
+    ['calendario', () => Boolean(calendarioVisible)],
+    // El menú lateral es un cajón que entra por el borde, no una tarjeta sobre
+    // el mapa: no compite por el mismo sitio y por eso no entra en el reparto.
+    ['overlay', () => Boolean(overlayPuesto)],
+    /*
+     * La hoja **no entra en el reparto**, y se intentó: mientras se arrastraba,
+     * pasado el punto de anclaje, se descartaba la ficha. Funcionaba y se sentía
+     * como un imán a media pantalla — el `setState` desmontaba el árbol de la
+     * ficha en mitad del gesto y el dedo notaba el tirón. Ahora el relevo es
+     * continuo y va por CSS, sin pasar por React: ver `--va-relevo` en `Hoja.jsx`.
+     */
+    ['ficha', () => Boolean(fichaVisible)],
+  ]
+
+  /** El nombre de la capa que manda ahora mismo, o `null` si no hay ninguna. */
+  const laDeArriba = ORDEN_DE_LAS_CAPAS.find(([, hayAlguna]) => hayAlguna())?.[0] ?? null
+
+  /** ¿Le toca pintarse a esta capa? Solo si es la de más arriba. */
+  const capaEnCima = (cual) => laDeArriba === cual
+
+  /*
+   * `activeOverlay`, pero **solo cuando a su grupo le toca pintarse**. Las capas
+   * de abajo comparan contra esto en vez de contra `activeOverlay`, así que basta
+   * cambiar la comparación y ninguna necesita saber quién más hay abierto.
+   *
+   * `editando` se traduce a `createEvent` porque abre ese mismo formulario: editar
+   * no es otra pantalla, es la de crear con el evento dentro.
+   */
+  const capaVisible = capaEnCima('overlay') ? overlayPuesto : null
 
   /*
    * La tarjeta de sugerencias se va animada, como todas las del proyecto.
@@ -1858,10 +1984,10 @@ function App() {
         ficha abierta se puede seguir arrastrando el mapa, que es justo lo que
         quiere quien está mirando dónde cae un evento.
       */}
-      {fichaVisible && enFicha && (
+      {fichaVisible && capaEnCima('ficha') && (
       <Ficha
           onCalendarioDelLugar={abrirCalendarioDelLugar}
-        evento={enFicha}
+        evento={fichaVisible}
         registrado={isAuthenticated}
         saliendo={fichaSaliendo}
         hojaAbierta={listaAbierta}
@@ -1917,8 +2043,8 @@ function App() {
         sitio al que te lleva. Y por eso mismo no puede coexistir con la ficha, así
         que comparte el mismo embudo de `activeOverlay`.
       */}
-      {(activeOverlay === 'login' || activeOverlay === 'register') && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Entrar en Eventus">
+      {(capaVisible === 'login' || capaVisible === 'register') && (
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Entrar en Eventus">
           <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <Entrar
             paso={activeOverlay === 'register' && pasoDeEntrar === 'entrar' ? 'crear' : pasoDeEntrar}
@@ -1954,7 +2080,7 @@ function App() {
         `SavedEvents.jsx` se queda en el repositorio sin usar por si hay que
         volver.
       */}
-      {activeOverlay === 'savedEvents' && (
+      {capaVisible === 'savedEvents' && (
         /*
           El `<section className="va__guardados">` es del prototipo y no es
           decoración: **es lo que coloca la tira**. `Guardados.jsx` no tiene
@@ -1965,7 +2091,10 @@ function App() {
           Es el mismo error que tenían las tarjetas dentro de la rejilla de
           Bootstrap: el componente portado era el correcto y su contenedor no.
         */
-        <section className="va__guardados" aria-label="Eventos guardados">
+        <section
+          className={`va__guardados${overlaySaliendo ? ' va__guardados--saliendo' : ''}`}
+          aria-label="Eventos guardados"
+        >
         <Guardados
           eventos={guardados}
           onAbrir={abrirFicha}
@@ -2002,7 +2131,7 @@ function App() {
         cuyo único contenido vivo es un botón que lleva a otra no es una pantalla,
         es un desvío.
       */}
-      {activeOverlay === 'quieroOrganizar' && (
+      {capaVisible === 'quieroOrganizar' && (
         <OrganizerFormModal
           onClose={closeOverlay}
           onSuccess={() => { closeOverlay(); window.location.reload() }}
@@ -2027,9 +2156,9 @@ function App() {
         escribir un lugar suelto, porque «Cómo llegar» entrega esa coordenada a
         Google Maps y a Waze.
       */}
-      {(activeOverlay === 'createEvent' || editando) && (
+      {capaVisible === 'createEvent' && (
         <aside
-          className="va__ficha va__ficha--sola"
+          className={claseDeFicha(overlaySaliendo)}
           aria-label={editando ? 'Editar evento' : 'Crear evento'}
         >
           {/*
@@ -2140,8 +2269,8 @@ function App() {
         Va como capa flotante y no como modal, igual que soporte y que entrar: es
         algo que se hace mirando Eventus.
       */}
-      {activeOverlay === 'promocionar' && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Promocionar un evento">
+      {capaVisible === 'promocionar' && (
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Promocionar un evento">
           <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <Promocionar
             // Solo los que están por delante: no se compra visibilidad para algo
@@ -2171,8 +2300,8 @@ function App() {
         menú lateral porque su sitio natural —la sección «Crecer» de este panel—
         no existía todavía.
       */}
-      {activeOverlay === 'panelOrganizador' && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Panel del organizador">
+      {capaVisible === 'panelOrganizador' && (
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Panel del organizador">
           <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <PanelOrganizador
             organizador={user}
@@ -2233,8 +2362,8 @@ function App() {
         Lo que queda es lo que de verdad tiene detrás: sus intereses, a qué dijo
         que iba, lo que guardó, a qué fue, y cambiar su contraseña.
       */}
-      {activeOverlay === 'perfil' && user && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Tu perfil">
+      {capaVisible === 'perfil' && user && (
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Tu perfil">
           <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <PerfilAsistente
             usuario={{
@@ -2271,8 +2400,8 @@ function App() {
       )}
 
       {/* El catálogo de planes. */}
-      {activeOverlay === 'planes' && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Planes de Eventus">
+      {capaVisible === 'planes' && (
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Planes de Eventus">
           <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <Planes
             planes={planes}
@@ -2286,15 +2415,15 @@ function App() {
       )}
 
       {/* El calendario del recinto, encima de la ficha del evento. */}
-      {calendarioDe && (
-        <aside className="va__ficha va__ficha--sola" aria-label={`Calendario de ${calendarioDe.evento.location}`}>
+      {calendarioVisible && capaEnCima('calendario') && (
+        <aside className={claseDeFicha(calendarioSaliendo)} aria-label={`Calendario de ${calendarioVisible.evento.location}`}>
           <div className="va__ficha-cabecera">
             <div>
-              <h2 className="va__ficha-titulo">{calendarioDe.evento.location}</h2>
+              <h2 className="va__ficha-titulo">{calendarioVisible.evento.location}</h2>
               <p className="va__ficha-lugar">
-                {calendarioDe.cargando
+                {calendarioVisible.cargando
                   ? 'Buscando…'
-                  : `${calendarioDe.eventos.length} evento${calendarioDe.eventos.length === 1 ? '' : 's'} más aquí`}
+                  : `${calendarioVisible.eventos.length} evento${calendarioVisible.eventos.length === 1 ? '' : 's'} más aquí`}
               </p>
             </div>
             <button
@@ -2308,8 +2437,8 @@ function App() {
           </div>
           <div className="va__ficha-cuerpo">
             <CalendarioLugar
-              eventos={calendarioDe.eventos}
-              eventoDelDia={calendarioDe.evento}
+              eventos={calendarioVisible.eventos}
+              eventoDelDia={calendarioVisible.evento}
               onSeleccionar={(e) => { setCalendarioDe(null); abrirFicha(e) }}
             />
           </div>
@@ -2317,8 +2446,8 @@ function App() {
       )}
 
       {/* Cambiar la contraseña. Encima del perfil, del que se llega. */}
-      {cambiandoClave && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Cambiar contraseña">
+      {claveVisible && capaEnCima('cambiandoClave') && (
+        <aside className={claseDeFicha(claveSaliendo)} aria-label="Cambiar contraseña">
           <CambiarClave
             onCambiar={cambiarLaClave}
             error={avisoDeClave}
@@ -2335,8 +2464,8 @@ function App() {
         si el dueño viera una versión distinta no podría saber cómo lo ven, que es
         justo para lo que entra aquí.
       */}
-      {activeOverlay === 'perfilOrganizador' && user && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Tu perfil público">
+      {capaVisible === 'perfilOrganizador' && user && (
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Tu perfil público">
           <PerfilOrganizador
             organizador={{
               name: user.organization_name || user.full_name || user.username,
@@ -2378,19 +2507,19 @@ function App() {
         Los dos bloques de texto —lo que preguntaron antes y lo que dijeron
         después— llegan ya extraídos desde `abrirEvaluacion`. La pantalla pinta.
       */}
-      {evaluando && (
-        <aside className="va__ficha va__ficha--sola" aria-label={`Cómo fue ${evaluando.evento.name}`}>
-          {evaluando.cargando ? (
+      {evaluacionVisible && capaEnCima('evaluacionVisible') && (
+        <aside className={claseDeFicha(evaluacionSaliendo)} aria-label={`Cómo fue ${evaluacionVisible.evento.name}`}>
+          {evaluacionVisible.cargando ? (
             <Cargando />
           ) : (
             <EvaluacionEvento
-              evento={evaluando.evento}
-              nota={evaluando.nota}
-              temas={evaluando.temas ?? { leidas: 0, suficientes: false, aspectos: [] }}
-              resenas={evaluando.resenas ?? []}
-              interes={evaluando.interes}
-              comentarios={evaluando.comentarios ?? []}
-              compiten={evaluando.compiten ?? []}
+              evento={evaluacionVisible.evento}
+              nota={evaluacionVisible.nota}
+              temas={evaluacionVisible.temas ?? { leidas: 0, suficientes: false, aspectos: [] }}
+              resenas={evaluacionVisible.resenas ?? []}
+              interes={evaluacionVisible.interes}
+              comentarios={evaluacionVisible.comentarios ?? []}
+              compiten={evaluacionVisible.compiten ?? []}
               /*
                * Las cuentas con actividad en la base. No es «la población de
                * Santiago» y por eso la frase de la pantalla dice exactamente eso:
@@ -2419,8 +2548,8 @@ function App() {
         sin él la bandeja recibe «hay un evento raro» y alguien tiene que adivinar
         cuál—, y por eso el `event_id` viaja hasta la tabla.
       */}
-      {activeOverlay === 'reportIncident' && (
-        <aside className="va__ficha va__ficha--sola" aria-label="Soporte">
+      {capaVisible === 'reportIncident' && (
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Soporte">
           <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <Soporte
             tickets={misTickets}
