@@ -145,7 +145,30 @@ const ParaTi = ({ elegidos = [], saliendo = false, onAbrir, onCerrar, onVerTodo 
   if (elegidos.length === 0) return null
 
   return (
-    <section
+    <>
+      {/*
+        El velo. Apaga y desenfoca todo lo que queda por detrás mientras la
+        tarjeta está puesta.
+
+        Es un cambio de criterio de Daniel del 10 de septiembre de 2026: antes lo
+        único que la despegaba del mapa era su propia sombra, y con un mapa lleno
+        de pines de colores debajo eso no basta para que se lea como «esto es
+        para ti» en vez de como un cartel más flotando.
+
+        Es un `button` y no un `div` porque **se puede pulsar para cerrar**: quien
+        toca fuera de una tarjeta que ocupa el centro de la pantalla está diciendo
+        que ya la ha visto, y obligarle a apuntar a la ✕ es cobrarle un gesto de
+        más. Y siendo un botón, se anuncia y se alcanza con el teclado en vez de
+        ser una trampa invisible.
+      */}
+      <button
+        type="button"
+        className={`ev-parati__velo${saliendo ? ' ev-parati__velo--saliendo' : ''}`}
+        onClick={onCerrar}
+        aria-label="Cerrar las sugerencias"
+      />
+
+      <section
       className={`ev-parati${saliendo ? ' ev-parati--saliendo' : ''}`}
       aria-label="Para ti esta semana"
     >
@@ -221,7 +244,8 @@ const ParaTi = ({ elegidos = [], saliendo = false, onAbrir, onCerrar, onVerTodo 
           </button>
         )}
       </div>
-    </section>
+      </section>
+    </>
   )
 }
 

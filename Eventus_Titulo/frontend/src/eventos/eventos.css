@@ -2368,10 +2368,65 @@
   border: 1px solid var(--ev-border);
   border-radius: var(--ev-radius-lg);
   background: var(--ev-surface);
-  /* Sombra grande a propósito: sin velo, lo único que la despega del mapa es su
-     propia elevación. */
+  /* La sombra grande se queda aunque ahora haya velo: el velo separa la tarjeta
+     del fondo, y la elevación la separa del velo. Sin ella, sobre una superficie
+     apagada y uniforme, la tarjeta se lee pegada. */
   box-shadow: var(--ev-shadow-lg);
   animation: ev-parati-entra var(--ev-dur) var(--ev-ease-spring);
+}
+
+/* --- El velo de «Para ti» -------------------------------------------------
+   Apaga y desenfoca el mapa mientras la tarjeta está puesta, para que se lea
+   como «esto es para ti» y no como un cartel más flotando sobre los pines.
+
+   Va **por debajo** de la tarjeta y por encima de todo lo demás: la barra de
+   controles y la hoja viven en `--ev-z-map-overlay`, así que el velo se pone uno
+   más arriba y la tarjeta dos.
+
+   Apagar y desenfocar, las dos cosas. El desenfoque solo no basta —un mapa
+   desenfocado sigue teniendo el mismo brillo y compite igual—, y apagar solo
+   deja los pines legibles debajo del texto. Juntas, lo de detrás se vuelve
+   fondo. `backdrop-filter` no está en todos los navegadores y no pasa nada: sin
+   él queda el apagado, que ya cumple.
+
+   Sus dos animaciones son **solo de opacidad**, así que no entran en el bloque
+   de `prefers-reduced-motion`: la regla del proyecto es que con esa preferencia
+   las cosas se van sin deslizarse, pero se van — un corte seco es peor que un
+   desvanecido corto. Aquí no hay nada que deslizar, solo un fundido.
+
+   Poco desenfoque a propósito. Con 8 o 10 px el mapa deja de reconocerse y la
+   tarjeta parece estar sobre una pantalla de carga; con 3 px sigue siendo tu
+   mapa, solo que apartado. */
+.ev-parati__velo {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--ev-z-map-overlay) + 1);
+  padding: 0;
+  border: 0;
+  background: rgb(0 0 0 / 35%);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  cursor: pointer;
+  animation: ev-parati-velo-entra var(--ev-dur) var(--ev-ease);
+}
+
+/* Se va con la tarjeta y a la vez que ella: si se fuera antes, el mapa volvería
+   a encenderse con la tarjeta todavía encima. */
+.ev-parati__velo--saliendo {
+  animation: ev-parati-velo-sale var(--ev-dur) var(--ev-ease) forwards;
+  pointer-events: none;
+}
+
+@keyframes ev-parati-velo-entra {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ev-parati-velo-sale {
+  to {
+    opacity: 0;
+  }
 }
 
 /* Entra con un poco de escala, que es lo que la hace mirar. Se queda corta a
@@ -4067,6 +4122,7 @@
   .ev-entrar__globo {
     transition: none;
   }
+
 }
 
 .ev-entrar__info {
