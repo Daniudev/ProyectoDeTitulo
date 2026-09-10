@@ -83,6 +83,21 @@ const Resenas = ({
   const estado = puedeResenarse(evento)
 
   /*
+   * «Las demás» son las demás de verdad.
+   *
+   * La lista de abajo recibe **todas** las reseñas del evento, la propia
+   * incluida, y arriba ya se enseña la propia en su recuadro «Tu reseña». Sin
+   * este filtro, quien acababa de escribir la suya la veía dos veces y parecía
+   * que se hubiera enviado dos veces —no se envía: en la base hay una sola, y
+   * el servidor lo impide igualmente—, pero el susto es real.
+   *
+   * Se filtra por `id` y no por autor porque el componente no sabe quién es
+   * nadie: `miResena` le llega ya resuelta desde fuera, y su `id` es lo único
+   * que hace falta para reconocerla.
+   */
+  const demas = miResena ? resenas.filter((r) => r.id !== miResena.id) : resenas
+
+  /*
    * Enfocar al llegar desde la notificación. Sin esto, la notificación abre la
    * ficha y deja al usuario buscando el formulario entre el resto del contenido,
    * que es justo el paso que la notificación venía a ahorrar.
@@ -205,9 +220,9 @@ const Resenas = ({
 
       {/* -------------------------------------------------------- las demás */}
 
-      {resenas.length > 0 && (
+      {demas.length > 0 && (
         <div className="ev-resenas__lista">
-          {resenas.map((r) => (
+          {demas.map((r) => (
             <article className="ev-resenas__resena" key={r.id}>
               <p className="ev-resenas__resena-meta">
                 <strong>{r.autor}</strong>
