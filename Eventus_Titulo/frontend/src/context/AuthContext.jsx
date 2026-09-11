@@ -302,6 +302,48 @@ export const AuthProvider = ({ children }) => {
     return respuesta
   }
 
+  /**
+   * Cambiar mis propios datos: nombre, apellido, teléfono y correo.
+   *
+   * ------------------------------------------------------------------------
+   * Vive aquí y no en `App.jsx` por una razón concreta
+   * ------------------------------------------------------------------------
+   * La persona identificada se guarda **en dos sitios**: el estado `user` y la
+   * copia de `localStorage` que sostiene la sesión al recargar. Una pantalla que
+   * llamara a `PUT /users/me` por su cuenta actualizaría lo primero y no lo
+   * segundo, y entonces recargar devolvería los datos viejos sin que nada fallara
+   * — el peor tipo de error, porque parece que no guardó cuando sí guardó.
+   *
+   * Es el mismo motivo por el que `becomeOrganizer` está aquí y no en la pantalla
+   * que lo dispara, y la forma es deliberadamente la misma.
+   *
+   * `cambios` lleva **solo los campos que se tocaron**. El servidor usa
+   * `exclude_unset`, así que no mandar el teléfono y mandarlo vacío son cosas
+   * distintas: la primera lo deja como estaba, la segunda lo borra.
+   */
+  const actualizarMisDatos = async (cambios) => {
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/users/me`, {
+        method: 'PUT',
+        body: JSON.stringify(cambios),
+      })
+      if (response.ok) {
+        const actualizado = await response.json()
+        setUser(actualizado)
+        localStorage.setItem('user', JSON.stringify(actualizado))
+        return { success: true, usuario: actualizado }
+      }
+
+      const fallo = await cuerpoDelFallo(response)
+      return {
+        success: false,
+        error: textoDelError(fallo?.detail, 'No se pudieron guardar los cambios.'),
+      }
+    } catch {
+      return { success: false, error: 'Error de conexión' }
+    }
+  }
+
   const value = {
     user,
     token,
@@ -313,6 +355,7 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     becomeOrganizer,
+    actualizarMisDatos,
     authenticatedFetch,
     isAuthenticated: !!user
   }
