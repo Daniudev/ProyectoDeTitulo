@@ -160,6 +160,7 @@ const PerfilAsistente = ({
   onAbrirEvento,
   onCambiarVisibilidad,
   onCambiarClave,
+  onEditarDatos,
   // Es el mío. En falso esto es el perfil de otra persona, que enseña menos y
   // no deja tocar nada.
   esMio = true,
@@ -208,28 +209,26 @@ const PerfilAsistente = ({
 
       <div className="va__ficha-cabecera">
         <div className="ev-perfil__identidad">
-          {/* Iniciales por defecto y foto opcional: quien no sube ninguna
-              —que son casi todos— tiene algo que se ve bien, en vez de la
-              silueta gris que parece un perfil a medio hacer.
-              La cámara solo en el tuyo: en el de otro no hay nada que cambiar,
-              y un avatar pulsable invitaría a intentarlo. */}
-          {esMio ? (
-            <button type="button" className="ev-perfil__avatar ev-perfil__avatar--propio">
-              {usuario.foto ? (
-                <img src={usuario.foto} alt="" />
-              ) : (
-                <span aria-hidden="true">{usuario.iniciales}</span>
-              )}
-              <span className="ev-perfil__avatar-cambiar" aria-hidden="true">
-                <i className="bi bi-camera-fill" />
-              </span>
-              <span className="ev-sr-only">Cambiar mi foto</span>
-            </button>
-          ) : (
-            <span className="ev-perfil__avatar" aria-hidden="true">
-              {usuario.foto ? <img src={usuario.foto} alt="" /> : usuario.iniciales}
-            </span>
-          )}
+          {/*
+            Las iniciales, y nada más.
+
+            Aquí había un avatar pulsable con una cámara al pie, y **no había
+            foto que cambiar**: `users` no tiene columna para ella, no hay
+            endpoint que la suba y no hay carpeta donde dejarla. `usuario.foto`
+            no llegaba nunca ni podía llegar, así que la cámara era un botón que
+            solo sabía no hacer nada — y es lo primero que pulsa quien abre su
+            perfil.
+
+            Se quita en vez de construirse porque construirla es columna nueva,
+            ruta de subida, servir el archivo como estático y un volumen en el
+            `docker-compose` que no lo pierda al recrear el contenedor, que es
+            justo lo que pasó con las imágenes de evento. Es media sesión de
+            trabajo para algo que las iniciales ya resuelven bien.
+
+            Si vuelve: el sitio es este, y lo que hacía falta está en el párrafo
+            de arriba.
+          */}
+          <span className="ev-perfil__avatar" aria-hidden="true">{usuario.iniciales}</span>
           <div>
             <h2 className="va__ficha-titulo">{usuario.nombre}</h2>
             {/* El correo es tuyo y de nadie más: en el perfil de otra persona
@@ -321,13 +320,29 @@ const PerfilAsistente = ({
                   {c.name}
                 </span>
               ))}
-              {esMio && (
-                <button type="button" className="ev-perfil__interes ev-perfil__interes--anadir">
-                  <i className="bi bi-plus-lg" aria-hidden="true" />
-                  Añadir
-                </button>
-              )}
             </div>
+            {/*
+              Aquí había un «+ Añadir», y prometía lo contrario de lo que hace la
+              aplicación. Los intereses de Eventus **se deducen**: son las
+              categorías de lo que alguien marcó, guardó o dijo que iría, con sus
+              tres pesos (`recomendacion_service.py`). No hay tabla de intereses
+              declarados ni pantalla donde elegirlos, y es una decisión del 24 de
+              agosto de 2026, no un hueco: un selector al registrarse lo salta la
+              mayoría, y entonces el recomendador se queda sin nada justo para
+              quien acaba de llegar.
+
+              Así que el botón no se conecta —no hay dónde— y se cambia por la
+              frase que explica de dónde salen. Un bloque que dice cómo se llena
+              solo defiende la decisión; un botón que no responde la desmiente.
+            */}
+            {esMio && (
+              <p className="ev-perfil__zona">
+                <i className="bi bi-stars" aria-hidden="true" />
+                {mios.length > 0
+                  ? 'Salen solos de lo que te gusta, guardas y a lo que dices que vas.'
+                  : 'Aparecerán solos: marca me gusta, guarda eventos o di que vas a alguno.'}
+              </p>
+            )}
             {/* La zona es de la app para servirte, no de nadie más.
                 Y se pinta **solo si llega**: `usuario.zona` no existe en el
                 modelo —`users` no guarda comuna ni radio— y la app no lo pasa,
@@ -401,10 +416,20 @@ const PerfilAsistente = ({
             onCambiar={cambiar('comentarios')}
             esMio={esMio}
           >
+            {/*
+              El evento va en la meta y no en el texto: un comentario de Eventus
+              es una pregunta de logística —«¿a qué hora abren las puertas?»— y
+              leída suelta no se entiende de qué habla. El nombre viene ya
+              resuelto en la misma fila que el comentario (`event_name` en
+              `CommentResponseSimple`), así que la lista no cuesta una petición
+              por línea.
+            */}
             {comentarios.map((c) => (
               <p className="ev-perfil__comentario" key={c.id}>
                 <span className="ev-perfil__comentario-texto">{c.texto}</span>
-                <span className="ev-perfil__comentario-meta">{c.hace}</span>
+                <span className="ev-perfil__comentario-meta">
+                  {[c.evento, c.hace].filter(Boolean).join(' · ')}
+                </span>
               </p>
             ))}
           </Bloque>
@@ -454,7 +479,7 @@ const PerfilAsistente = ({
                 <span className="ev-perfil__actividad-texto">Cambiar contraseña</span>
                 <i className="bi bi-chevron-right" aria-hidden="true" />
               </button>
-              <button type="button" className="ev-perfil__actividad">
+              <button type="button" className="ev-perfil__actividad" onClick={onEditarDatos}>
                 <i className="bi bi-pencil" aria-hidden="true" />
                 <span className="ev-perfil__actividad-texto">Editar mis datos</span>
                 <i className="bi bi-chevron-right" aria-hidden="true" />

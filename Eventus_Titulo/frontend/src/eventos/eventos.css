@@ -1124,15 +1124,6 @@
 }
 
 /* «Añadir» se distingue de un interés puesto: es una acción, no un dato. */
-.ev-perfil__interes--anadir {
-  border-style: dashed;
-  color: var(--ev-text-muted);
-}
-
-.ev-perfil__interes--anadir:hover {
-  border-color: var(--ev-brand);
-  color: var(--ev-brand);
-}
 
 .ev-perfil__opcion {
   display: flex;
@@ -1280,32 +1271,6 @@
 
 /* --- Avatar propio ------------------------------------------------------- */
 
-.ev-perfil__avatar--propio {
-  position: relative;
-  border: 0;
-  padding: 0;
-  overflow: hidden;
-  cursor: pointer;
-}
-
-.ev-perfil__avatar--propio img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* La cámara vive en una banda al pie del círculo y no encima de las iniciales:
-   tapando el centro no se leería ni el avatar ni el icono. */
-.ev-perfil__avatar-cambiar {
-  position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  place-items: center;
-  height: 14px;
-  background: rgb(0 0 0 / 0.45);
-  color: #fff;
-  font-size: 8px;
-}
 
 /* --- Guardados: tira horizontal al pie ----------------------------------- */
 
