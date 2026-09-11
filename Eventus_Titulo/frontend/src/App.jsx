@@ -60,6 +60,7 @@ import { useUbicacion } from './ui/useUbicacion'
 import Entrar from './cuenta/Entrar'
 import Soporte from './soporte/Soporte'
 import CambiarClave from './cuenta/CambiarClave'
+import EditarDatos from './cuenta/EditarDatos'
 import { CRECER_DE_PAGO, CRECER_GRATIS, Planes, Promocionar } from './crecer'
 import ConfirmModal from './components/ConfirmModal'
 import {
@@ -106,7 +107,7 @@ function App() {
   // Contexto de autenticación
   const {
     user, isAuthenticated, sesionCaducada, limpiarSesionCaducada, logout,
-    authenticatedFetch, login, register, becomeOrganizer,
+    authenticatedFetch, login, register, becomeOrganizer, actualizarMisDatos,
   } = useAuth()
   // Contexto de tema
   /*
@@ -454,6 +455,13 @@ function App() {
   const [cambiandoClave, setCambiandoClave] = useState(false)
   const [avisoDeClave, setAvisoDeClave] = useState(null)
   const [cambiandoLaClave, setCambiandoLaClave] = useState(false)
+  // Editar los datos de la cuenta, encima del perfil igual que la contraseña:
+  // se llega desde ahí y cerrarlo tiene que devolver ahí, no al mapa.
+  const [editandoDatos, setEditandoDatos] = useState(false)
+  const [avisoDeDatos, setAvisoDeDatos] = useState(null)
+  const [guardandoDatos, setGuardandoDatos] = useState(false)
+  // Mis comentarios, para el bloque del perfil. Vacío sin sesión.
+  const [misComentarios, setMisComentarios] = useState([])
   // Si la capa abierta se abrió desde el menú. Ver `openOverlay`.
   const [vengoDelMenu, setVengoDelMenu] = useState(false)
   const [estadosDePromo, setEstadosDePromo] = useState({})
@@ -544,6 +552,7 @@ function App() {
   const { valor: overlayPuesto, saliendo: overlaySaliendo } = useSalida(capaDeOverlay)
   const { valor: calendarioVisible, saliendo: calendarioSaliendo } = useSalida(calendarioDe)
   const { valor: claveVisible, saliendo: claveSaliendo } = useSalida(cambiandoClave)
+  const { valor: datosVisible, saliendo: datosSaliendo } = useSalida(editandoDatos)
   const { valor: evaluacionVisible, saliendo: evaluacionSaliendo } = useSalida(evaluando)
 
   /** La clase de una tarjeta, con la de salida puesta cuando toca. */
@@ -551,7 +560,11 @@ function App() {
     `va__ficha va__ficha--sola${saliendo ? ' va__ficha--saliendo' : ''}`
 
   const ORDEN_DE_LAS_CAPAS = [
+    // Las dos de la cuenta van arriba del todo y empatadas: las dos se abren
+    // desde el perfil y las dos vuelven a él. No pueden coincidir —se llega a
+    // cada una por su botón— así que el orden entre ellas no llega a usarse.
     ['cambiandoClave', () => Boolean(claveVisible)],
+    ['editandoDatos', () => Boolean(datosVisible)],
     ['evaluando', () => Boolean(evaluacionVisible)],
     ['calendario', () => Boolean(calendarioVisible)],
     // El menú lateral es un cajón que entra por el borde, no una tarjeta sobre
@@ -991,6 +1004,7 @@ function App() {
   useEffect(() => {
     if (!isAuthenticated) {
       setIntereses([])
+      setMisComentarios([])
       setParaTiCerrado(false)
       return
     }
@@ -999,6 +1013,23 @@ function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (vivo && d) setIntereses(d.intereses ?? []) })
       .catch((error) => console.error('Error cargando tus intereses:', error))
+    /*
+     * Mis comentarios, para el bloque del perfil.
+     *
+     * El bloque existía desde que se portó la pantalla y **siempre decía 0**, no
+     * porque la llamada fallara sino porque no había llamada: `PerfilAsistente`
+     * lee `usuario.comentarios` y nadie se lo pasaba nunca. Es el cuarto caso de
+     * lo mismo en dos sesiones, y el patrón ya tiene nombre: la API no es la
+     * pantalla, y algo construido no está usable hasta que se mira.
+     *
+     * Se pide junto a los intereses y no al abrir el perfil porque es la misma
+     * condición —hay sesión— y una petición más en el mismo sitio se ve; una
+     * petición escondida en el montaje de una tarjeta, no.
+     */
+    authenticatedFetch(`${API_BASE}/comments/my/comments?limit=20`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (vivo && d) setMisComentarios(d) })
+      .catch((error) => console.error('Error cargando tus comentarios:', error))
     pedirUbicacion()
     return () => { vivo = false }
   }, [isAuthenticated])
@@ -1190,6 +1221,30 @@ function App() {
       setAvisoDeClave('No se pudo cambiar la contraseña.')
     } finally {
       setCambiandoLaClave(false)
+    }
+  }
+
+  /**
+   * Guardar mis datos y volver al perfil.
+   *
+   * Al revés que cambiar la contraseña, esto **no** cierra la sesión: el token
+   * sigue valiendo porque lo que lo invalida es `password_changed_at`, y aquí no
+   * se toca. Así que al terminar se vuelve al perfil, que es de donde se vino, y
+   * los datos nuevos ya están pintados — `actualizarMisDatos` deja `user` puesto
+   * antes de devolver.
+   */
+  const guardarMisDatos = async (cambios) => {
+    setGuardandoDatos(true)
+    setAvisoDeDatos(null)
+    try {
+      const r = await actualizarMisDatos(cambios)
+      if (!r.success) {
+        setAvisoDeDatos(r.error)
+        return
+      }
+      setEditandoDatos(false)
+    } finally {
+      setGuardandoDatos(false)
     }
   }
 
@@ -2384,6 +2439,15 @@ function App() {
                * para las recomendaciones, y por el mismo motivo.
                */
               intereses: intereses.map((x) => x.category_id),
+              /*
+               * El bloque «Comentarios» decía 0 desde que se portó la pantalla, y
+               * no era un fallo de la llamada: **no había llamada**.
+               * `PerfilAsistente` lee `usuario.comentarios` y este objeto nunca
+               * lo traía, así que el `?? []` de allí se comía el vacío en
+               * silencio. Mismo adaptador que usa la ficha del evento, para que
+               * un comentario se lea igual en los dos sitios.
+               */
+              comentarios: comentariosParaElPrototipo(misComentarios, haceCuanto),
               desde: user.created_at,
             }}
             categorias={categories}
@@ -2394,6 +2458,7 @@ function App() {
             esMio
             onAbrirEvento={(e) => { closeOverlay(); abrirFicha(e) }}
             onCambiarClave={() => setCambiandoClave(true)}
+            onEditarDatos={() => setEditandoDatos(true)}
             onCerrar={closeOverlay}
           />
         </aside>
@@ -2453,6 +2518,20 @@ function App() {
             error={avisoDeClave}
             cambiando={cambiandoLaClave}
             onCerrar={() => { setCambiandoClave(false); setAvisoDeClave(null) }}
+          />
+        </aside>
+      )}
+
+      {/* Editar los datos de la cuenta. Encima del perfil, igual que la
+          contraseña, y por lo mismo: se llega desde ahí y se vuelve ahí. */}
+      {datosVisible && capaEnCima('editandoDatos') && (
+        <aside className={claseDeFicha(datosSaliendo)} aria-label="Editar mis datos">
+          <EditarDatos
+            usuario={user}
+            onGuardar={guardarMisDatos}
+            error={avisoDeDatos}
+            guardando={guardandoDatos}
+            onCerrar={() => { setEditandoDatos(false); setAvisoDeDatos(null) }}
           />
         </aside>
       )}
