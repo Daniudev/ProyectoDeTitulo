@@ -53,13 +53,23 @@ class CommentResponse(CommentBase):
 
 # Esquema simple (sin relaciones, más rápido)
 class CommentResponseSimple(BaseModel):
+    """
+    Un comentario propio, para la lista «Comentarios» del perfil.
+
+    Lleva `event_name` y no solo `event_id` porque un comentario suelto no se
+    puede leer: «¿a qué hora abren las puertas?» sin saber de qué evento es no
+    dice nada. Con el id a secas la pantalla tendría que pedir cada evento por
+    separado —N peticiones para una lista de diez—, así que el nombre viaja con
+    la fila, resuelto en la misma consulta.
+    """
     id: int
     content: str
     event_id: int
+    event_name: str
     user_id: int
     created_at: FechaUTC
     updated_at: FechaUTCOpcional
-    
+
     class Config:
         from_attributes = True
 

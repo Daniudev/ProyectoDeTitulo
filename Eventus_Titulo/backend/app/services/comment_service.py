@@ -91,17 +91,46 @@ class CommentService:
     
     @staticmethod
     def get_comments_by_user(
-        db: Session, 
-        user_id: int, 
-        skip: int = 0, 
+        db: Session,
+        user_id: int,
+        skip: int = 0,
         limit: int = 10
-    ) -> List[Comment]:
+    ) -> List[dict]:
         """
-        Obtener comentarios de un usuario específico
+        Los comentarios de una persona, con el nombre del evento de cada uno.
+
+        Devuelve diccionarios y no filas de `Comment` porque el nombre del evento
+        no es una columna de `comments`: pegarlo al objeto del ORM funcionaría,
+        pero deja una instancia con un atributo que la tabla no tiene, y el
+        siguiente que la lea no sabrá de dónde salió. Un diccionario con la forma
+        exacta de `CommentResponseSimple` no engaña a nadie.
+
+        El `join` es interno y no externo a propósito: un evento dado de baja
+        conserva su fila —`delete_event` marca `deleted_at`, no borra— así que su
+        nombre sigue ahí y el comentario no desaparece de la lista de quien lo
+        escribió. La clave ajena impide el caso contrario.
         """
-        return db.query(Comment).filter(
-            Comment.user_id == user_id
-        ).order_by(Comment.created_at.desc()).offset(skip).limit(limit).all()
+        filas = (
+            db.query(Comment, Event.name)
+            .join(Event, Event.id == Comment.event_id)
+            .filter(Comment.user_id == user_id)
+            .order_by(Comment.created_at.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": c.id,
+                "content": c.content,
+                "event_id": c.event_id,
+                "event_name": nombre,
+                "user_id": c.user_id,
+                "created_at": c.created_at,
+                "updated_at": c.updated_at,
+            }
+            for c, nombre in filas
+        ]
     
     @staticmethod
     def get_comment_by_id(db: Session, comment_id: int, include_relations: bool = True) -> Optional[Comment]:
