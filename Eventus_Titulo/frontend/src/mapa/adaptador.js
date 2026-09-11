@@ -296,6 +296,19 @@ export function comentariosParaElPrototipo(comentarios, haceCuanto) {
       id: c.id,
       texto: c.content,
       hace: haceCuanto ? haceCuanto(enUtc(c.created_at)) : '',
+      /*
+       * A qué evento pertenece, y solo cuando el origen lo trae.
+       *
+       * Los comentarios de una ficha vienen de `/comments/event/{id}` y no lo
+       * llevan: el evento es la pantalla entera, repetir su nombre bajo cada
+       * línea sería ruido. Los del perfil vienen de `/comments/my/comments`, que
+       * sí manda `event_name`, y ahí es al revés — una pregunta suelta sin saber
+       * de qué evento es no se entiende.
+       *
+       * Queda `undefined` en el primer caso, y quien lo pinta lo omite. Un mismo
+       * adaptador para las dos procedencias, porque son el mismo dato.
+       */
+      evento: c.event_name,
       // Se guarda el id para poder saber si es el comentario de quien mira.
       user_id: c.user_id,
       autor: {
