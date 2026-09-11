@@ -3,7 +3,6 @@ import { useState } from 'react'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import { cuando } from './formato'
-import { ETIQUETAS, siguienteNivel } from './visibilidad'
 
 /**
  * El perfil de quien va a eventos. **Sirve el tuyo y el de otra persona.**
@@ -24,62 +23,44 @@ import { ETIQUETAS, siguienteNivel } from './visibilidad'
  *  - **Tu actividad**, que es tu historial —a lo que vas, lo guardado, a lo que
  *    fuiste, lo que comentaste— reunido en un sitio y desplegable, no cuatro
  *    números sueltos.
- *  - **A quién sigues y quién te sigue**, que no es actividad sino relación, y
- *    por eso va en su propia sección y no entre los bloques del historial.
  *
  * ------------------------------------------------------------------------
- * Privado salvo que tú abras algo, y ahora en tres niveles
+ * Sin reparto de visibilidad, porque no hay a quién repartirle
  * ------------------------------------------------------------------------
  *
- * Cada bloque lleva su propio ojo y **todos empiezan cerrados**. Es al revés de
- * como suelen venir las redes, y a propósito: aquí nadie tiene por qué mirarte,
- * así que el reparto por defecto es no enseñar y tú vas abriendo.
- *
- * El ojo tenía dos posiciones y tiene tres desde que se puede seguir a alguien
- * (ver `visibilidad.js`). Sin la de en medio, seguir a una persona no daría
- * nada: su perfil sería el nombre y un botón.
- *
- * El nombre no lleva ojo y **siempre se ve**. Es lo único que hace falta para
- * que un comentario tenga a alguien detrás; sin eso la conversación de un
- * evento serían frases sin autor.
+ * Cada bloque llevaba su ojo —«Solo yo», «Seguidores», «Cualquiera»— y se ha
+ * retirado: ver la nota donde vivía `Ojo`. La versión corta es que los tres
+ * niveles necesitan seguidores y no los hay, así que nadie puede llegar al
+ * perfil de otro y no había nada que repartir.
  *
  * ------------------------------------------------------------------------
  * El de otra persona
  * ------------------------------------------------------------------------
  *
- * Solo los bloques que su dueño abrió hasta donde yo llego, sin ojos y sin
- * nada de la cuenta. Y **si no abrió nada se dice**: una pantalla con un
- * nombre y un hueco se lee como algo roto, no como una decisión de quien la
- * tiene.
+ * `esMio` en falso sigue en pie y enseña menos: solo los bloques que `alcanzo`
+ * deja pasar, y nada de la cuenta. Hoy no hay forma de llegar ahí desde la app
+ * —haría falta un perfil público de asistente—, pero la pantalla ya lo
+ * distingue y quitarlo sería rehacerlo el día que exista.
  *
- * Tampoco lleva cifras de seguidores ni de seguidos. Un perfil de asistente no
+ * No lleva cifras de seguidores ni de seguidos. Un perfil de asistente no
  * compite por audiencia; el número solo invitaría a hacerlo.
  */
 
-/**
- * El ojo: hasta dónde llega un bloque. Cicla los tres niveles al pulsarlo.
+/*
+ * Aquí vivía `Ojo`: el botón que ciclaba «Solo yo» → «Seguidores» →
+ * «Cualquiera» para decidir hasta dónde llegaba cada bloque.
  *
- * Con dos posiciones bastaba `aria-pressed`; con tres no significa nada, así
- * que el estado se dice entero en la etiqueta y se anuncia adónde lleva el
- * siguiente toque.
+ * Se retira porque no decidía nada. `App.jsx` nunca pasó `onCambiarVisibilidad`
+ * ni `usuario.visible`, así que pulsarlo no hacía nada y se pintaba siempre en
+ * «Solo yo», que es el valor por defecto y no una elección de nadie. Y no era un
+ * cable suelto que hubiera que enchufar: **los tres niveles se apoyan en
+ * seguidores, y no hay seguidores** —decisión del 25 de agosto de 2026—, así que
+ * no existe la pantalla desde la que alguien pueda ver el perfil de otro. Un
+ * repartidor de audiencia sin audiencia que repartir.
+ *
+ * `visibilidad.js` se queda con sus tres niveles escritos, ya sin nadie que lo
+ * importe: si vuelven los seguidores, vuelve con ellos.
  */
-const Ojo = ({ nivel = 'yo', onCambiar, que }) => {
-  const actual = ETIQUETAS[nivel] ?? ETIQUETAS.yo
-  const proximo = ETIQUETAS[siguienteNivel(nivel)]
-
-  return (
-    <button
-      type="button"
-      className={`ev-perfil__ojo ev-perfil__ojo--${nivel}`}
-      onClick={onCambiar}
-      aria-label={`${que}: ${actual.larga.toLowerCase()}. Pulsa para cambiar a: ${proximo.larga.toLowerCase()}`}
-      title={actual.larga}
-    >
-      <i className={`bi bi-${actual.icono}`} aria-hidden="true" />
-      {actual.corta}
-    </button>
-  )
-}
 
 /**
  * Un bloque de actividad: cuántos hay, y la lista al desplegarlo.
@@ -88,7 +69,7 @@ const Ojo = ({ nivel = 'yo', onCambiar, que }) => {
  * lista dice el qué, que es de lo que sirve un historial. Plegado por defecto
  * porque son cuatro bloques y abiertos de golpe serían una pared.
  */
-const Bloque = ({ icono, titulo, elementos, nivel, onCambiar, esMio = true, children }) => {
+const Bloque = ({ icono, titulo, elementos, children }) => {
   const [abierto, setAbierto] = useState(false)
 
   return (
@@ -108,12 +89,6 @@ const Bloque = ({ icono, titulo, elementos, nivel, onCambiar, esMio = true, chil
             <i className={`bi bi-chevron-${abierto ? 'up' : 'down'}`} aria-hidden="true" />
           )}
         </button>
-        {/* El ojo es para decidir hasta dónde llega el bloque, así que solo
-            aparece cuando hay algo que decidir: en el perfil de otro no lo hay
-            —ya lo decidió su dueño— y en un bloque sin nivel tampoco. Eso
-            último es lo que deja sin ojo a las listas de seguimiento: a quién
-            sigues y quién te sigue es tuyo y no se reparte. */}
-        {esMio && nivel && <Ojo nivel={nivel} onCambiar={onCambiar} que={titulo} />}
       </div>
       {abierto && <div className="ev-perfil__plegado">{children}</div>}
     </section>
@@ -158,7 +133,6 @@ const PerfilAsistente = ({
   enRevision = false,
   onCerrar,
   onAbrirEvento,
-  onCambiarVisibilidad,
   onCambiarClave,
   onEditarDatos,
   // Es el mío. En falso esto es el perfil de otra persona, que enseña menos y
@@ -186,8 +160,6 @@ const PerfilAsistente = ({
 
   const suyas = new Set(usuario.intereses ?? [])
   const mios = categorias.filter((c) => suyas.has(c.id))
-  const ve = usuario.visible ?? {}
-  const cambiar = (que) => () => onCambiarVisibilidad?.(que)
 
   // Visitando, un bloque solo existe si su dueño lo abrió hasta aquí. En el
   // mío están todos, incluidos los que no enseño a nadie.
@@ -285,15 +257,6 @@ const PerfilAsistente = ({
           </p>
         )}
 
-        {/* El nombre es la única pieza sin elección, así que conviene decirlo:
-            una regla que no se explica se lee como un descuido. */}
-        {esMio && (
-          <p className="ev-perfil__aviso">
-            <i className="bi bi-shield-lock" aria-hidden="true" />
-            Solo tu nombre se ve siempre. Lo demás lo abres tú, y a quién.
-          </p>
-        )}
-
         {/* Un perfil con un nombre y un hueco parece roto. Se dice que está
             cerrado a propósito, y que seguir puede abrirlo: es la única pista
             de para qué sirve el botón de arriba. */}
@@ -310,9 +273,6 @@ const PerfilAsistente = ({
           <section>
             <div className="ev-perfil__bloque-fila">
               <p className="ev-perfil__bloque-titulo">{esMio ? 'Tus intereses' : 'Intereses'}</p>
-              {esMio && (
-                <Ojo nivel={ve.intereses} onCambiar={cambiar('intereses')} que="Tus intereses" />
-              )}
             </div>
             <div className="ev-perfil__intereses">
               {mios.map((c) => (
@@ -339,8 +299,8 @@ const PerfilAsistente = ({
               <p className="ev-perfil__zona">
                 <i className="bi bi-stars" aria-hidden="true" />
                 {mios.length > 0
-                  ? 'Salen solos de lo que te gusta, guardas y a lo que dices que vas.'
-                  : 'Aparecerán solos: marca me gusta, guarda eventos o di que vas a alguno.'}
+                  ? 'Tus intereses se generan con tus interacciones: me gusta, guardados y a lo que vas.'
+                  : 'Tus intereses se generan con tus interacciones: da me gusta, guarda eventos o di que vas a alguno.'}
               </p>
             )}
             {/* La zona es de la app para servirte, no de nadie más.
@@ -367,9 +327,6 @@ const PerfilAsistente = ({
             icono="check-lg"
             titulo={esMio ? 'Eventos a los que vas' : 'Eventos a los que va'}
             elementos={voyAIr.length}
-            nivel={ve.voyAIr}
-            onCambiar={cambiar('voyAIr')}
-            esMio={esMio}
           >
             {voyAIr.map((e) => (
               <FilaEvento key={e.id} evento={e} onAbrir={onAbrirEvento} />
@@ -382,9 +339,6 @@ const PerfilAsistente = ({
             icono="bookmark"
             titulo="Guardados"
             elementos={guardados.length}
-            nivel={ve.guardados}
-            onCambiar={cambiar('guardados')}
-            esMio={esMio}
           >
             {guardados.map((e) => (
               <FilaEvento key={e.id} evento={e} onAbrir={onAbrirEvento} />
@@ -397,9 +351,6 @@ const PerfilAsistente = ({
             icono="clock-history"
             titulo={esMio ? 'A los que fuiste' : 'A los que fue'}
             elementos={fui.length}
-            nivel={ve.fui}
-            onCambiar={cambiar('fui')}
-            esMio={esMio}
           >
             {fui.map((e) => (
               <FilaEvento key={e.id} evento={e} onAbrir={onAbrirEvento} apagada />
@@ -412,9 +363,6 @@ const PerfilAsistente = ({
             icono="chat"
             titulo="Comentarios"
             elementos={comentarios.length}
-            nivel={ve.comentarios}
-            onCambiar={cambiar('comentarios')}
-            esMio={esMio}
           >
             {/*
               El evento va en la meta y no en el texto: un comentario de Eventus
@@ -446,11 +394,16 @@ const PerfilAsistente = ({
           la que el catálogo de pago retira «seguidores»: una fila que solo sabe
           decir «no» no se pone.
 
-          Lo demás de esta pantalla que depende de seguidores —los niveles de
-          visibilidad de cada bloque, seguir, silenciar— **se apaga solo**: la app
-          no pasa `nivel` ni los manejadores, y sin ellos ni el ojo ni los botones
-          se dibujan. Se deja escrito así, y no borrado, porque el día que exista
-          ese backend esto vuelve pasando props y sin rediseñar nada.
+          Seguir y silenciar siguen apagándose solos: la app no pasa sus
+          manejadores y sin ellos los botones no se dibujan. Se dejan escritos, y
+          no borrados, porque el día que exista ese backend vuelven pasando props
+          y sin rediseñar nada.
+
+          Los niveles de visibilidad **sí se borraron**, y por eso no están en la
+          lista de arriba: apagarse solos era justamente el problema —el ojo se
+          pintaba igual, en «Solo yo», y no hacía nada al pulsarlo—. Un control
+          que se dibuja sin poder decidir no es una pieza esperando su backend,
+          es una promesa falsa. Ver la nota donde vivía `Ojo`.
         */}
 
         {/* La invitación a organizar **no** está aquí: vive en el menú, que es

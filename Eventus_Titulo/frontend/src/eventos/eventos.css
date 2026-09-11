@@ -1174,37 +1174,6 @@
    y se distinguen entre sí por intensidad y no por matiz: son el mismo eje
    —cuánta gente lo ve—, y dos colores distintos harían pensar en dos cosas
    distintas. */
-.ev-perfil__ojo {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: var(--ev-space-1);
-  padding: 2px var(--ev-space-2);
-  border: 1px solid var(--ev-border);
-  border-radius: var(--ev-radius-pill);
-  background: transparent;
-  color: var(--ev-text-subtle);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  transition: background var(--ev-dur-fast) var(--ev-ease),
-    border-color var(--ev-dur-fast) var(--ev-ease), color var(--ev-dur-fast) var(--ev-ease);
-}
-
-.ev-perfil__ojo--seguidores {
-  border-color: var(--ev-border-strong);
-  background: var(--ev-surface-sunken);
-  color: var(--ev-text);
-  font-weight: var(--ev-weight-semibold);
-}
-
-.ev-perfil__ojo--todos {
-  border-color: var(--ev-brand);
-  background: var(--ev-brand-subtle);
-  color: var(--ev-brand);
-  font-weight: var(--ev-weight-semibold);
-}
-
 /* ==========================================================================
    A quién sigues y quién te sigue
    ==========================================================================
