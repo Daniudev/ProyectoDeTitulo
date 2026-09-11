@@ -106,7 +106,32 @@ class UserService:
     @staticmethod
     def update_user(db: Session, user_id: int, user_update: UserUpdate) -> User:
         """
-        Actualizar datos de usuario
+        Actualizar datos de usuario: nombre, apellido, teléfono y correo.
+
+        ------------------------------------------------------------------------
+        El correo repetido era un 500, y tenía que ser un 400
+        ------------------------------------------------------------------------
+        Esto hacía `setattr` sobre cada campo enviado y confiaba en la base. Pero
+        `users.email` es único, así que poner el correo de otra cuenta terminaba
+        en `IntegrityError` al hacer commit: un **500** con un texto de SQLAlchemy
+        que no se le puede enseñar a nadie.
+
+        La diferencia importa porque son dos cosas distintas: un 500 dice «esto
+        se rompió, vuelve a intentarlo», y aquí no hay nada que reintentar — hay
+        que escribir otro correo. La comprobación se hace antes del commit y con
+        `User.id != user.id`, para que guardar sin tocar el correo no choque
+        consigo mismo.
+
+        ------------------------------------------------------------------------
+        Cambiar de correo deshace la verificación, y no es un castigo
+        ------------------------------------------------------------------------
+        `email_verified` dice «alguien demostró que abre este buzón». En cuanto el
+        buzón es otro, esa prueba ya no vale: mantener el sello sería afirmar de
+        una dirección nueva algo que nadie ha comprobado, y es exactamente así
+        como una cuenta se apropia de un correo ajeno.
+
+        Baja sola aquí y no en la ruta porque es una consecuencia del dato, no de
+        quién lo pidió: valdría igual si mañana lo cambiara un administrador.
         """
         user = UserService.get_user_by_id(db, user_id)
         if not user:
@@ -114,12 +139,28 @@ class UserService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Usuario no encontrado"
             )
-        
-        # Actualizar solo los campos que se enviaron
+
+        # Solo los campos que se enviaron: `exclude_unset` distingue «no lo mando»
+        # de «lo mando vacío», y sin eso guardar el formulario borraría el
+        # teléfono de quien no lo tocó.
         update_data = user_update.dict(exclude_unset=True)
+
+        correo = update_data.get("email")
+        if correo and correo != user.email:
+            ocupado = db.query(User).filter(
+                User.email == correo,
+                User.id != user.id,
+            ).first()
+            if ocupado:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Ese correo ya está en uso por otra cuenta"
+                )
+            user.email_verified = False
+
         for field, value in update_data.items():
             setattr(user, field, value)
-        
+
         db.commit()
         db.refresh(user)
         return user
