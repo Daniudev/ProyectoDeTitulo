@@ -106,6 +106,58 @@ services:
     command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     restart: unless-stopped
 
+  # ----------------------------------------------------------------------------
+  # El ensayo del despliegue: la imagen de producción, aquí mismo
+  # ----------------------------------------------------------------------------
+  # No arranca con `docker compose up`. Lleva perfil, así que hay que pedirlo:
+  #
+  #     docker compose --profile produccion up --build produccion
+  #
+  # Y eso es lo que se quiere: el día a día son `db` + el backend con recarga en
+  # caliente, no una imagen que hay que reconstruir para ver un cambio. Esto es
+  # para comprobar antes de subir a Azure que lo que se sube arranca — que es
+  # donde aparecen los fallos que no existen en desarrollo: una variable que
+  # nadie pasó, el build de React que no se hizo, un permiso de carpeta.
+  #
+  # Sirve la web y la API desde el mismo origen, así que se mira entero en
+  # http://localhost:8080 — la aplicación en `/` y el panel en `/admin`.
+  produccion:
+    build:
+      # El contexto es esta carpeta y no `backend/`: la imagen construye también
+      # el frontend, y para eso tiene que ver las dos mitades.
+      context: .
+      dockerfile: Dockerfile
+    container_name: eventus-produccion
+    profiles: ["produccion"]
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # En el 8080 a propósito, para poder tener el backend de desarrollo en el
+      # 8000 al mismo tiempo y comparar.
+      - "8080:8000"
+    volumes:
+      # Sin bind del código: lo que corre es lo que hay dentro de la imagen. Ese
+      # es justamente el punto de este servicio.
+      - eventus-uploads:/app/uploads
+    environment:
+      DATABASE_URL: postgresql+psycopg://eventus:eventus_local@db:5432/eventus
+      # La clave se pasa desde el entorno de quien lanza esto. En Azure es un
+      # secreto de Container Apps; aquí, una variable de la terminal:
+      #
+      #     export EVENTUS_SECRET_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(48))")
+      #
+      # Si falta, el contenedor no levanta y dice por qué: `SECRET_KEY` no tiene
+      # valor por defecto en `config.py`, a propósito. Un despliegue sin clave no
+      # debería arrancar «con una por defecto».
+      #
+      # `:-` y no `:?` aunque sea obligatoria: con `:?`, Compose falla al
+      # interpolar el archivo **entero**, así que un `docker compose up -d db`
+      # de un martes cualquiera se caería pidiendo la clave de un servicio que
+      # ni siquiera se está levantando.
+      SECRET_KEY: ${EVENTUS_SECRET_KEY:-}
+    restart: unless-stopped
+
 volumes:
   eventus-pgdata:
   # De la etapa de SQLite. Se queda declarado para no dejar huérfano el volumen
