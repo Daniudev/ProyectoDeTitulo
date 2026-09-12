@@ -6,6 +6,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Eventus: descubre y publica eventos cerca de ti." />
     <title>Eventus</title>
+    <!--
+      El tema, antes de que se pinte nada.
+
+      Va aquí y no en `main.jsx` porque los módulos van diferidos: para cuando
+      React arranca, el navegador ya pintó el fondo claro, y quien tiene el tema
+      oscuro guardado ve un fogonazo blanco en cada recarga.
+
+      Esto se perdió el 24 de agosto de 2026 al retirar `ThemeProvider`: su
+      efecto era lo único que escribía el atributo al arrancar. Desde entonces
+      `theme.js` solo lo escribía **al cambiar** el tema, así que la preferencia
+      se guardaba y no se aplicaba — refrescar la volvía al tema del sistema.
+
+      La clave y los valores son los de `src/theme.js`, que sigue siendo el
+      dueño. Si cambian allí, cambian aquí.
+    -->
+    <script>
+      try {
+        var t = localStorage.getItem('ev-theme')
+        document.documentElement.setAttribute(
+          'data-bs-theme',
+          t === 'light' || t === 'dark'
+            ? t
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'),
+        )
+      } catch (e) { /* modo privado: se queda el tema del sistema */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>
