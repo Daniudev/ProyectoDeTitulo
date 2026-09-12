@@ -210,7 +210,11 @@ def aforo_tipico(lugar: dict, azar: Azar) -> int | None:
     if "Gimnasio" in nombre or "Centro Cívico" in nombre:
         return azar.uno([400, 800])
     if "Parque" in nombre or "Plaza" in nombre:
-        return azar.uno([None, None, 400, 800, 1500])
+        # Una de cada cuatro sin declarar aforo. El plan pide ~20% en todo el
+        # dataset; con dos `None` aquí salía el 28%, y el aforo es la columna
+        # con la que el modelo deshace el confusor: cuantas más filas lo traigan,
+        # mejor se puede medir esa diferencia.
+        return azar.uno([None, 400, 800, 1500])
     return azar.uno([None, 80, 150, 400, 800])
 
 
@@ -396,7 +400,39 @@ class EventoGenerado:
     mu_verdadero: float = 0.0
 
 
-def _catalogo_para_el_dataset(config: Configuracion) -> list[dict]:
+#: Cuántos sitios de una sola vez, sin recinto con nombre, se añaden a la cola
+#: larga.
+#:
+#: El plan pide ~25 de cola larga y el catálogo portado trae 15. Los que faltan
+#: **no se inventan como lugares reales**: poner un nombre de plaza de Santiago
+#: con una coordenada aproximada mete un dato falso en un archivo que se va a
+#: mirar. Se generan como puntos sin recinto, que además es literalmente el caso
+#: que la cola larga existe para crear: *«aquí se hizo algo una vez y no hay
+#: ningún sitio con nombre»*. Es la celda ante la que el recomendador tiene que
+#: saber decir que no tiene con qué recomendar.
+#:
+#: La comuna sale del recinto conocido más cercano, así que no hace falta
+#: inventar una geografía nueva.
+CUANTOS_PUNTOS_SUELTOS = 10
+
+
+def _puntos_sin_recinto(azar: Azar, cuantos: int) -> list[dict]:
+    """Sitios de una sola vez, repartidos por la región y sin nombre propio."""
+    conocidos = [*LUGARES_HISTORICOS, *SUELTOS]
+    lats = [l["lat"] for l in conocidos]
+    lngs = [l["lng"] for l in conocidos]
+    salida = []
+    for i in range(cuantos):
+        lat = min(lats) + azar.siguiente() * (max(lats) - min(lats))
+        lng = min(lngs) + azar.siguiente() * (max(lngs) - min(lngs))
+        cerca = min(conocidos, key=lambda l: distancia_km({"lat": lat, "lng": lng}, l))
+        salida.append(
+            {"n": f"Sede vecinal {i + 1}, {_comuna(cerca['n'])}", "lat": lat, "lng": lng}
+        )
+    return salida
+
+
+def _catalogo_para_el_dataset(config: Configuracion, azar: Azar) -> list[dict]:
     """
     Los recintos con cuántos eventos hace cada uno en el periodo.
 
@@ -414,7 +450,7 @@ def _catalogo_para_el_dataset(config: Configuracion) -> list[dict]:
         l["por_ano"] for l in LUGARES_HISTORICOS if l["por_ano"] > UMBRAL_DE_SOPORTE_POBRE
     )
     # Los sueltos aportan 1-3 cada uno en todo el periodo: son la cola larga.
-    de_la_cola = len(SUELTOS) * 2
+    de_la_cola = (len(SUELTOS) + CUANTOS_PUNTOS_SUELTOS) * 2
     faltan = config.eventos_objetivo - round(sin_escalar * anios) - de_la_cola
     factor = max(1.0, faltan / (escalables * anios))
 
@@ -428,7 +464,7 @@ def _catalogo_para_el_dataset(config: Configuracion) -> list[dict]:
         catalogo.append(
             {**lugar, "cats": cats, "cuantos": max(1, round(cuantos)), "recurrente": True}
         )
-    for lugar in SUELTOS:
+    for lugar in [*SUELTOS, *_puntos_sin_recinto(azar, CUANTOS_PUNTOS_SUELTOS)]:
         catalogo.append(
             {
                 **lugar,
@@ -451,7 +487,7 @@ def generar(config: Configuracion | None = None) -> tuple[list[EventoGenerado], 
 
     organizadores = organizadores_latentes(azar)
     usuarios = generar_usuarios(azar, config.cuantos_usuarios)
-    catalogo = _catalogo_para_el_dataset(config)
+    catalogo = _catalogo_para_el_dataset(config, azar)
 
     dias = round(config.meses_de_historia * 30.44)
     primer_dia = config.fecha_final - timedelta(days=dias)

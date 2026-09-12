@@ -11,12 +11,12 @@
     "forma_de_la_gamma": 2.5,
     "meses_del_nuevo_regimen": 3
   },
-  "cuantos_eventos": 1500,
+  "cuantos_eventos": 1499,
   "cuantos_usuarios": 400,
-  "cuantas_celdas": 41,
-  "cuantos_recintos": 30,
-  "primer_evento": "2024-09-29T20:00:00",
-  "ultimo_evento": "2026-09-30T20:00:00",
+  "cuantas_celdas": 51,
+  "cuantos_recintos": 40,
+  "primer_evento": "2024-09-29T17:00:00",
+  "ultimo_evento": "2026-09-30T17:00:00",
   "inicio_del_nuevo_regimen": "2026-07-01",
-  "interes_medio": 23.091
+  "interes_medio": 19.278
 }

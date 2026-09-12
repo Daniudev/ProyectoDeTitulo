@@ -7,11 +7,14 @@ verano en julio, o cambia los pesos y deja a Vitacura con más público que
 Maipú, aquí se ve. Sin ellos, un error así solo aparecería al final, como un
 modelo que aprende una ciudad que no existe.
 """
+import statistics as st
+
 import pytest
 
 from app.ml.datos.catalogo import Azar
 from app.ml.datos.mundo import (
     CATEGORIAS,
+    CUANTOS_ORGANIZADORES_PEQUENOS,
     CUANTOS_USUARIOS,
     ESTACIONALIDAD,
     NOMBRE_DE_CATEGORIA,
@@ -97,8 +100,17 @@ def test_el_tipo_de_organizador_no_es_el_dato():
     diferir más de lo que difieren dos tipos.
     """
     orgs = organizadores_latentes(Azar(42))
-    assert len(orgs) == 8
+    # Los ocho del catálogo más la cola de colectivos pequeños.
+    assert len(orgs) == 8 + CUANTOS_ORGANIZADORES_PEQUENOS
+    assert len({o.nombre for o in orgs}) == len(orgs), "dos organizadores con el mismo nombre"
     assert all(o.calidad >= 0.5 for o in orgs)
+
+    # La cola tiene que ser claramente peor que la cabeza, que es lo que le da
+    # fuerza al confusor: si los que se quedan fuera del centro fueran igual de
+    # buenos, concentrar a los buenos en el centro no inflaría nada.
+    cabeza = [o.calidad for o in orgs[:8]]
+    cola = [o.calidad for o in orgs[8:]]
+    assert st.mean(cola) < st.mean(cabeza) * 0.75
 
     por_tipo = {}
     for o in orgs:

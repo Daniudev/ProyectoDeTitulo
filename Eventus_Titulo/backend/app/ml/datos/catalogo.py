@@ -22,8 +22,10 @@ from scripts.generador import (  # noqa: F401  (reexporta a propósito)
     CATEGORIA_DEL_PROTOTIPO,
     FRANJAS,
     LUGARES_HISTORICOS,
+    APELLIDOS_ORGANIZADORES_PEQUENOS,
     MESES,
     NOMBRES,
+    NOMBRES_ORGANIZADORES_PEQUENOS,
     ORGANIZADORES_HISTORICOS,
     SUELTOS,
     Azar,
@@ -34,6 +36,8 @@ from scripts.generador import (  # noqa: F401  (reexporta a propósito)
 
 __all__ = [
     "AFOROS",
+    "APELLIDOS_ORGANIZADORES_PEQUENOS",
+    "NOMBRES_ORGANIZADORES_PEQUENOS",
     "AJENO",
     "Azar",
     "BOLSA_DE_FRANJAS",

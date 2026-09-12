@@ -38,7 +38,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.ml.datos.catalogo import (
+    APELLIDOS_ORGANIZADORES_PEQUENOS,
     LUGARES_HISTORICOS,
+    NOMBRES_ORGANIZADORES_PEQUENOS,
     ORGANIZADORES_HISTORICOS,
     SUELTOS,
     Azar,
@@ -157,8 +159,28 @@ class OrganizadorLatente:
     calidad: float
 
 
+#: Cuántos organizadores pequeños acompañan a los ocho del histórico.
+#:
+#: El plan pide ~14 y con los ocho del catálogo se quedaba en 8. La diferencia
+#: no es de volumen, es de **variedad**: la calidad del organizador es una
+#: variable latente y con ocho valores, seis de ellos entre 1,0 y 1,4, casi no
+#: hay nada que confundir. El confusor —los buenos se concentran en el centro—
+#: solo tiene fuerza si los que se quedan fuera son claramente peores.
+#:
+#: Son colectivos y juntas de vecinos sin acreditar, que es la cola real: la
+#: ciudad tiene ocho productoras y cientos de agrupaciones. Salen del mismo
+#: catálogo que usa el seed para la suya.
+CUANTOS_ORGANIZADORES_PEQUENOS = 6
+
+
 def organizadores_latentes(azar: Azar) -> list[OrganizadorLatente]:
-    """La calidad latente de los ocho organizadores del histórico."""
+    """
+    La calidad latente de los organizadores: los ocho del histórico y la cola.
+
+    El orden importa y por eso los pequeños van después: `indice` acaba siendo
+    la columna `organizador` del CSV, y si el orden cambiara entre dos corridas
+    el mismo número señalaría a personas distintas.
+    """
     salida = []
     for indice, o in enumerate(ORGANIZADORES_HISTORICOS):
         base = BASE_POR_TIPO[o["tipo"]]
@@ -176,6 +198,31 @@ def organizadores_latentes(azar: Azar) -> list[OrganizadorLatente]:
                 # produciría ceros artificiales que se confundirían con los
                 # eventos «fracaso» que se siembran aparte y a propósito.
                 calidad=round(max(0.5, base + desvio), 4),
+            )
+        )
+
+    usados = {o.nombre for o in salida}
+    for i in range(CUANTOS_ORGANIZADORES_PEQUENOS):
+        # Sin repetir nombre. Dos organizadores distintos llamados igual no dan
+        # ningún error y ensucian cualquier tabla que agrupe por nombre, que es
+        # como se van a mirar estos datos al revisarlos.
+        nombre = ""
+        for _ in range(50):
+            nombre = (
+                f"{azar.uno(NOMBRES_ORGANIZADORES_PEQUENOS)} "
+                f"{azar.uno(APELLIDOS_ORGANIZADORES_PEQUENOS)}"
+            )
+            if nombre not in usados:
+                break
+        usados.add(nombre)
+        desvio = (azar.siguiente() * 2 - 1) * DISPERSION
+        salida.append(
+            OrganizadorLatente(
+                indice=len(ORGANIZADORES_HISTORICOS) + i,
+                nombre=nombre,
+                tipo="colectivo",
+                acreditado=False,
+                calidad=round(max(0.5, BASE_POR_TIPO["colectivo"] + desvio), 4),
             )
         )
     return salida
