@@ -74,6 +74,26 @@ class EventDocument(Base):
 
     url = Column(String(500), nullable=False)
     archivo = Column(String(255), nullable=False)
+
+    # Cuándo dejó de valer, o `NULL` si sigue vigente.
+    #
+    # ------------------------------------------------------------------------
+    # Un permiso es de un lugar y de un tramo horario, no de un evento
+    # ------------------------------------------------------------------------
+    # Si el evento se muda o se alarga, el papel adjunto **ya no cubre lo que se
+    # va a hacer**, aunque siga siendo un documento válido en sí mismo. Hasta el
+    # 11 de septiembre de 2026 nada actuaba sobre eso: el permiso viejo se quedaba
+    # pegado y `enviar_a_revision` lo contaba como bueno, así que se podía mover
+    # un evento de recinto y reentregarlo con el permiso del anterior. La única
+    # defensa era que la persona que revisa se diera cuenta — y es exactamente el
+    # caso que el generador de datos siembra como ejemplo de rechazo.
+    #
+    # Se marca en vez de borrarse por lo mismo que no se borra un evento
+    # rechazado: la traza de qué se presentó y cuándo es lo que permite entender
+    # después una decisión. Lo que cambia es que deja de contar para «hay
+    # permiso».
+    invalidado_at = Column(DateTime(timezone=True), nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     evento = relationship("Event", back_populates="documentos")

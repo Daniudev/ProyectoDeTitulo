@@ -9,7 +9,7 @@ from sqlalchemy import and_, or_, desc, asc, func
 from fastapi import HTTPException, status
 from typing import List, Optional, Tuple
 
-from app.core.time import inicio_de_hoy, utcnow
+from app.core.time import as_aware, inicio_de_hoy, utcnow
 from app.core import almacen, planes
 from app.core.planes import PLANES
 from app.models.event import (
@@ -20,6 +20,55 @@ from app.models.event_image import EventImage
 from app.models.category import Category
 from app.models.user import User
 from app.schemas.event import EventCreate, EventUpdate, EventFilters
+
+def _ventana_autorizada(fecha, fin):
+    """
+    El tramo que un permiso cubre: de la hora de inicio a la de término.
+
+    Sin hora de término, **dura lo que su día** — la misma regla que usa el mapa
+    para decidir si un evento sigue en marcha, y tiene que ser la misma: con una
+    regla en cada sitio, un evento podría estar «en marcha» para el mapa y fuera
+    de su permiso para esta comprobación. Importa de verdad porque los 369
+    eventos sembrados tienen `ends_at` en NULL.
+    """
+    inicio = as_aware(fecha)
+    if fin is not None:
+        return inicio, as_aware(fin)
+    return inicio, inicio.replace(hour=23, minute=59, second=59, microsecond=0)
+
+
+def _permiso_sigue_cubriendo(antes: dict, ahora: dict) -> bool:
+    """
+    Si el permiso presentado sigue amparando el evento después de una edición.
+
+    ------------------------------------------------------------------------
+    La regla es de dirección, no de campo
+    ------------------------------------------------------------------------
+    Lo primero que se piensa es «si cambia la fecha o la hora, a revisión». Pero
+    eso castiga por igual mover el evento a otro día y corregir que termina a las
+    22:30 en vez de a las 23:00, y esta pantalla ya tiene escrita la advertencia
+    de por qué eso es malo: si cualquier retoque saca el evento del mapa,
+    arreglar un detalle cuesta días de espera y la gente deja los errores puestos.
+
+    Así que la pregunta no es qué cambió sino **hacia dónde**: la ventana nueva
+    tiene que caber entera dentro de la que ya estaba autorizada.
+
+        Otro lugar          → no cubre, siempre
+        Otro día            → no cubre
+        Empieza antes       → no cubre (se sale por la izquierda)
+        Termina después     → no cubre (se sale por la derecha)
+        Acortar o retrasar el inicio dentro del mismo tramo → sigue cubriendo
+
+    Es de Daniel, del 11 de septiembre de 2026, y su argumento es el correcto:
+    un permiso ampara un lugar y un tramo; pedir menos de lo autorizado no
+    necesita autorizarse otra vez.
+    """
+    if (antes["location"] or "").strip() != (ahora["location"] or "").strip():
+        return False
+    i0, f0 = _ventana_autorizada(antes["date"], antes["ends_at"])
+    i1, f1 = _ventana_autorizada(ahora["date"], ahora["ends_at"])
+    return i1 >= i0 and f1 <= f0
+
 
 class EventService:
     """
@@ -420,24 +469,64 @@ class EventService:
         # mapa. Si lo hiciera, arreglar una tilde costaría dos días de espera y la
         # gente dejaría los errores puestos — que es peor para quien lee la ficha
         # que la errata.
-        antes = {"date": event.date, "location": event.location}
+        antes = {"date": event.date, "location": event.location, "ends_at": event.ends_at}
 
         update_data = event_update.dict(exclude_unset=True)
         for field, value in update_data.items():
             setattr(event, field, value)
 
-        cambio_el_permiso = (
-            event.estado == PUBLICADO
-            and (event.date != antes["date"] or event.location != antes["location"])
+        ahora = {"date": event.date, "location": event.location, "ends_at": event.ends_at}
+        se_salio_del_permiso = (
+            event.estado == PUBLICADO and not _permiso_sigue_cubriendo(antes, ahora)
         )
-        if cambio_el_permiso:
-            event.estado = EN_REVISION
-            # Vuelve a la cola como uno nuevo, así que su espera empieza de cero.
-            # Conservar la fecha de la entrega anterior lo pondría el primero de la
-            # cola y ya «fuera de plazo» sin que nadie haya tardado nada.
-            event.enviado_a_revision_at = utcnow()
-            event.revisado_at = None
-            event.motivo_rechazo = None
+        if se_salio_del_permiso:
+            """
+            El evento se movió fuera de lo que su permiso ampara.
+
+            ------------------------------------------------------------------
+            Va a `rechazado` y no a `en_revision`, y el cambio importa
+            ------------------------------------------------------------------
+            Antes iba a la cola del equipo. Pero al invalidar el papel viejo **no
+            queda nada que revisar**: mandarlo allí le daría trabajo a alguien
+            para que abriera un documento que ya sabemos que no sirve, y de paso
+            ocuparía un sitio en una cola que se mide por lo que tarda.
+
+            Quien tiene algo que hacer es el organizador, y `rechazado` es
+            exactamente el estado que se lo dice: invisible en el mapa, la fila
+            intacta con todas sus métricas, y el motivo a la vista en su pantalla.
+            No hizo falta un estado nuevo — decisión de Daniel del 11 de
+            septiembre de 2026.
+
+            `revisado_at` arranca el plazo de 15 días de `plazo_para_corregir`.
+            Al vencer no pasa nada en los datos: se queda rechazado.
+            """
+            # Los permisos vigentes dejan de contar. No se borran: ver la nota de
+            # `invalidado_at`.
+            ahora_utc = utcnow()
+            db.query(EventDocument).filter(
+                EventDocument.event_id == event.id,
+                EventDocument.invalidado_at.is_(None),
+            ).update({"invalidado_at": ahora_utc}, synchronize_session=False)
+
+            cambio_el_lugar = (antes["location"] or "").strip() != (event.location or "").strip()
+            event.estado = RECHAZADO
+            event.revisado_at = ahora_utc
+            event.enviado_a_revision_at = None
+            # Lo escribe el sistema y no una persona, así que dice exactamente qué
+            # pasó y qué hay que hacer. Un motivo genérico obligaría a adivinar
+            # cuál de los dos cambios fue.
+            event.motivo_rechazo = (
+                (
+                    "Cambiaste el lugar del evento, y el permiso que habías "
+                    "presentado era para el anterior."
+                    if cambio_el_lugar
+                    else
+                    "Cambiaste el evento a un horario que el permiso presentado no "
+                    "cubría."
+                )
+                + " Adjunta el permiso del lugar y la fecha nuevos y vuelve a "
+                "enviarlo a revisión. Mientras tanto no aparece en el mapa."
+            )
 
         # ------------------------------------------------------------------
         # Gratis y con precio a la vez no puede quedar guardado
@@ -832,8 +921,17 @@ class EventService:
                 detail="Este evento ya está en revisión. Te avisamos en cuanto se resuelva.",
             )
 
+        # Solo los vigentes. Un permiso invalidado por una edición sigue en la
+        # tabla como traza, y contarlo dejaría reentregar el evento con el papel
+        # del recinto anterior — que es justo el agujero que `invalidado_at`
+        # viene a tapar.
         cuantos = (
-            db.query(EventDocument).filter(EventDocument.event_id == event_id).count()
+            db.query(EventDocument)
+            .filter(
+                EventDocument.event_id == event_id,
+                EventDocument.invalidado_at.is_(None),
+            )
+            .count()
         )
         if cuantos == 0:
             raise HTTPException(

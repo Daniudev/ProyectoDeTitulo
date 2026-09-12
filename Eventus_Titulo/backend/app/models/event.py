@@ -50,6 +50,21 @@ RECHAZADO = "rechazado"
 
 ESTADOS = (BORRADOR, EN_REVISION, PUBLICADO, RECHAZADO)
 
+# Cuánto tiempo tiene un organizador para corregir un evento rechazado.
+#
+# ------------------------------------------------------------------------
+# Por qué 15 y no los 2-5 días hábiles de la revisión
+# ------------------------------------------------------------------------
+# No son la misma espera. El plazo de revisión lo cumple el equipo, que solo
+# tiene que abrir un archivo y decidir. Este lo cumple el organizador, y lo que
+# le pedimos casi siempre está fuera de la aplicación: un certificado de la
+# municipalidad, un contrato del recinto, la firma de una junta de vecinos. Eso
+# no se consigue en dos días.
+#
+# Decisión de Daniel del 11 de septiembre de 2026. Corridos y no hábiles, que es
+# como cuenta quien está esperando.
+DIAS_DE_GRACIA = 15
+
 # Los que **no** se ven en el mapa ni en la búsqueda. Se escribe así, por
 # exclusión, y no como «los que sí»: el día que se añada un estado nuevo, lo
 # seguro es que no sea público hasta que alguien lo decida.
@@ -271,3 +286,40 @@ class Event(Base):
     def is_deleted(self):
         """Si el organizador lo dio de baja."""
         return self.deleted_at is not None
+
+    @property
+    def plazo_para_corregir(self):
+        """
+        Hasta cuándo se puede corregir un evento rechazado. `None` si no lo está.
+
+        **Se deriva, no se guarda**, y no es solo por ahorrar una columna: en este
+        proyecto no hay tareas programadas —ni cron, ni cola de trabajos— así que
+        nada puede «vencer» solo mientras nadie mira. Un campo con el plazo
+        escrito necesitaría que alguien lo revisara para que significara algo.
+        Calculado al leer, el plazo está vencido en el momento en que lo está,
+        sin que nadie tenga que pasar por aquí.
+
+        Es la misma forma que `is_past`, y por el mismo motivo.
+        """
+        if self.estado != RECHAZADO or self.revisado_at is None:
+            return None
+        from datetime import timedelta
+        from app.core.time import as_aware
+        return as_aware(self.revisado_at) + timedelta(days=DIAS_DE_GRACIA)
+
+    @property
+    def plazo_vencido(self):
+        """
+        Si se acabó el tiempo de corregirlo.
+
+        Al vencer **no pasa nada en los datos**: el evento se queda rechazado, que
+        ya es invisible y contable. Lo decidió así Daniel, y es coherente con no
+        borrar nada — las filas de un evento rechazado siguen sirviendo al
+        análisis aunque nadie las vaya a mirar en pantalla. Lo único que cambia es
+        lo que dicen las pantallas.
+        """
+        plazo = self.plazo_para_corregir
+        if plazo is None:
+            return False
+        from app.core.time import utcnow
+        return utcnow() > plazo

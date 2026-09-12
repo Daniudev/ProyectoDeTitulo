@@ -276,6 +276,12 @@ class EventResponse(EventBase):
     motivo_rechazo: Optional[str] = None
     enviado_a_revision_at: FechaUTCOpcional = None
     revisado_at: FechaUTCOpcional = None
+    # Hasta cuándo se puede corregir un rechazado, y si ya se pasó. Derivados de
+    # `revisado_at` en el modelo, no columnas: ver `Event.plazo_para_corregir`.
+    # Viajan porque la pantalla del organizador tiene que poder decir cuánto le
+    # queda, que es lo que convierte un «no» en algo accionable.
+    plazo_para_corregir: FechaUTCOpcional = None
+    plazo_vencido: bool = False
     # Las imágenes, ordenadas. La primera es la portada, y coincide con
     # `image_url` — que se queda porque es lo que leen los eventos sembrados y
     # todo lo portado. Ver la nota de `models/event_image.py`.
@@ -329,6 +335,12 @@ class EventResponseSimple(BaseModel):
     motivo_rechazo: Optional[str] = None
     enviado_a_revision_at: FechaUTCOpcional = None
     revisado_at: FechaUTCOpcional = None
+    # Hasta cuándo se puede corregir un rechazado, y si ya se pasó. Derivados de
+    # `revisado_at` en el modelo, no columnas: ver `Event.plazo_para_corregir`.
+    # Viajan porque la pantalla del organizador tiene que poder decir cuánto le
+    # queda, que es lo que convierte un «no» en algo accionable.
+    plazo_para_corregir: FechaUTCOpcional = None
+    plazo_vencido: bool = False
     # Las imágenes, ordenadas. La primera es la portada, y coincide con
     # `image_url` — que se queda porque es lo que leen los eventos sembrados y
     # todo lo portado. Ver la nota de `models/event_image.py`.
