@@ -8,11 +8,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 import uvicorn
 
 from app.core.config import settings
 from app.core.database import engine, Base
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core import almacen
 from app.models import (  # Importar para que SQLAlchemy lo reconozca
@@ -39,12 +41,15 @@ async def lifespan(app: FastAPI):
 
 
 # Configuración de la aplicación
+# `/docs` y `/redoc` se apagan con `EXPOSE_DOCS=false`, y apagarlos es poner las
+# dos URLs en `None`: no hay una forma de «dejarlas pero protegidas». En
+# desarrollo siguen encendidas, que es donde se usan de verdad.
 app = FastAPI(
     title="Eventus-NG API",
     description="API REST para el sistema de gestión de eventos Eventus-NG v2.0",
-    version="2.0.0",
-    docs_url="/docs",  # Swagger UI
-    redoc_url="/redoc",  # ReDoc
+    version=settings.APP_VERSION,
+    docs_url="/docs" if settings.EXPOSE_DOCS else None,
+    redoc_url="/redoc" if settings.EXPOSE_DOCS else None,
     lifespan=lifespan,
 )
 
@@ -91,17 +96,24 @@ app.include_router(rutas_analytics.router)
 
 
 # Endpoint de prueba - Tu primer endpoint! 🎉
-@app.get("/")
-async def root():
-    """
-    Endpoint raíz - Prueba básica de funcionamiento
-    """
-    return {
-        "message": "¡Bienvenido a Eventus-NG v2.0 API! 🎪",
-        "status": "✅ API funcionando correctamente",
-        "version": "2.0.0",
-        "docs": "/docs"
-    }
+#
+# Solo cuando el backend **no** sirve el frontend. Si lo sirve, la raíz es la
+# aplicación de React y no un saludo en JSON: quien escribe la dirección a secas
+# quiere la web, y esta ruta está registrada antes que el montaje del build, así
+# que le ganaría.
+if not settings.SERVE_FRONTEND:
+
+    @app.get("/")
+    async def root():
+        """
+        Endpoint raíz - Prueba básica de funcionamiento
+        """
+        return {
+            "message": "¡Bienvenido a Eventus-NG v2.0 API! 🎪",
+            "status": "✅ API funcionando correctamente",
+            "version": settings.APP_VERSION,
+            "docs": "/docs" if settings.EXPOSE_DOCS else None,
+        }
 
 # Endpoint de salud del sistema
 @app.get("/health")
@@ -112,7 +124,43 @@ async def health_check():
     return {
         "status": "healthy",
         "service": "eventus-ng-api",
-        "version": "2.0.0"
+        "version": settings.APP_VERSION,
+    }
+
+
+@app.get("/health/ready")
+async def readiness_check():
+    """
+    Si la aplicación puede **atender**, que no es lo mismo que estar viva.
+
+    `/health` contesta con el proceso en pie aunque la base esté caída, así que
+    como sonda de arranque miente: el orquestador manda tráfico a una réplica
+    que va a contestar 500 a todo. Esta hace la consulta más barata que existe
+    —`SELECT 1`— y con eso comprueba lo único que puede fallar y no se ve:
+    que haya conexión y que el pool entregue una.
+
+    Contesta **503** cuando no la hay, que es el código que un balanceador
+    entiende como «a esta no le mandes nada todavía». Y no dice por qué falló
+    hacia fuera: el mensaje de una excepción de base de datos lleva el servidor,
+    el puerto y el usuario. Eso va al log, donde lo lee quien despliega.
+    """
+    try:
+        with engine.connect() as conexion:
+            conexion.execute(text("SELECT 1"))
+    except Exception:
+        # Sin `raise ... from` ni traza hacia fuera: el detalle, al log.
+        import logging
+
+        logging.getLogger("eventus").exception("La base no responde a /health/ready")
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not ready", "database": "unreachable"},
+        )
+
+    return {
+        "status": "ready",
+        "database": "ok",
+        "version": settings.APP_VERSION,
     }
 
 # Endpoint de información de la API
@@ -123,7 +171,7 @@ async def api_info():
     """
     return {
         "api_name": "Eventus-NG API",
-        "version": "2.0.0",
+        "version": settings.APP_VERSION,
         "framework": "FastAPI",
         "python_version": "3.14+",
         "features": [
@@ -176,6 +224,64 @@ async def not_found_handler(request, exc):
         }
     )
     
+# ------------------------------------------------------------------------------
+# El frontend servido por el backend (`SERVE_FRONTEND=true`)
+#
+# En desarrollo son dos procesos y dos puertos: Vite en el 5173 con su recarga en
+# caliente, uvicorn en el 8000. La imagen de producción despliega **una sola
+# cosa**, y entonces el build de React lo sirve este mismo proceso. Eso vale
+# más de lo que parece: mismo origen, así que no hay CORS que configurar ni
+# `VITE_API_BASE` que apuntar a ningún sitio, y por tanto no hay una tercera
+# combinación de URLs que pueda estar mal.
+#
+# Va **al final**, después de los routers, y el orden es la única razón de que
+# funcione: FastAPI prueba las rutas en el orden en que se registraron, así que
+# `/api/...`, `/health` y `/uploads` ganan, y solo lo que no coincide con nada
+# llega hasta aquí.
+# ------------------------------------------------------------------------------
+if settings.SERVE_FRONTEND:
+
+    # Las rutas que son del servidor y nunca de la aplicación de React. Si una de
+    # estas no existe, la respuesta correcta es un 404 de la API —no la página—,
+    # porque quien la pidió es código, no una persona mirando.
+    RUTAS_DEL_SERVIDOR = ("api", "uploads", "health", "docs", "redoc", "openapi.json")
+
+    class SpaEstatica(StaticFiles):
+        """
+        Los archivos del build, con la página como último recurso.
+
+        Una aplicación de React con rutas propias necesita esto. Quien entra
+        directo a `/eventos/14` —o simplemente recarga estando ahí— pide al
+        servidor un archivo que no existe: la ruta la resuelve el navegador
+        después de cargar la aplicación, no el disco. Servido tal cual, un
+        `StaticFiles` normal contesta 404 y **recargar rompe la web**, que es de
+        los fallos que solo aparecen una vez desplegado.
+
+        Así que cuando el archivo no está se devuelve `index.html` y el
+        enrutador del cliente hace el resto. Lo que no se hace es devolverlo para
+        todo: las rutas del servidor conservan su 404 de verdad.
+        """
+
+        async def get_response(self, path: str, scope):
+            try:
+                return await super().get_response(path, scope)
+            except StarletteHTTPException as exc:
+                if exc.status_code != 404:
+                    raise
+                if path.split("/", 1)[0] in RUTAS_DEL_SERVIDOR:
+                    raise
+                return await super().get_response("index.html", scope)
+
+    # `check_dir=False` por lo mismo que en `/uploads`: si alguien enciende la
+    # variable sin haber construido el frontend, es mejor una API en pie y sin
+    # web que ninguna de las dos.
+    app.mount(
+        "/",
+        SpaEstatica(directory=settings.FRONTEND_DIST, html=True, check_dir=False),
+        name="frontend",
+    )
+
+
 if __name__ == "__main__":
     # Para ejecutar directamente con python main.py
     uvicorn.run(
