@@ -23,24 +23,23 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# `requirements.txt` se copia solo, antes del código, y no es un detalle de
-# estilo: Docker cachea por capa, y si copiara todo de una vez, cambiar una línea
-# de un endpoint invalidaría la capa del `pip install` y reinstalaría las 13
-# dependencias en cada build. Así el `pip install` solo se repite cuando cambian
+# El archivo de dependencias se copia solo, antes del código, y no es un detalle
+# de estilo: Docker cachea por capa, y si copiara todo de una vez, cambiar una
+# línea de un endpoint invalidaría la capa del `pip install` y reinstalaría los
+# 45 paquetes en cada build. Así el `pip install` solo se repite cuando cambian
 # de verdad las dependencias.
-COPY requirements.txt .
+COPY requirements.lock.txt .
 
-# ⚠️ Las versiones no están fijadas (`>=` en todo, hallazgo H5).
+# El **lock**, no `requirements.txt` — es el arreglo de H5.
 #
-# Esto significa que este `pip install` puede resolver versiones distintas a las
-# del venv de desarrollo, y por tanto que el contenedor y la máquina no corren
-# exactamente el mismo software. Hoy funciona; el día que no funcione va a costar
-# horas averiguar por qué.
+# Con `>=` en todo, dos `pip install` del mismo archivo en dos días distintos
+# instalan software distinto, así que el contenedor y la máquina de desarrollo
+# podían no estar corriendo lo mismo sin que nada lo avisara. El lock fija las 45
+# versiones que están probadas.
 #
-# Se arregla en la semana 6 con un `requirements.lock.txt` generado con
-# `pip freeze`. Queda anotado aquí y no solo en el checkpoint, porque este es el
-# archivo que lo va a sufrir.
-RUN pip install --no-cache-dir -r requirements.txt
+# `requirements.txt` sigue siendo el archivo que se edita; el lock se regenera
+# desde él (las instrucciones están en su cabecera).
+RUN pip install --no-cache-dir -r requirements.lock.txt
 
 COPY . .
 

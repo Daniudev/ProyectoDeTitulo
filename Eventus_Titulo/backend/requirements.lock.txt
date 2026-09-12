@@ -1,0 +1,75 @@
+# Versiones exactas — las que corren hoy y las que instala la imagen (H5)
+#
+# `requirements.txt` sigue siendo el archivo que se edita: dice **qué** necesita
+# el backend y con qué mínimo. Este dice **cuál** de todas las versiones posibles
+# es la que está probada, y es el que usa el `Dockerfile`.
+#
+# Por qué hacen falta los dos
+# ---------------------------
+# Con `>=` en todo, dos `pip install` del mismo archivo en dos días distintos
+# instalan software distinto. Mientras funciona no se nota; el día que una
+# versión nueva cambie un comportamiento, el fallo aparece en la imagen y no en
+# la máquina de desarrollo, y no hay forma de saber si es el código o es una
+# dependencia que se movió sola.
+#
+# Estas 45 son el cierre completo de las 14 dependencias declaradas: las
+# directas y todo lo que ellas arrastran, resuelto contra el `venv_linux` que
+# corre el proyecto. Alembic **no** está, y es a propósito: quedó instalado en
+# el venv de alguna prueba vieja, pero la decisión B del plan es crear las
+# tablas con `create_all`, así que no entra en la imagen.
+#
+# Para regenerarlo, cuando cambie `requirements.txt`
+# --------------------------------------------------
+#   1. Instala el cambio en `venv_linux` y comprueba que el proyecto sigue en pie
+#   2. Vuelve a resolver el cierre y pega el resultado bajo esta cabecera
+#
+# `pip freeze` a secas **no** sirve para esto: escupe todo lo que haya instalado
+# en el venv, incluida la basura de pruebas viejas.
+#
+# Python 3.14 — la misma versión menor que el venv y que `python:3.14-slim`.
+
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.14.2
+bcrypt==5.0.0
+certifi==2026.7.22
+cffi==2.1.1
+click==8.4.2
+cryptography==50.0.0
+dnspython==2.8.0
+ecdsa==0.19.2
+email-validator==2.3.0
+fastapi==0.141.1
+greenlet==3.5.5
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.8.0
+httpx==0.28.1
+idna==3.19
+iniconfig==2.3.0
+packaging==26.3
+pluggy==1.6.0
+psycopg==3.3.5
+psycopg-binary==3.3.5
+pyasn1==0.6.4
+pycparser==3.0
+pydantic==2.13.4
+pydantic_core==2.46.4
+pydantic-settings==2.15.0
+Pygments==2.21.0
+pytest==9.1.1
+pytest-asyncio==1.4.0
+python-dotenv==1.2.3
+python-jose==3.5.0
+python-multipart==0.0.32
+PyYAML==6.0.3
+rsa==4.9.1
+six==1.17.0
+SQLAlchemy==2.0.52
+starlette==1.6.0
+typing_extensions==4.16.0
+typing-inspection==0.4.4
+uvicorn==0.52.4
+uvloop==0.22.1
+watchfiles==1.2.0
+websockets==17.0.1
