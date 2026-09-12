@@ -235,6 +235,24 @@ class Event(Base):
     # se los llevaba por delante. Un borrado real sigue siendo posible desde un
     # script o una limpieza administrativa; lo que ya no ocurre es que pase sin
     # querer al pulsar un botón.
+    # ------------------------------------------------------------------
+    # Sembrado por el generador del recomendador, no publicado por nadie
+    # ------------------------------------------------------------------
+    # Los 1.500 eventos del dataset sintético viven en su propia base, así que
+    # esta columna puede parecer redundante. No lo es, y lo que compra es una
+    # frase en pantalla: *«esta recomendación está alimentada con 1.412 eventos
+    # sembrados y 6 reales»*.
+    #
+    # Sin la marca, esa frase no se puede escribir, y sin esa frase la pantalla
+    # presenta como historia de la ciudad algo que en su mayoría se generó. Decir
+    # con qué está alimentada una recomendación **es parte de la recomendación**:
+    # un organizador que ve «6 reales» sabe cuánto fiarse, y uno que no lo ve
+    # tiene que confiar a ciegas.
+    #
+    # Indexada porque `_consulta_base` la filtra en todas las consultas públicas,
+    # que son casi todas.
+    es_sintetico = Column(Boolean, nullable=False, default=False, index=True)
+
     deleted_at = Column(DateTime(timezone=True), nullable=True, index=True)
     
     # Relaciones con otros modelos

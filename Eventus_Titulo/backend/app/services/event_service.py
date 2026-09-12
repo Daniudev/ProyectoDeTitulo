@@ -181,6 +181,7 @@ class EventService:
         db: Session,
         incluir_borrados: bool = False,
         incluir_no_publicados: bool = False,
+        incluir_sinteticos: bool = False,
     ):
         """
         Consulta base de eventos, y el único sitio donde se decide qué es visible.
@@ -192,6 +193,10 @@ class EventService:
         ------------------------------------------------------------------
         Dos filtros, y el segundo es nuevo
         ------------------------------------------------------------------
+        `es_sintetico` es el tercero: los eventos que sembró el generador del
+        recomendador no ocurrieron y no son de nadie, así que no salen en el mapa
+        ni en «mis eventos». Solo los pide el pipeline de ML.
+
         `deleted_at` es el borrado suave. `estado` es la revisión: **solo
         `publicado` sale en el mapa y en la búsqueda**, porque un evento sin el
         permiso de su recinto aprobado no puede anunciarse — alguien iría, no
@@ -213,6 +218,12 @@ class EventService:
             consulta = consulta.filter(Event.deleted_at.is_(None))
         if not incluir_no_publicados:
             consulta = consulta.filter(Event.estado == PUBLICADO)
+        if not incluir_sinteticos:
+            # Los eventos del generador no son de nadie y no ocurrieron. Se
+            # excluyen aquí y no en cada endpoint por el mismo motivo que los
+            # otros dos filtros: para que no se puedan olvidar. El único que los
+            # quiere es el pipeline del recomendador, que los pide a propósito.
+            consulta = consulta.filter(Event.es_sintetico.is_(False))
         return consulta
 
     @staticmethod
