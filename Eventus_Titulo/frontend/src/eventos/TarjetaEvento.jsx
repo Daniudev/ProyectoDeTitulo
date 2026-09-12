@@ -383,8 +383,15 @@ export const DetalleEvento = ({
           {evento.location}
           {cantidadProximos > 0 && (
             <button type="button" className="ev-proximos" onClick={() => onProximos?.(evento)}>
+              {/* «Más eventos aquí» y no «Próximos eventos». Lo cazó Daniel
+                  recorriendo la app: el rótulo largo y en segundo renglón se leía
+                  como un título más de la ficha, no como algo que se pulsa, y
+                  «próximos» no decía **dónde** — que es todo el sentido de esto,
+                  porque cuelga de la dirección y habla del recinto. Con «aquí»
+                  cabe en el mismo renglón que «Cómo llegar», y las dos se leen
+                  como lo que son: dos cosas que hacer con este lugar. */}
               <i className="bi bi-calendar3" aria-hidden="true" />
-              Próximos eventos
+              Más eventos aquí
               <span className="ev-proximos__cuenta">{cantidadProximos}</span>
             </button>
           )}
