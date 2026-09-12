@@ -129,16 +129,60 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  // Cargar usuario del localStorage al iniciar
+  /*
+   * Recuperar la sesión al arrancar, y **volver a preguntar quién es**.
+   *
+   * ------------------------------------------------------------------------
+   * La copia de `localStorage` se queda vieja, y no da la cara
+   * ------------------------------------------------------------------------
+   * Antes esto solo leía la copia guardada. Funciona para seguir con la sesión
+   * abierta, y falla en todo lo que cambia **desde fuera de este navegador**:
+   *
+   *   - Un administrador acredita a un organizador → su app sigue enseñando
+   *     «Solicitud en revisión» hasta que cierre sesión y vuelva a entrar.
+   *   - Un administrador le pone el plan Productora → la pantalla de Planes
+   *     sigue marcando «El tuyo» sobre Gratis.
+   *
+   * Las dos son de la demo, no hipótesis: son justo lo que hace el panel del
+   * equipo. Y no se notan como un fallo, se notan como que la app «va con
+   * retraso», que es peor de diagnosticar.
+   *
+   * Así que se pinta lo guardado —para que no haya parpadeo ni pantalla en
+   * blanco— y en paralelo se pregunta a `/users/me`. Si el servidor dice otra
+   * cosa, gana el servidor. Si la petición falla, se sigue con la copia: quedarse
+   * sin sesión por un corte de red sería peor que ir un momento desactualizado.
+   *
+   * El 401 no hay que tratarlo aquí: `authenticatedFetch` ya cierra la sesión y
+   * avisa cuando el token dejó de valer.
+   */
   useEffect(() => {
     const savedToken = localStorage.getItem('token')
     const savedUser = localStorage.getItem('user')
-    
-    if (savedToken && savedUser) {
-      setToken(savedToken)
+
+    if (!savedToken || !savedUser) {
+      setLoading(false)
+      return undefined
+    }
+
+    setToken(savedToken)
+    try {
       setUser(JSON.parse(savedUser))
+    } catch {
+      // Una copia corrupta no puede dejar la app sin arrancar.
+      localStorage.removeItem('user')
     }
     setLoading(false)
+
+    let vivo = true
+    fetch(`${API_BASE}/users/me`, { headers: { Authorization: `Bearer ${savedToken}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((fresco) => {
+        if (!vivo || !fresco) return
+        setUser(fresco)
+        localStorage.setItem('user', JSON.stringify(fresco))
+      })
+      .catch(() => { /* sin red: se sigue con la copia guardada */ })
+    return () => { vivo = false }
   }, [])
 
   // Función de login

@@ -306,11 +306,61 @@ class UserResponse(UserBase):
     organization_website: Optional[str] = None
     documents_verified: bool
     is_admin: bool = False
+    # El plan comercial de la cuenta, y hasta cuándo si es de suscripción.
+    #
+    # ------------------------------------------------------------------------
+    # Faltaban, y era el eslabón que dejaba la pantalla mintiendo
+    # ------------------------------------------------------------------------
+    # `User.plan` existe desde el 23 de agosto de 2026, el servidor decide con él
+    # —`comprobar_cupo`, `limite_de_imagenes`, el 402 de `promocionar`— y la
+    # pantalla de Planes tiene un distintivo «El tuyo» para señalar el que toca.
+    # Pero este esquema nunca lo devolvió, así que el cliente leía `undefined` y
+    # caía en su valor por defecto: **una cuenta Productora veía el sello «El
+    # tuyo» sobre el plan Gratis** mientras el servidor la trataba como
+    # Productora. Lo cazó Daniel recorriendo la app el 11 de septiembre de 2026,
+    # notando que la pantalla decía una cosa y el comportamiento otra.
+    #
+    # Es el mismo patrón de todo lo demás de esa sesión: construido en el
+    # servidor, sin puerta en el cliente.
+    #
+    # Se puede exponer aquí sin más porque `UserResponse` ya no viaja en ninguna
+    # respuesta pública —para eso está `UsuarioPublico`, ver su nota— y todas las
+    # rutas que lo usan son la propia cuenta o de administración.
+    plan: str = "gratis"
+    plan_hasta: FechaUTCOpcional = None
+    # El rechazo de la solicitud de organizador, si lo hubo. Es lo que convierte
+    # la tarjeta «Solicitud en revisión» del menú en el canal por el que se
+    # entera la persona rechazada — ver la nota del modelo.
+    acreditacion_rechazada_at: FechaUTCOpcional = None
+    acreditacion_motivo_rechazo: Optional[str] = None
     created_at: FechaUTC
     full_name: str
-    
+
     class Config:
         from_attributes = True  # Para trabajar con modelos SQLAlchemy
+
+class RechazoDeAcreditacion(BaseModel):
+    """
+    Decir que no a una solicitud de organizador.
+
+    **El motivo es obligatorio y con un mínimo de largo**, igual que al rechazar
+    un evento. No es burocracia: lo que se entrega no es la negativa, es lo que
+    hay que corregir para volver a intentarlo. Un «no» de tres letras obliga a
+    adivinar, y quien adivina vuelve a mandar exactamente lo mismo.
+    """
+    motivo: str = Field(
+        ...,
+        min_length=15,
+        max_length=500,
+        description="Qué falta o qué está mal, en palabras que la persona pueda corregir",
+    )
+
+    @validator("motivo")
+    def no_solo_espacios(cls, v):
+        if not v.strip():
+            raise ValueError("El motivo no puede estar en blanco")
+        return v.strip()
+
 
 # Esquema para token JWT
 class Token(BaseModel):
