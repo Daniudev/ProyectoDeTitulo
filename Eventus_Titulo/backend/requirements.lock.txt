@@ -12,11 +12,16 @@
 # la máquina de desarrollo, y no hay forma de saber si es el código o es una
 # dependencia que se movió sola.
 #
-# Estas 45 son el cierre completo de las 14 dependencias declaradas: las
+# Estas 52 son el cierre completo de las 16 dependencias declaradas: las
 # directas y todo lo que ellas arrastran, resuelto contra el `venv_linux` que
 # corre el proyecto. Alembic **no** está, y es a propósito: quedó instalado en
 # el venv de alguna prueba vieja, pero la decisión B del plan es crear las
 # tablas con `create_all`, así que no entra en la imagen.
+#
+# Desde la semana 9 entran numpy y scikit-learn, y con ellos scipy y joblib,
+# que son sus dependencias. Son ~200 MB de la imagen final y no hay forma de
+# evitarlo: el modelo es scikit-learn. Lo que sí se evitó es pandas, que
+# habría sumado otros ~80 MB para leer un CSV de 1.500 filas.
 #
 # Para regenerarlo, cuando cambie `requirements.txt`
 # --------------------------------------------------
@@ -35,6 +40,7 @@ bcrypt==5.0.0
 certifi==2026.7.22
 cffi==2.1.1
 click==8.4.2
+cloudpickle==3.1.2
 cryptography==50.0.0
 dnspython==2.8.0
 ecdsa==0.19.2
@@ -47,6 +53,9 @@ httptools==0.8.0
 httpx==0.28.1
 idna==3.19
 iniconfig==2.3.0
+joblib==1.6.0
+narwhals==2.26.0
+numpy==2.5.3
 packaging==26.3
 pluggy==1.6.0
 psycopg==3.3.5
@@ -64,9 +73,12 @@ python-jose==3.5.0
 python-multipart==0.0.32
 PyYAML==6.0.3
 rsa==4.9.1
+scikit-learn==1.9.1
+scipy==1.18.1
 six==1.17.0
 SQLAlchemy==2.0.52
 starlette==1.6.0
+threadpoolctl==3.6.0
 typing_extensions==4.16.0
 typing-inspection==0.4.4
 uvicorn==0.52.4

@@ -22,6 +22,17 @@ pydantic-settings>=2.6.0
 python-dotenv>=1.0.0
 email-validator>=2.1.0
 
+# Machine Learning (semanas 9-11)
+#
+# Sin pandas, y es una decisión: el dataset son 1.500 filas y el módulo `csv` de
+# la biblioteca estándar las lee de sobra. Pandas añadiría ~80 MB a la imagen
+# para no hacer nada que no se pueda hacer con un diccionario.
+#
+# scipy no se pide directamente: entra porque scikit-learn lo necesita. Se deja
+# anotado para que nadie lo tome por basura al leer el lock.
+numpy>=2.0
+scikit-learn>=1.6
+
 # Testing
 pytest>=8.0.0
 pytest-asyncio>=0.24.0
