@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "hash_de_configuracion": "9313ee3bc501174d",
+  "configuracion": {
+    "semilla": 42,
+    "fecha_final": "2026-09-30",
+    "meses_de_historia": 24,
+    "eventos_objetivo": 1500,
+    "cuantos_usuarios": 400,
+    "proporcion_de_fracasos": 0.1,
+    "forma_de_la_gamma": 2.5,
+    "meses_del_nuevo_regimen": 3
+  },
+  "cuantos_eventos": 1500,
+  "cuantos_usuarios": 400,
+  "cuantas_celdas": 41,
+  "cuantos_recintos": 30,
+  "primer_evento": "2024-09-29T20:00:00",
+  "ultimo_evento": "2026-09-30T20:00:00",
+  "inicio_del_nuevo_regimen": "2026-07-01",
+  "interes_medio": 23.091
+}
