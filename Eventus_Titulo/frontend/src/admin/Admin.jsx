@@ -329,6 +329,9 @@ const Pulso = ({ pulso }) => (
           <div
             className={`ad-pulso__caja${enciende ? ' ad-pulso__caja--aviso' : ''}`}
             key={p.clave}
+            /* La procedencia técnica, para quien programa y solo si la busca.
+               Ver la nota de `cargarPulso`: lo que se lee en la caja es `de`. */
+            title={p.fuente}
           >
             <strong>{noContado ? '—' : p.valor.toLocaleString('es-CL')}</strong>
             <span className="ad-pulso__titulo">{p.titulo}</span>
@@ -358,11 +361,21 @@ const Pulso = ({ pulso }) => (
  * que le dice al organizador qué corregir. Lo que se corrige a ciegas se vuelve a
  * entregar igual, y entonces la cola recibe dos veces el mismo evento.
  */
-const MotivoDeRechazo = ({ onCancelar, onConfirmar, ocupado }) => {
+const MotivoDeRechazo = ({
+  onCancelar,
+  onConfirmar,
+  ocupado,
+  // Los tres son para reusarlo en las solicitudes de organizador, que piden lo
+  // mismo con otro mínimo y otras palabras. Los valores por defecto son los del
+  // rechazo de un evento, que es de donde salió.
+  etiqueta = 'Motivo del rechazo',
+  ayuda = 'Qué falta o qué no corresponde, para que se pueda corregir y volver a entregar.',
+  minimo = 10,
+}) => {
   const [motivo, setMotivo] = useState('')
   const limpio = motivo.trim()
   // El mismo mínimo que pide el servicio. Un «no» de tres letras no es un motivo.
-  const puede = limpio.length >= 10 && !ocupado
+  const puede = limpio.length >= minimo && !ocupado
 
   return (
     <form
@@ -373,19 +386,21 @@ const MotivoDeRechazo = ({ onCancelar, onConfirmar, ocupado }) => {
       }}
     >
       <label className="ad-campo">
-        <span>Motivo del rechazo</span>
+        <span>{etiqueta}</span>
         <textarea
           rows={3}
           value={motivo}
           maxLength={500}
           autoFocus
-          placeholder="Qué falta o qué no corresponde, para que se pueda corregir y volver a entregar."
+          placeholder={ayuda}
           onChange={(e) => setMotivo(e.target.value)}
         />
       </label>
       <p className="ad-fila__meta">
         Lo lee el organizador tal cual. {limpio.length}/500
-        {limpio.length > 0 && limpio.length < 10 && ' · hacen falta al menos 10 caracteres'}
+        {limpio.length > 0 &&
+          limpio.length < minimo &&
+          ` · hacen falta al menos ${minimo} caracteres`}
       </p>
       <div className="ad-fila__acciones">
         <Button variant="ghost" size="sm" onClick={onCancelar} type="button">
@@ -541,7 +556,75 @@ const EventosEnRevision = ({ cola, onPublicar, onRechazar, ocupado }) => {
 
 /* -------------------------------------------------------------- solicitudes */
 
-const Solicitudes = ({ cola, onAcreditar, ocupado }) => (
+/**
+ * Una solicitud de organizador, con sus dos salidas.
+ *
+ * Rechazar existe desde el 11 de septiembre de 2026. Lo que lo desbloqueó no fue
+ * el backend sino una decisión de producto de Daniel: **la tarjeta que ya dice
+ * «Solicitud en revisión» en el menú de esa persona es el canal por el que se
+ * entera**. Sin eso hacía falta correo y una bandeja de avisos, y ninguna de las
+ * dos está en el alcance; con eso, rechazar es escribir el motivo.
+ */
+const FilaDeSolicitud = ({ u, onAcreditar, onRechazar, ocupado }) => {
+  const [rechazando, setRechazando] = useState(false)
+
+  return (
+    <article className="ad-fila">
+      <div className="ad-fila__cuerpo">
+        <p className="ad-fila__titulo">
+          {u.organization_name || u.full_name || u.username}
+          {u.organization_type && <Badge variant="neutral">{u.organization_type}</Badge>}
+        </p>
+        <p className="ad-fila__meta">
+          {u.email} · cuenta creada {haceCuanto(enUtc(u.created_at))}
+        </p>
+        {u.organization_description && (
+          <p className="ad-fila__texto">«{u.organization_description}»</p>
+        )}
+        {u.organization_website && (
+          <p className="ad-fila__meta">
+            <a href={u.organization_website} target="_blank" rel="noreferrer">
+              {u.organization_website}
+            </a>
+          </p>
+        )}
+      </div>
+      {rechazando ? (
+        <MotivoDeRechazo
+          ocupado={ocupado === u.id}
+          etiqueta="Por qué no se aprueba"
+          ayuda="Qué falta o qué no se pudo comprobar. Lo lee tal cual en su menú, y es lo que va a corregir."
+          minimo={15}
+          onCancelar={() => setRechazando(false)}
+          onConfirmar={(motivo) => onRechazar(u.id, motivo).then(() => setRechazando(false))}
+        />
+      ) : (
+        <div className="ad-fila__acciones">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="x-lg"
+            disabled={ocupado === u.id}
+            onClick={() => setRechazando(true)}
+          >
+            Rechazar
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            icon="patch-check"
+            disabled={ocupado === u.id}
+            onClick={() => onAcreditar(u.id)}
+          >
+            {ocupado === u.id ? 'Acreditando…' : 'Acreditar'}
+          </Button>
+        </div>
+      )}
+    </article>
+  )
+}
+
+const Solicitudes = ({ cola, onAcreditar, onRechazar, ocupado }) => (
   <>
     <p className="ad-seccion__intro">
       Cuentas que pidieron ser organizador. Ser organizador es{' '}
@@ -560,58 +643,34 @@ const Solicitudes = ({ cola, onAcreditar, ocupado }) => (
     ) : (
       <div className="ad-lista">
         {cola.map((u) => (
-          <article className="ad-fila" key={u.id}>
-            <div className="ad-fila__cuerpo">
-              <p className="ad-fila__titulo">
-                {u.organization_name || u.full_name || u.username}
-                {u.organization_type && <Badge variant="neutral">{u.organization_type}</Badge>}
-              </p>
-              <p className="ad-fila__meta">
-                {u.email} · cuenta creada {haceCuanto(enUtc(u.created_at))}
-              </p>
-              {u.organization_description && (
-                <p className="ad-fila__texto">«{u.organization_description}»</p>
-              )}
-              {u.organization_website && (
-                <p className="ad-fila__meta">
-                  <a href={u.organization_website} target="_blank" rel="noreferrer">
-                    {u.organization_website}
-                  </a>
-                </p>
-              )}
-            </div>
-            <div className="ad-fila__acciones">
-              <Button
-                variant="primary"
-                size="sm"
-                icon="patch-check"
-                disabled={ocupado === u.id}
-                onClick={() => onAcreditar(u.id)}
-              >
-                {ocupado === u.id ? 'Acreditando…' : 'Acreditar'}
-              </Button>
-            </div>
-          </article>
+          <FilaDeSolicitud
+            key={u.id}
+            u={u}
+            onAcreditar={onAcreditar}
+            onRechazar={onRechazar}
+            ocupado={ocupado}
+          />
         ))}
       </div>
     )}
 
     {/*
-      El prototipo tenía aquí un botón de «Rechazar» y nosotros no lo ponemos, porque
-      **no hay nada detrás**: el backend sabe acreditar y sabe revocar, y no tiene
-      forma de dejar constancia de una solicitud rechazada. Un botón que solo quita la
-      fila de la pantalla haría creer que la persona fue avisada, y no lo sería: su
-      cuenta seguiría exactamente igual, esperando.
+      Rechazar dejó de ser una promesa vacía el 11 de septiembre de 2026. Antes
+      aquí había una nota diciendo por qué no existía el botón: el servidor sabía
+      acreditar y revocar, no registrar un rechazo, así que un botón habría hecho
+      creer que la persona fue avisada sin avisarla.
 
-      Cuando exista, hará falta decidir dos cosas que son de producto y no de código:
-      qué se le dice a quien fue rechazado, y si puede volver a solicitarlo.
+      Lo que faltaba no era el endpoint, era **dónde se entera**. La tarjeta del
+      menú resolvió eso, y con ella las dos preguntas de producto que esta nota
+      dejaba abiertas quedan contestadas: se le dice el motivo tal cual, y sí
+      puede volver a solicitarlo — al reenviar el formulario, la solicitud vuelve
+      a esta cola.
     */}
     <p className="ad__limite">
-      <strong>Rechazar una solicitud todavía no existe.</strong> El servidor sabe
-      acreditar y revocar, pero no registrar un rechazo, así que un botón aquí solo
-      quitaría la fila y dejaría a esa cuenta esperando sin enterarse. Mientras tanto:
-      una solicitud que no corresponde se deja sin acreditar, y una acreditación que
-      hay que retirar se revoca desde la ficha del organizador.
+      <strong>Un rechazo se le dice a la persona.</strong> El motivo aparece en su
+      menú, donde antes leía «Solicitud en revisión», y desde ahí puede corregir y
+      volver a enviarla: entonces reaparece en esta cola. Retirar una acreditación
+      que ya se dio es otra cosa y se hace con revocar.
     </p>
   </>
 )
@@ -620,6 +679,11 @@ const Solicitudes = ({ cola, onAcreditar, ocupado }) => (
 
 /** Una fila de la bandeja. Sirve para las dos colas, que se pintan igual. */
 const FilaDeTicket = ({ t, evento, onResolver, onReabrir, ocupado }) => {
+  // Escribir cómo se resolvió antes de cerrarlo. Va desplegado en la fila y no
+  // en un diálogo por lo mismo que el motivo del rechazo: hay que poder leer el
+  // ticket mientras se escribe la respuesta.
+  const [resolviendo, setResolviendo] = useState(false)
+  const [nota, setNota] = useState('')
   const tipo = tipoDe(t.ticket_type)
   const estado = estadoDe(t)
   const dias = diasEsperando(t)
@@ -677,6 +741,58 @@ const FilaDeTicket = ({ t, evento, onResolver, onReabrir, ocupado }) => {
         )}
       </div>
 
+      {/*
+        Cómo se resolvió, cuando ya está cerrado. Es la traza: seis meses después
+        nadie recuerda qué se hizo con esto, y «resuelto» a secas no lo dice.
+        Los cerrados antes de que esto existiera no la tienen y no pasa nada — se
+        omite la línea en vez de escribir un hueco.
+      */}
+      {t.resolved && t.resolucion && (
+        <p className="ad-fila__resolucion">
+          <i className="bi bi-check2-circle" aria-hidden="true" />
+          <span>{t.resolucion}</span>
+        </p>
+      )}
+
+      {resolviendo ? (
+        <form
+          className="ad-fila__motivo"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!enCurso) {
+              onResolver(t.id, nota.trim() || null).then(() => {
+                setResolviendo(false)
+                setNota('')
+              })
+            }
+          }}
+        >
+          <label className="ad-campo">
+            <span>Cómo se resolvió</span>
+            <textarea
+              rows={2}
+              value={nota}
+              maxLength={2000}
+              autoFocus
+              placeholder="Qué se hizo. Es la traza que queda, no un mensaje para quien lo escribió."
+              onChange={(e) => setNota(e.target.value)}
+            />
+          </label>
+          <div className="ad-fila__acciones">
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              onClick={() => setResolviendo(false)}
+            >
+              Cancelar
+            </Button>
+            <Button variant="primary" size="sm" icon="check-lg" disabled={enCurso} type="submit">
+              {enCurso ? 'Resolviendo…' : 'Cerrar el ticket'}
+            </Button>
+          </div>
+        </form>
+      ) : (
       <div className="ad-fila__acciones">
         {t.resolved ? (
           /*
@@ -701,12 +817,13 @@ const FilaDeTicket = ({ t, evento, onResolver, onReabrir, ocupado }) => {
             size="sm"
             icon="check-lg"
             disabled={enCurso}
-            onClick={() => onResolver(t.id)}
+            onClick={() => setResolviendo(true)}
           >
-            {enCurso ? 'Resolviendo…' : 'Resolver'}
+            Resolver
           </Button>
         )}
       </div>
+      )}
     </article>
   )
 }
@@ -986,6 +1103,9 @@ const Admin = () => {
                   cola={solicitudes}
                   ocupado={ocupado}
                   onAcreditar={(id) => conFila(id, () => api.acreditar(authenticatedFetch, id))}
+                  onRechazar={(id, motivo) =>
+                    conFila(id, () => api.rechazarAcreditacion(authenticatedFetch, id, motivo))
+                  }
                 />
               )}
               {seccion === 'soporte' && (
@@ -993,8 +1113,8 @@ const Admin = () => {
                   tickets={tickets}
                   eventos={eventosDeTickets}
                   ocupado={ocupado}
-                  onResolver={(id) =>
-                    conFila(id, () => api.resolverTicket(authenticatedFetch, id))
+                  onResolver={(id, resolucion) =>
+                    conFila(id, () => api.resolverTicket(authenticatedFetch, id, resolucion))
                   }
                   onReabrir={(id) => conFila(id, () => api.reabrirTicket(authenticatedFetch, id))}
                 />

@@ -17,7 +17,7 @@
  *     EN_REVISION  →  GET  /api/events/pendientes          (require_admin)
  *                     POST /api/events/{id}/resolver       {aprobado, motivo}
  *     SOLICITUDES  →  GET  /api/users/organizadores/pendientes
- *                     POST /api/users/{id}/acreditar
+ *                     POST /api/users/{id}/acreditar · /rechazar-acreditacion
  *                     POST /api/users/{id}/revocar-acreditacion
  *     TICKETS      →  GET  /api/support/admin/
  *                     POST /api/support/{id}/resolve · /reabrir
@@ -102,6 +102,22 @@ export const cargarSolicitudes = (af) =>
 export const acreditar = (af, id) =>
   json(af(`${API_BASE}/users/${id}/acreditar`, { method: 'POST' }), 'acreditar al organizador')
 
+/**
+ * Rechazar una solicitud de organizador, con el motivo escrito.
+ *
+ * El motivo no es un extra: es lo único que le llega a esa persona, en la
+ * tarjeta que su menú ya le enseña. El servidor exige 15 caracteres por lo
+ * mismo.
+ */
+export const rechazarAcreditacion = (af, id, motivo) =>
+  json(
+    af(`${API_BASE}/users/${id}/rechazar-acreditacion`, {
+      method: 'POST',
+      body: JSON.stringify({ motivo }),
+    }),
+    'rechazar la solicitud',
+  )
+
 export const revocar = (af, id) =>
   json(
     af(`${API_BASE}/users/${id}/revocar-acreditacion`, { method: 'POST' }),
@@ -148,8 +164,22 @@ export const abrirTicketDeAcceso = (contacto, descripcion) =>
     'abrir el ticket de acceso',
   )
 
-export const resolverTicket = (af, id) =>
-  json(af(`${API_BASE}/support/${id}/resolve`, { method: 'POST' }), 'resolver el ticket')
+/**
+ * Cerrar un ticket diciendo **cómo** se resolvió.
+ *
+ * «Resuelto» a secas dice que alguien lo miró, no qué hizo. La nota es la traza
+ * que queda de lo que ha ido pasando en la aplicación, que es para lo que se
+ * abre esta bandeja meses después. No es la respuesta a quien lo escribió: eso
+ * sigue sin existir.
+ */
+export const resolverTicket = (af, id, resolucion = null) =>
+  json(
+    af(`${API_BASE}/support/${id}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolucion }),
+    }),
+    'resolver el ticket',
+  )
 
 export const reabrirTicket = (af, id) =>
   json(af(`${API_BASE}/support/${id}/reabrir`, { method: 'POST' }), 'reabrir el ticket')
@@ -197,6 +227,22 @@ export async function cargarEventosDeTickets(af, tickets) {
  * cero, y la diferencia importa: cero organizadores sin verificar es una buena noticia,
  * y no saber cuántos hay es una carencia del panel.
  */
+/**
+ * El pulso: las cifras de la portada del panel, cada una con su procedencia.
+ *
+ * ------------------------------------------------------------------------
+ * `de` es para quien mira, `fuente` para quien programa
+ * ------------------------------------------------------------------------
+ * Las dos dicen de dónde sale el número, y la pantalla enseña **solo la
+ * primera**. Antes solo existía `fuente` y se pintaba tal cual, así que un
+ * administrador leía «GET /api/events/pendientes · el largo de la cola» debajo
+ * de una cifra. Lo cazó Daniel recorriendo el panel el 11 de septiembre de 2026.
+ *
+ * La intención era buena y se conserva: una cifra sin procedencia no se puede
+ * auditar el día que alguien la discuta. Lo que estaba mal era el idioma — quien
+ * entra aquí administra eventos, no consume una API. `fuente` sigue existiendo y
+ * viaja en el `title` de la caja, que es donde la busca quien la necesita.
+ */
 export async function cargarPulso(af, { enRevision, solicitudes }) {
   // Las dos peticiones a la vez: son independientes y ninguna depende de la otra.
   const [eventos, soporte] = await Promise.all([
@@ -211,40 +257,46 @@ export async function cargarPulso(af, { enRevision, solicitudes }) {
       clave: 'eventos',
       titulo: 'Eventos publicados',
       valor: eventos?.total_events ?? null,
-      de: 'GET /api/events/stats · total_events',
+      de: 'Todos los eventos vivos del catálogo',
+      fuente: 'GET /api/events/stats · total_events',
     },
     {
       clave: 'proximos',
       titulo: 'Próximos',
       valor: eventos?.upcoming_events ?? null,
-      de: 'GET /api/events/stats · upcoming_events',
+      de: 'Los que todavía no han ocurrido',
+      fuente: 'GET /api/events/stats · upcoming_events',
     },
     {
       clave: 'enRevision',
       titulo: 'Esperando revisión',
       valor: enRevision,
-      de: 'GET /api/events/pendientes · el largo de la cola',
+      de: 'El largo de la cola de la pestaña Eventos',
+      fuente: 'GET /api/events/pendientes · el largo de la cola',
       aviso: true,
     },
     {
       clave: 'solicitudes',
       titulo: 'Organizadores sin acreditar',
       valor: solicitudes,
-      de: 'GET /api/users/organizadores/pendientes',
+      de: 'Las solicitudes de la pestaña Solicitudes',
+      fuente: 'GET /api/users/organizadores/pendientes',
       aviso: true,
     },
     {
       clave: 'ticketsAbiertos',
       titulo: 'Tickets abiertos',
       valor: soporte?.open_tickets ?? null,
-      de: 'GET /api/support/stats/overview · open_tickets',
+      de: 'Los tickets de la bandeja que siguen sin resolver',
+      fuente: 'GET /api/support/stats/overview · open_tickets',
       aviso: true,
     },
     {
       clave: 'ticketsTotal',
       titulo: 'Tickets en total',
       valor: soporte?.total_tickets ?? null,
-      de: 'GET /api/support/stats/overview · total_tickets',
+      de: 'Todos los tickets, resueltos incluidos',
+      fuente: 'GET /api/support/stats/overview · total_tickets',
     },
     /*
      * Las dos que el prototipo tenía y **nosotros no podemos contar**. Van con
@@ -256,13 +308,15 @@ export async function cargarPulso(af, { enRevision, solicitudes }) {
       clave: 'organizadores',
       titulo: 'Organizadores',
       valor: null,
-      de: 'no hay GET /api/users/ — solo se puede contar la cola de pendientes',
+      de: 'No se cuenta: no hay listado de cuentas, solo la cola de pendientes',
+      fuente: 'no hay GET /api/users/',
     },
     {
       clave: 'sinCoordenada',
       titulo: 'Eventos sin punto en el mapa',
       valor: null,
-      de: 'haría falta traer el catálogo entero para contarlos',
+      de: 'No se cuenta: habría que traer el catálogo entero',
+      fuente: 'sin endpoint de conteo por coordenada',
     },
   ]
 }

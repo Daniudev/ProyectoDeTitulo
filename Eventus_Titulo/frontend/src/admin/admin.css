@@ -271,6 +271,29 @@
   color: var(--ev-text-muted);
 }
 
+/* Cómo se resolvió un ticket. Va en verde y con su marca porque es un desenlace,
+   no un dato más de la fila: leyendo la bandeja hay que poder distinguir de un
+   vistazo lo que se cerró y se explicó de lo que solo se cerró. */
+.ad-fila__resolucion {
+  display: flex;
+  gap: var(--ev-space-2);
+  margin: var(--ev-space-2) 0 0;
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-left: 2px solid var(--ev-success);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-success-subtle);
+  max-width: 70ch;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text);
+}
+
+.ad-fila__resolucion > .bi {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ev-success);
+}
+
 .ad-fila__doc {
   display: flex;
   align-items: center;
