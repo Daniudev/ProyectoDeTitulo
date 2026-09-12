@@ -23,7 +23,14 @@ if settings.is_sqlite:
     db_path = settings.DATABASE_URL.split("sqlite:///", 1)[-1]
     Path(db_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
 
-engine = create_engine(settings.DATABASE_URL, connect_args=connect_args)
+# `echo=SQL_ECHO` imprime cada consulta que sale hacia el motor. Apagado por
+# defecto: sirve para averiguar de dónde salen 400 consultas en una pantalla, y
+# dejarlo puesto en un servidor llena el log con los valores de cada una.
+engine = create_engine(
+    settings.DATABASE_URL,
+    connect_args=connect_args,
+    echo=settings.SQL_ECHO,
+)
 
 
 if settings.is_sqlite:
