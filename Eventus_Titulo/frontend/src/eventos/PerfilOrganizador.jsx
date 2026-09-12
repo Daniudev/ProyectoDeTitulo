@@ -240,14 +240,21 @@ const PerfilOrganizador = ({
             <strong>{organizador.events_count}</strong>
             <span>eventos publicados</span>
           </div>
-          {/* Aquí la cifra sí va, al revés que en el perfil de una persona:
-              quien mira está decidiendo si le confía su sábado, y cuánta gente
-              le sigue es parte de esa respuesta. El cero se dice con palabras
-              y no con un «0»: es como empieza todo el mundo. */}
-          <div className={`ev-perfil__cifra${organizador.seguidores ? '' : ' ev-perfil__cifra--vacia'}`}>
-            <strong>{organizador.seguidores ? organizador.seguidores.toLocaleString('es-CL') : '—'}</strong>
-            <span>{organizador.seguidores ? 'personas le siguen' : 'sin seguidores todavía'}</span>
-          </div>
+          {/*
+            Aquí había una cifra de seguidores, y decía «— · sin seguidores
+            todavía» a todo el mundo, siempre. «Todavía» promete que algún día
+            habrá, y **los seguidores no van desde el 25 de agosto de 2026**: no
+            hay tabla, ni endpoints, ni forma de seguir a nadie.
+
+            Es la tercera de la misma familia que se retira hoy, con el mismo
+            criterio que el ojo de visibilidad y la cámara del avatar: una fila
+            que solo sabe decir «no» no se pone, y una que además dice «todavía»
+            está prometiendo.
+
+            Si vuelven los seguidores, vuelve aquí: el argumento a favor era
+            bueno —quien mira decide si le confía su sábado, y cuánta gente le
+            sigue es parte de esa respuesta— y sigue siéndolo.
+          */}
           {nota?.verificadas?.nota ? (
             <div className="ev-perfil__cifra ev-perfil__cifra--ancha">
               <strong>
@@ -257,9 +264,20 @@ const PerfilOrganizador = ({
               {/* Las dos cifras separadas y dicho cuál es cuál: mezclarlas
                   escondería lo único que importa, que es si quien puntuó
                   estuvo ahí. */}
+              {/*
+                `nota.todas` es opcional y hay que tratarlo como tal: la app pasa
+                hoy solo `verificadas`, así que `nota.todas.cuantas` era un
+                TypeError en pleno render y React tiraba el árbol entero — el
+                perfil público del organizador salía **en blanco**. Es el mismo
+                fallo que `usuario.zona.comuna` en el perfil de la persona, y por
+                el mismo motivo: un renglón escrito para un dato que nadie manda.
+
+                `undefined > n` es falso, así que la comparación con `?.` basta y
+                la segunda cifra aparece sola el día que llegue.
+              */}
               <span>
                 {nota.verificadas.cuantas} de quienes asistieron
-                {nota.todas.cuantas > nota.verificadas.cuantas &&
+                {nota.todas?.cuantas > nota.verificadas.cuantas &&
                   ` · ${nota.todas.cuantas} en total`}
               </span>
             </div>
