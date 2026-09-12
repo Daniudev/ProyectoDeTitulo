@@ -75,6 +75,20 @@ class SupportTicket(Base):
     # referencia sigue apuntando a algo.
     event_id = Column(Integer, ForeignKey("events.id"), nullable=True, index=True)
     resolved = Column(Boolean, default=False)
+
+    # Cómo se resolvió, en palabras de quien lo cerró.
+    #
+    # «Resuelto» a secas es media respuesta: dice que alguien lo miró y no qué
+    # hizo. Con esto la bandeja deja de ser una lista de casillas y pasa a ser
+    # una traza de lo que ha ido pasando en la aplicación — que es para lo que un
+    # equipo abre el panel seis meses después, cuando el mismo problema vuelve.
+    #
+    # No es lo mismo que responderle a quien lo escribió. Eso sigue sin existir y
+    # sigue anotado: esto es la nota interna, no el mensaje de vuelta. Se
+    # distinguen porque el día que haya respuesta al usuario habrá que decidir
+    # qué se le enseña, y una nota escrita para el equipo no siempre lo es.
+    resolucion = Column(Text, nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     resolved_at = Column(DateTime(timezone=True), nullable=True)
     

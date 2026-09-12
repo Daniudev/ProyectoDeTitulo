@@ -133,15 +133,30 @@ class SupportTicketService:
         return ticket
     
     @staticmethod
-    def resolve_ticket(db: Session, ticket_id: int) -> Optional[SupportTicket]:
-        """Resolver un ticket (admin función)"""
+    def resolve_ticket(
+        db: Session, ticket_id: int, resolucion: Optional[str] = None
+    ) -> Optional[SupportTicket]:
+        """
+        Resolver un ticket, diciendo **cómo** se resolvió.
+
+        La nota es opcional en el esquema y no en la práctica: la pantalla la
+        pide. Se deja opcional aquí para que los tickets que ya estaban resueltos
+        antes de que esto existiera sigan siendo válidos, no para invitar a
+        cerrar sin explicar.
+
+        Si se resuelve sin nota, la que hubiera **no se borra**: un ticket que se
+        reabre y se vuelve a cerrar sin escribir nada conserva lo último que se
+        supo de él, que es más útil que un hueco.
+        """
         ticket = db.query(SupportTicket).filter(SupportTicket.id == ticket_id).first()
         if not ticket:
             return None
-            
+
         ticket.resolved = True
         ticket.resolved_at = utcnow()
-        
+        if resolucion and resolucion.strip():
+            ticket.resolucion = resolucion.strip()
+
         db.commit()
         db.refresh(ticket)
         return ticket

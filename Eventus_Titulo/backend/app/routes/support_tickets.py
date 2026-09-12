@@ -12,6 +12,7 @@ from app.schemas.support_ticket import (
     TicketTypeEnum,
     TicketPriorityEnum,
     TicketDeAcceso,
+    ResolucionDelTicket,
 )
 from app.services.support_ticket_service import SupportTicketService
 from typing import Optional
@@ -209,13 +210,20 @@ def update_support_ticket(
 @router.post("/{ticket_id}/resolve", response_model=SupportTicketResponse)
 def resolve_support_ticket(
     ticket_id: int = Path(..., ge=1, description="ID del ticket"),
+    datos: ResolucionDelTicket = ResolucionDelTicket(),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Marcar un ticket como resuelto (solo administradores)"""
+    """
+    Marcar un ticket como resuelto, diciendo cómo (solo administradores).
+
+    El cuerpo tiene valor por defecto para que la llamada sin él siga siendo
+    válida: los tickets cerrados antes de que existiera la nota no dejan de
+    estarlo, y una ruta que empieza a exigir un campo rompe a quien ya la usaba.
+    """
     if not current_user.is_admin:
         raise HTTPException(status_code=403, detail="Acceso restringido a administradores")
-    ticket = SupportTicketService.resolve_ticket(db, ticket_id)
+    ticket = SupportTicketService.resolve_ticket(db, ticket_id, datos.resolucion)
     
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket no encontrado")

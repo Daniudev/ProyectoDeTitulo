@@ -81,6 +81,9 @@ class SupportTicketResponse(SupportTicketBase):
     user_id: Optional[int] = None
     contacto: Optional[str] = None
     resolved: bool
+    # Cómo se resolvió, en palabras de quien lo cerró. Ver la nota del modelo:
+    # es la traza interna, no la respuesta a quien lo escribió.
+    resolucion: Optional[str] = None
     created_at: FechaUTC
     resolved_at: FechaUTCOpcional
     
@@ -90,6 +93,19 @@ class SupportTicketResponse(SupportTicketBase):
 
     class Config:
         from_attributes = True
+
+class ResolucionDelTicket(BaseModel):
+    """
+    Lo que se escribe al cerrar un ticket.
+
+    Opcional en el esquema para no invalidar la ruta tal como existía, y **la
+    pantalla la pide igual**. «Resuelto» a secas dice que alguien lo miró, no qué
+    hizo, y seis meses después la diferencia es todo lo que queda.
+    """
+    resolucion: Optional[str] = Field(
+        None, max_length=2000, description="Qué se hizo para resolverlo"
+    )
+
 
 class SupportTicketListResponse(BaseModel):
     """Schema para listar tickets con paginación"""
