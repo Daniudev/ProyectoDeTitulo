@@ -2586,7 +2586,17 @@ function App() {
         Los dos bloques de texto —lo que preguntaron antes y lo que dijeron
         después— llegan ya extraídos desde `abrirEvaluacion`. La pantalla pinta.
       */}
-      {evaluacionVisible && capaEnCima('evaluacionVisible') && (
+      {/*
+        `'evaluando'` y no `'evaluacionVisible'`: el nombre tiene que ser el que
+        está registrado en `ORDEN_DE_LAS_CAPAS`, no el de la variable que lo
+        alimenta. Con el nombre equivocado esto fallaba **dos veces a la vez**:
+        `capaEnCima` no acertaba nunca, así que la evaluación no se pintaba —
+        pantalla en blanco—, y como `evaluando` sí estaba puesto, el reparto lo
+        daba por la capa de encima y **escondía todas las demás**. La app se
+        quedaba muerta hasta recargar, porque lo único que limpia `evaluando`
+        son los botones de la pantalla que no llegaba a dibujarse.
+      */}
+      {evaluacionVisible && capaEnCima('evaluando') && (
         <aside className={claseDeFicha(evaluacionSaliendo)} aria-label={`Cómo fue ${evaluacionVisible.evento.name}`}>
           {evaluacionVisible.cargando ? (
             <Cargando />
