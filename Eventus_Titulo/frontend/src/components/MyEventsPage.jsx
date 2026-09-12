@@ -6,6 +6,7 @@ import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
+import { diaLargo } from '../eventos/formato'
 import { cuando, yaPaso } from '../eventos'
 import { paraElMapa } from '../mapa/adaptador'
 import Modal from '../ui/Modal'
@@ -17,9 +18,29 @@ import Modal from '../ui/Modal'
  * distintivo. Un distintivo en las filas que están bien deja de significar nada;
  * el que importa es el que se sale de lo normal.
  */
+/*
+ * El nombre que se lee, que no es el nombre del estado.
+ *
+ * ------------------------------------------------------------------------
+ * «Rechazado» decía algo que a veces no era cierto
+ * ------------------------------------------------------------------------
+ * Desde el 11 de septiembre de 2026 un evento publicado cae a `rechazado` solo
+ * con **editarlo**, si el cambio lo saca de lo que su permiso amparaba: otro
+ * lugar, otro día, empezar antes o terminar más tarde. Es exacto —dejó de estar
+ * autorizado— y suena a que alguien te dijo que no, cuando fue consecuencia de
+ * tu propia edición. Lo señaló Daniel y decidió el rótulo.
+ *
+ * «Sin permiso vigente» sirve para los dos casos y no miente en ninguno: lo
+ * rechazó una persona, o se salió de lo autorizado. **Por qué** lo dice el
+ * motivo, que va justo al lado.
+ *
+ * `borrador` cambia por lo mismo. Dejó de ser un sitio donde viven eventos —el
+ * formulario crea, sube y entrega de una vez— así que ver uno significa que algo
+ * se rompió a mitad, y «Borrador» lo presenta como si fuera normal.
+ */
 const ESTADOS = {
   borrador: {
-    titulo: 'Borrador',
+    titulo: 'Sin terminar',
     variante: 'neutral',
     icono: 'file-earmark',
   },
@@ -29,7 +50,7 @@ const ESTADOS = {
     icono: 'hourglass-split',
   },
   rechazado: {
-    titulo: 'Rechazado',
+    titulo: 'Sin permiso vigente',
     variante: 'danger',
     icono: 'x-circle',
   },
@@ -257,6 +278,19 @@ const MyEventsPage = ({
                               <span className="ev-perfil__evento-meta">
                                 <i className="bi bi-exclamation-circle" aria-hidden="true" />{' '}
                                 {event.motivo_rechazo}
+                                {/* Cuánto queda para corregirlo. Un «no» sin fecha
+                                    no dice si corre prisa, y son 15 días corridos
+                                    porque conseguir un permiso no se hace en dos.
+                                    Vencido se dice también: seguir enseñando una
+                                    fecha pasada como si fuera plazo sería peor. */}
+                                {event.plazo_para_corregir && (
+                                  <>
+                                    {' · '}
+                                    {event.plazo_vencido
+                                      ? 'se acabó el plazo para corregirlo'
+                                      : `tienes hasta el ${diaLargo(event.plazo_para_corregir)}`}
+                                  </>
+                                )}
                               </span>
                             )}
                           </span>
