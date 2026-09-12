@@ -70,6 +70,7 @@ const MenuLateral = ({
   onGuardados,
   onSoporte,
   onPanel,
+  onPerfilOrganizador,
   onPlanes,
   onCrearEvento,
   onMisEventos,
@@ -84,10 +85,16 @@ const MenuLateral = ({
    * hay nada que decir — no un distintivo gris que diga «Asistente», porque eso
    * no es una condición que nadie haya ganado.
    */
+  // El motivo del rechazo, si la solicitud fue rechazada. Es lo que convierte
+  // la tarjeta de abajo en el aviso: ver su nota.
+  const rechazo = usuario?.acreditacion_motivo_rechazo
+
   const distintivo = esOrganizador
     ? { texto: 'Organizador', variante: 'brand', icono: 'patch-check-fill' }
     : enRevision
-      ? { texto: 'En revisión', variante: 'warning', icono: 'hourglass-split' }
+      ? rechazo
+        ? { texto: 'No aprobada', variante: 'danger', icono: 'x-octagon-fill' }
+        : { texto: 'En revisión', variante: 'warning', icono: 'hourglass-split' }
       : null
 
   const nombre =
@@ -134,6 +141,15 @@ const MenuLateral = ({
      * averiguarlo.
      */
     ['speedometer2', 'Panel', onPanel],
+    /*
+     * El perfil público, pegado al panel y no al final.
+     *
+     * Estaba escondido dentro del panel, en una tarjeta del escaparate, y desde
+     * ahí no se descubre: hay que entrar a otra cosa para encontrarlo. Y es la
+     * pantalla que contesta «¿cómo me ven?», que va junto a «¿cómo me va?» —
+     * las dos son de mirar, y las tres de abajo son de hacer.
+     */
+    ['person-badge', 'Perfil de organizador', onPerfilOrganizador],
     ['plus-circle', 'Crear evento', onCrearEvento],
     ['calendar-check', 'Mis eventos', onMisEventos],
     /*
@@ -294,15 +310,53 @@ const MenuLateral = ({
                   el mismo criterio que en la ficha sin cuenta, donde tampoco se
                   ponen botones que se ven y no responden. Lo único que quiere
                   saber quien espera es que su solicitud no se perdió. */}
-              <div className="va__menu-aviso">
-                <p className="va__menu-aviso-titulo">
-                  <i className="bi bi-hourglass-split" aria-hidden="true" />
-                  Solicitud en revisión
-                </p>
-                <p className="va__menu-aviso-texto">
-                  Te avisamos en cuanto esté aprobada y puedas publicar.
-                </p>
-              </div>
+              {/*
+                Esta tarjeta es **el canal**, y por eso tiene dos caras.
+
+                Rechazar una solicitud no existía en el servidor, y el argumento
+                para no construirlo era que avisar necesitaría correo y una
+                bandeja de notificaciones dentro de la app. La salida es de Daniel
+                (11 sep 2026): quien espera ya mira aquí, así que aquí es donde
+                tiene que enterarse de que no fue aprobada. Un buzón para un solo
+                mensaje no necesita ser un buzón.
+
+                El motivo se enseña entero y sin recortar: es lo que hay que
+                corregir para volver a intentarlo, y resumirlo obliga a adivinar.
+              */}
+              {rechazo ? (
+                <div className="va__menu-aviso va__menu-aviso--mal">
+                  <p className="va__menu-aviso-titulo">
+                    <i className="bi bi-x-octagon-fill" aria-hidden="true" />
+                    Tu solicitud no fue aprobada
+                  </p>
+                  <p className="va__menu-aviso-texto">{rechazo}</p>
+                  {onQuieroOrganizar && (
+                    <button
+                      type="button"
+                      className="va__menu-aviso-accion"
+                      tabIndex={abierto ? 0 : -1}
+                      onClick={onQuieroOrganizar}
+                    >
+                      Corregir y volver a enviarla
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="va__menu-aviso">
+                  <p className="va__menu-aviso-titulo">
+                    <i className="bi bi-hourglass-split" aria-hidden="true" />
+                    Solicitud en revisión
+                  </p>
+                  {/* El plazo, y no «te avisamos» a secas. Quien espera sin saber
+                      cuánto no sabe si tiene que preocuparse; con una cifra sí.
+                      Son los mismos 2 a 5 días hábiles que el panel del equipo
+                      usa para marcar una solicitud fuera de plazo. */}
+                  <p className="va__menu-aviso-texto">
+                    Te respondemos entre <strong>2 y 5 días hábiles</strong>. Te avisamos
+                    aquí en cuanto esté aprobada y puedas publicar.
+                  </p>
+                </div>
+              )}
             </>
           )}
 

@@ -589,11 +589,45 @@ svg.va__buscador-marca[role='status'] {
   color: var(--ev-brand);
 }
 
+/* La tercera cara de la misma tarjeta: la solicitud que no fue aprobada. Tira
+   del color de peligro porque es lo único del menú que pide una corrección, y
+   porque tiene que distinguirse de un vistazo del acuse de que sigue en cola:
+   son dos noticias muy distintas en el mismo sitio. */
+.va__menu-aviso--mal {
+  border-color: var(--ev-danger-subtle);
+  background: var(--ev-danger-subtle);
+}
+
+.va__menu-aviso--mal .va__menu-aviso-titulo {
+  color: var(--ev-danger);
+}
+
 .va__menu-aviso-texto {
   margin: 0;
   font-size: var(--ev-text-xs);
   line-height: 1.45;
   color: var(--ev-text-muted);
+}
+
+/* El motivo se lee entero, así que el texto de esta tarjeta no se recorta ni se
+   apaga tanto: es lo que hay que corregir. */
+.va__menu-aviso--mal .va__menu-aviso-texto {
+  color: var(--ev-text);
+}
+
+/* «Corregir y volver a enviarla». Enlace y no botón sólido: la acción principal
+   del menú es navegar, y un botón de color aquí competiría con la invitación a
+   organizar que ocupa este mismo hueco en el otro estado. */
+.va__menu-aviso-accion {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ev-danger);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* La despedida del diálogo de salida. Sin margen porque el cuerpo del modal ya
