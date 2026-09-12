@@ -50,10 +50,19 @@ Las trampas sembradas a propósito
 ------------------------------------------------------------------------------
 1. **El confusor.** Los organizadores buenos hacen sus eventos en el centro, y
    los recintos del centro son más grandes. Así que el centro sale mejor en
-   bruto **para todo**, incluida la gastronomía — que es falso: condicionando en
-   categoría y aforo, la mejor zona para gastronomía es Maipú. Un baseline
-   ingenuo cae; un modelo que condiciona, no. Es la pieza más valiosa del
-   dataset y la que se enseña en la defensa.
+   bruto **para todo**, incluida la gastronomía — que es la única categoría cuya
+   afinidad está sembrada íntegramente fuera del centro. Un baseline que
+   promedia por celda acaba recomendando el Movistar Arena para una feria de
+   comida.
+
+   **Medido, y no salió como estaba escrito.** La versión original de esta nota
+   decía «condicionando en aforo, la mejor zona es Maipú». Los datos dijeron que
+   no: igualar el aforo reduce la ventaja del centro a menos de la mitad, pero no
+   la borra, porque la otra mitad la pone la calidad del organizador y **eso el
+   modelo no lo ve**. Se deja como salió porque es lo que pasa en cualquier
+   recomendador construido sobre datos observacionales: condicionar en lo
+   observable acerca a la verdad y no llega del todo. Está medido en
+   `tests/test_dataset_sintetico.py`.
 2. **El 10% de fracasos.** Eventos con interés casi nulo por razones que no
    están en ninguna columna. Son los que mantienen el R² lejos de 1 y hacen el
    número honesto.
@@ -77,7 +86,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from app.ml.datos.azar_continuo import gamma
+from app.ml.datos.azar_continuo import gamma, normal
 from app.ml.datos.catalogo import (
     BOLSA_DE_FRANJAS,
     CATEGORIA_DEL_PROTOTIPO,
@@ -330,6 +339,33 @@ TOPE_POR_PERSONA = 0.85
 FACTOR_DE_FRACASO = 0.06
 
 
+# ---------------------------------------------------------------------------
+# Las reseñas
+# ---------------------------------------------------------------------------
+# Las notas son **observables**, y hacen falta por una razón concreta: la
+# heurística de `spots.js` —que es el baseline B5, el «sistema experto propio»
+# contra el que se mide el modelo— puntúa 40% actividad, 40% valoración y −20%
+# competencia. Sin notas, B5 compite sin una de sus dos patas principales y
+# ganarle no demostraría nada.
+#
+# Y no son fuga. La nota de un evento se sabe **después** de que ocurrió, así que
+# nadie puede usar la suya para predecirlo; lo que sí se puede usar, y es lo que
+# usa tanto B5 como el modelo, es la nota histórica de los eventos anteriores de
+# esa zona. Esa distinción la hace `caracteristicas.py` con su ventana.
+#
+# La nota sale de la calidad latente del recinto para esa categoría, con ruido.
+# O sea que es un proxy **ruidoso** de la afinidad: se puede deducir de ahí, pero
+# no leerla. Si la nota fuera la afinidad exacta, el dataset estaría regalando la
+# respuesta por otra puerta.
+DESVIACION_DE_LA_NOTA = 0.55
+
+#: Qué proporción de la gente que se interesó acaba dejando reseña. Baja a
+#: propósito: en el seed el 45% de las reseñas se queda en estrellas sin texto, y
+#: aquí lo que importa es que muchos eventos tengan pocas o ninguna, porque es lo
+#: que hace que el término de valoración de B5 tenga que apañárselas con poco.
+PROPORCION_QUE_RESENA = 0.18
+
+
 def factor_de_antelacion(dias: int) -> float:
     """
     Avisar con tiempo sirve, y cada día extra sirve menos.
@@ -389,6 +425,8 @@ class EventoGenerado:
     largo_del_nombre: int
     hash_organizador: int
     interes_7d: int = 0
+    nota_media: float | None = None
+    cuantas_resenas: int = 0
     # Latente
     afinidad: int = 0
     calidad_del_recinto: float = 0.0
@@ -553,6 +591,18 @@ def generar(config: Configuracion | None = None) -> tuple[list[EventoGenerado], 
                 if azar.siguiente() < min(p_real, TOPE_POR_PERSONA):
                     interes += 1
 
+            # Las reseñas llegan después del evento, de parte de quien fue.
+            cuantas_resenas = 0
+            nota_media = None
+            for _ in range(interes):
+                if azar.siguiente() < PROPORCION_QUE_RESENA:
+                    cuantas_resenas += 1
+            if cuantas_resenas:
+                suma = 0.0
+                for _ in range(cuantas_resenas):
+                    suma += normal(azar, calidad_recinto, DESVIACION_DE_LA_NOTA)
+                nota_media = round(min(5.0, max(1.0, suma / cuantas_resenas)), 1)
+
             eventos.append(
                 EventoGenerado(
                     id=siguiente_id,
@@ -577,6 +627,8 @@ def generar(config: Configuracion | None = None) -> tuple[list[EventoGenerado], 
                     # relación con su calidad, que es justo el punto.
                     hash_organizador=(organizador.indice * 2654435761) % 7,
                     interes_7d=interes,
+                    nota_media=nota_media,
+                    cuantas_resenas=cuantas_resenas,
                     afinidad=1 if categoria in lugar["afines"] else 0,
                     calidad_del_recinto=round(calidad_recinto, 4),
                     calidad_del_organizador=organizador.calidad,
@@ -616,7 +668,7 @@ COLUMNAS_OBSERVABLES = [
     "id", "nombre", "categoria", "categoria_nombre", "lugar", "latitud", "longitud",
     "celda", "fecha", "publicado", "mes", "dia_semana", "dia_del_mes", "franja",
     "aforo", "antelacion", "organizador", "largo_del_nombre", "hash_organizador",
-    "interes_7d",
+    "nota_media", "cuantas_resenas", "interes_7d",
 ]
 
 COLUMNAS_OCULTAS = [

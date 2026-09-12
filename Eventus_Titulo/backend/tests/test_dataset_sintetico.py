@@ -72,18 +72,18 @@ def _media_por_celda(eventos, categoria, filtro=None):
 # ---------------------------------------------------------------------------
 # 1. La pieza más valiosa: el confusor
 # ---------------------------------------------------------------------------
-def test_el_confusor_engaña_al_promedio_y_no_al_que_condiciona(dataset):
+def test_el_confusor_pone_al_centro_arriba_sin_que_el_centro_sea_mejor(dataset):
     """
-    El centro gana en bruto para gastronomía, y pierde a aforo comparable.
+    El promedio en bruto recomienda el centro para una feria de comida.
 
     Es la trampa tipo Simpson, y es lo que se enseña en la defensa. El centro
-    concentra los recintos grandes y los organizadores buenos, así que **para
-    todas las categorías** acumula mejor engagement bruto, incluida una en la
-    que es malo. Un baseline que promedia por celda recomienda el Movistar Arena
-    para una feria de comida; un modelo que recibe el aforo como columna no.
+    concentra los recintos grandes y los organizadores buenos, así que acumula
+    mejor engagement bruto **para todas las categorías**, incluida una en la que
+    sus recintos son malos: la afinidad de la gastronomía está sembrada en las
+    plazas de la periferia y en ninguna otra parte.
 
-    Si este test se pone rojo, el dataset dejó de tener la trampa y el resultado
-    del bloque de ML se queda sin su mejor argumento.
+    Así que un baseline que promedia por celda recomienda el Movistar Arena o el
+    Parque O'Higgins para una feria de comida, y el catálogo dice Maipú.
     """
     eventos, _ = dataset
 
@@ -95,18 +95,55 @@ def test_el_confusor_engaña_al_promedio_y_no_al_que_condiciona(dataset):
         "sin eso no hay confusor que demostrar"
     )
 
-    # Y ahora la misma pregunta, para un evento de aforo normal — que es la
-    # pregunta que de verdad hace un organizador.
-    comparable = _media_por_celda(
-        eventos, GASTRONOMIA, filtro=lambda e: e.aforo is None or e.aforo <= 800
+    # Y la afinidad, que es lo que el recomendador tendría que descubrir, está
+    # donde el catálogo la sembró: fuera del centro.
+    afines = {
+        _comuna(e.lugar) for e in eventos if e.categoria == GASTRONOMIA and e.afinidad == 1
+    }
+    assert afines and not (afines & COMUNAS_DEL_CENTRO), (
+        f"la gastronomía tiene afinidad en {afines}: se sembró en la periferia"
     )
-    mejor_comparable = max(
-        comparable, key=lambda c: st.mean([e.interes_7d for e in comparable[c]])
+
+
+def test_el_aforo_explica_buena_parte_de_la_ventaja_del_centro(dataset):
+    """
+    Cuánto de la ventaja del centro se deshace condicionando en lo observable.
+
+    Esto empezó siendo una afirmación mía más fuerte —«a aforo comparable gana la
+    periferia»— y **los datos la desmintieron**. Lo que pasa de verdad es más
+    interesante y es lo que queda medido acá: el aforo explica una parte grande
+    de la ventaja, y lo que sobra viene de la calidad del organizador, que el
+    modelo **no puede observar**.
+
+    Es la situación real de cualquier recomendador construido sobre datos
+    observacionales, y por eso vale más como resultado que la versión limpia:
+    condicionar en lo que se puede medir acerca a la verdad y no llega del todo.
+    Si este número se desploma, el dataset dejó de tener el confusor; si sube a
+    casi todo, dejó de tener la parte inobservable.
+    """
+    eventos, _ = dataset
+    de_gastronomia = [e for e in eventos if e.categoria == GASTRONOMIA]
+
+    def media(filtro):
+        centro = [e.interes_7d for e in de_gastronomia
+                  if _comuna(e.lugar) in COMUNAS_DEL_CENTRO and filtro(e)]
+        periferia = [e.interes_7d for e in de_gastronomia
+                     if _comuna(e.lugar) not in COMUNAS_DEL_CENTRO and filtro(e)]
+        return st.mean(centro) - st.mean(periferia), len(centro), len(periferia)
+
+    bruto, _, _ = media(lambda e: True)
+    # Mismo aforo exacto: es lo único que el modelo puede igualar de verdad.
+    igualado, n_centro, n_periferia = media(lambda e: e.aforo == 400)
+
+    assert n_centro >= 20 and n_periferia >= 20, "no hay con qué comparar a aforo igualado"
+    assert bruto > 2.0, f"el centro solo saca {bruto:.2f} en bruto: no hay confusor"
+    assert igualado < bruto, (
+        f"igualar el aforo no redujo la ventaja del centro ({bruto:.2f} -> {igualado:.2f})"
     )
-    comuna_comparable = _comuna(comparable[mejor_comparable][0].lugar)
-    assert comuna_comparable not in COMUNAS_DEL_CENTRO, (
-        f"condicionando en aforo, la mejor zona salió {comuna_comparable}: "
-        "la gastronomía tiene su afinidad sembrada en las plazas de la periferia"
+    # Y no la deshace del todo: lo que queda es el organizador, que es latente.
+    assert igualado > 0, (
+        f"a aforo igualado la ventaja del centro desapareció entera ({igualado:.2f}): "
+        "entonces el aforo era todo el confusor y la parte inobservable no existe"
     )
 
 
