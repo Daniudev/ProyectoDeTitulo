@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
-import { aCamposDeFormulario } from './formato'
+import { aCamposDeFormulario, diaLargo } from './formato'
 import { buscarDireccion, ESPERA, MINIMO } from './geocodificar'
 import { TarjetaEvento } from './TarjetaEvento'
 
@@ -226,6 +226,11 @@ const CrearEvento = ({
   onQuitarDocumento,
 }) => {
   const editando = Boolean(evento)
+  // Se está corrigiendo algo que el equipo devolvió. Cambia el botón final: al
+  // guardar vuelve a la cola, en vez de dejarlo rechazado esperando otro viaje.
+  const rechazado = editando && evento.estado === 'rechazado'
+  // Sin permiso no hay revisión posible: es la regla de `enviar_a_revision`.
+  const hayPermiso = documentos.length > 0
 
   const [paso, setPaso] = useState(editando ? 'detalles' : 'buscar')
   const [tipoDeDocumento, setTipoDeDocumento] = useState('municipal')
@@ -621,6 +626,47 @@ const CrearEvento = ({
         {/* ----------------------------------------------------- 3. detalles */}
         {paso === 'detalles' && elegida && (
           <>
+            {/*
+              El motivo del rechazo, arriba del todo y en rojo.
+
+              «Mis eventos» ya lo enseña bajo la fila, pero al **entrar** al
+              evento desaparecía: quedabas en el formulario que tienes que
+              corregir sin lo que hay que corregir. Lo cazó Daniel recorriendo la
+              app el 11 de septiembre de 2026.
+
+              Va aquí, al principio de «Detalles», porque es el paso al que se
+              entra al editar y es donde están los campos que se van a tocar. Y
+              va entero: recortarlo obliga a volver a la lista a leerlo.
+            */}
+            {editando && evento?.estado === 'rechazado' && evento?.motivo_rechazo && (
+              <p className="ev-crear__rechazo" role="alert">
+                <i className="bi bi-x-octagon-fill" aria-hidden="true" />
+                <span>
+                  {/* El mismo rótulo que el distintivo de «Mis eventos», y por el
+                      mismo motivo: aquí se llega tanto desde un rechazo de una
+                      persona como desde una edición que sacó al evento de lo que
+                      su permiso cubría. Ver la nota de `ESTADOS` allí. */}
+                  <strong>Sin permiso vigente. Esto es lo que hay que corregir.</strong>
+                  <span className="ev-crear__rechazo-motivo">{evento.motivo_rechazo}</span>
+                  {/* Lo que hace guardar, y no lo que uno supondría. `update_event`
+                      solo devuelve a la cola un evento **publicado** al que se le
+                      cambia fecha o lugar; un rechazado se queda rechazado hasta
+                      que se pulsa «Enviar a revisión». Decir aquí «al guardar
+                      vuelve a la cola» sería mentir sobre el propio arreglo. */}
+                  {/* El plazo, cuando lo hay. Lo calcula el servidor a partir de
+                      cuándo se resolvió (`Event.plazo_para_corregir`), así que
+                      aquí no se repite la cuenta de los 15 días. */}
+                  {evento.plazo_para_corregir && (
+                    <span className="ev-crear__rechazo-motivo">
+                      {evento.plazo_vencido
+                        ? 'Se acabó el plazo para corregirlo.'
+                        : `Tienes hasta el ${diaLargo(evento.plazo_para_corregir)}.`}
+                    </span>
+                  )}
+                  Al guardar vuelve a la cola de revisión.
+                </span>
+              </p>
+            )}
             <button type="button" className="ev-crear__aceptada" onClick={volverABuscar}>
               <i className="bi bi-geo-alt-fill" aria-hidden="true" />
               <span>
@@ -884,20 +930,31 @@ const CrearEvento = ({
               </legend>
 
               {/*
-                Cuándo se puede subir, y por qué a veces no.
+                Se eligen aquí, también al crear. Y hasta el 11 de septiembre de
+                2026 no se podía.
                 ------------------------------------------------------------------
-                **Solo con el evento ya creado.** Una imagen se sube contra
+                El motivo técnico es real: una imagen se sube contra
                 `POST /api/events/{id}/imagenes`, así que hasta que el evento
-                exista no hay `id` al que subirla. Se podría guardar el archivo en
-                memoria y mandarlo después de publicar, pero entonces publicar
-                haría dos cosas y el fallo de la segunda dejaría un evento
-                publicado sin sus imágenes y sin forma de saberlo.
+                exista no hay `id`. La conclusión que se sacó de ahí —«al crear se
+                dice, al editar se sube»— era la equivocada, y la pagó el flujo:
+                creabas, salías, volvías a entrar a adjuntar, e ibas a «Mis
+                eventos» a pulsar «Enviar a revisión». Tres viajes para publicar
+                una cosa. Daniel lo llamó engorroso recorriendo la app y tenía
+                razón.
 
-                Así que al crear se dice, y al editar se sube. Es un paso más y es
-                honesto: el evento existe primero, sus imágenes después.
+                Ahora los archivos **esperan en memoria** y viajan al pulsar
+                «Enviar a revisión», que hace las tres llamadas seguidas. El
+                argumento que había en contra —que el fallo de la segunda dejaría
+                un evento publicado sin sus imágenes— no se sostiene con la cola
+                de revisión de por medio: si algo se cae, el evento se queda en
+                `borrador`, que **no se publica**, y se dice qué falló. Un
+                borrador dejó de ser un sitio donde viven eventos y pasó a ser lo
+                que queda cuando algo se rompió a mitad.
+
+                Quien abandona el formulario no crea nada. Ese era el otro coste, y
+                así no existe.
               */}
-              {editando ? (
-                <>
+              <>
                   {imagenes.length > 0 && (
                     <div className="ev-crear__miniaturas">
                       {imagenes.map((im, indice) => (
@@ -969,14 +1026,6 @@ const CrearEvento = ({
                     se ve en la lista y en el mapa.
                   </p>
                 </>
-              ) : (
-                <p className="ev-crear__ayuda">
-                  <i className="bi bi-info-circle" aria-hidden="true" />
-                  Las imágenes se añaden en cuanto el evento esté publicado, desde
-                  «Mis eventos». Con el plan gratuito va una; promocionando un
-                  evento, cinco.
-                </p>
-              )}
             </fieldset>
 
             {/* ------------------------------------------- el permiso del lugar */}
@@ -1022,12 +1071,8 @@ const CrearEvento = ({
                 que se anuncien eventos que no van a ocurrir.
               </p>
 
-              {/*
-                Igual que con las imágenes: hasta que el evento exista no hay `id`
-                al que subir un archivo. Al crear se dice y al editar se sube.
-              */}
-              {editando ? (
-                <>
+              {/* Igual que las imágenes: se elige aquí y viaja al enviar. */}
+              <>
                   {documentos.map((doc) => (
                     <div className="ev-crear__documento" key={doc.id}>
                       <i className="bi bi-file-earmark-check-fill" aria-hidden="true" />
@@ -1092,13 +1137,6 @@ const CrearEvento = ({
                     </p>
                   )}
                 </>
-              ) : (
-                <p className="ev-crear__ayuda">
-                  <i className="bi bi-info-circle" aria-hidden="true" />
-                  Se adjunta en cuanto el evento esté creado, desde «Mis eventos».
-                  Hasta entonces queda como borrador y no se ve en el mapa.
-                </p>
-              )}
             </fieldset>
 
           </>
@@ -1275,6 +1313,22 @@ const CrearEvento = ({
               </p>
             )}
 
+            {/*
+              El botón está apagado sin permiso, y se dice por qué **aquí** y no
+              con un 400 al pulsar. `enviar_a_revision` lo exige en el servidor y
+              esa es la regla de verdad; esto solo evita el viaje de ida y vuelta
+              para enterarse. Que la razón sea la misma frase en los dos sitios no
+              es casualidad: si algún día cambia, cambia en el servidor y aquí se
+              nota que sobra.
+            */}
+            {!editando && !hayPermiso && (
+              <p className="ev-crear__ayuda">
+                <i className="bi bi-paperclip" aria-hidden="true" />
+                Falta el permiso del recinto, en «Detalles». Es lo que se revisa, así
+                que sin él no se puede enviar.
+              </p>
+            )}
+
             <div className="ev-crear__acciones">
               <Button variant="ghost" icon="arrow-left" onClick={() => setPaso('detalles')}>
                 Volver a editar
@@ -1282,7 +1336,7 @@ const CrearEvento = ({
               {editando ? (
                 <Button
                   variant="accent"
-                  icon="check-lg"
+                  icon={rechazado ? 'send' : 'check-lg'}
                   loading={guardando}
                   disabled={guardando}
                   onClick={() =>
@@ -1290,20 +1344,24 @@ const CrearEvento = ({
                       evento: armado,
                       cambios: cambiosQueAvisan,
                       avisara,
+                      // Un rechazado corregido vuelve solo a la cola. Antes había
+                      // que ir a «Mis eventos» a reenviarlo, y era el mismo viaje
+                      // de más que sufría la creación.
+                      reenviar: rechazado,
                     })
                   }
                 >
-                  Guardar cambios
+                  {rechazado ? 'Guardar y enviar a revisión' : 'Guardar cambios'}
                 </Button>
               ) : (
                 <Button
                   variant="accent"
-                  icon="file-earmark-plus"
+                  icon="send"
                   loading={guardando}
-                  disabled={guardando}
+                  disabled={guardando || !hayPermiso}
                   onClick={() => onPublicar?.({ evento: armado })}
                 >
-                  Crear el borrador
+                  Enviar a revisión
                 </Button>
               )}
             </div>

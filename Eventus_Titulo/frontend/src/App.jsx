@@ -462,6 +462,20 @@ function App() {
   const [guardandoDatos, setGuardandoDatos] = useState(false)
   // Mis comentarios, para el bloque del perfil. Vacío sin sesión.
   const [misComentarios, setMisComentarios] = useState([])
+  /*
+   * Los archivos elegidos **antes de que el evento exista**.
+   *
+   * Se suben contra `POST /events/{id}/…`, así que hasta que hay `id` no pueden
+   * viajar. Antes eso se resolvía haciendo esperar a la persona —crear, salir,
+   * volver a entrar, adjuntar, ir a «Mis eventos» a enviar— y era el viaje de
+   * más que Daniel señaló el 11 de septiembre de 2026. Ahora esperan aquí y
+   * viajan todos al pulsar «Enviar a revisión».
+   *
+   * Si se abandona el formulario, esto se tira y **no se creó nada**: un
+   * borrador dejó de ser un sitio donde viven eventos.
+   */
+  const [nuevasImagenes, setNuevasImagenes] = useState([])
+  const [nuevoDocumento, setNuevoDocumento] = useState(null)
   // Si la capa abierta se abrió desde el menú. Ver `openOverlay`.
   const [vengoDelMenu, setVengoDelMenu] = useState(false)
   const [estadosDePromo, setEstadosDePromo] = useState({})
@@ -1634,36 +1648,148 @@ function App() {
    * que necesita el carrusel de la vista previa, y `id` con `'previa'` es de la
    * tarjeta de mentira.
    */
-  const guardarEvento = async ({ evento }) => {
+  /**
+   * Subir un archivo contra un evento que ya existe. Devuelve el fallo, o `null`.
+   *
+   * `authenticatedFetch` pone `Content-Type: application/json`, y con `FormData`
+   * eso rompe la petición: el navegador tiene que poner él el
+   * `multipart/form-data` **con su boundary**, que solo él conoce. De ahí la
+   * cabecera a mano y el `fetch` pelado.
+   */
+  const subirArchivo = async (idEvento, ruta, campos) => {
+    const cuerpo = new FormData()
+    Object.entries(campos).forEach(([k, v]) => cuerpo.append(k, v))
+    const r = await fetch(`${API_BASE}/events/${idEvento}/${ruta}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+      body: cuerpo,
+    })
+    if (r.ok) return null
+    const d = await r.json().catch(() => ({}))
+    return typeof d.detail === 'string' ? d.detail : `No se pudo subir el ${ruta.slice(0, -1)}.`
+  }
+
+  /**
+   * Crear un evento entero: la fila, sus archivos y la entrega a revisión.
+   *
+   * ------------------------------------------------------------------------
+   * Tres llamadas detrás de un botón, y por qué tienen que ser tres
+   * ------------------------------------------------------------------------
+   * No es una elección: las imágenes y el permiso se suben contra
+   * `POST /events/{id}/…`, así que la fila tiene que existir antes; y
+   * `enviar_a_revision` **rechaza un evento sin ningún documento**, así que el
+   * permiso tiene que estar antes de entregar. El orden fila → permiso →
+   * revisión es el único posible.
+   *
+   * Lo que sí era una elección, y estaba mal, es hacer caminar a la persona por
+   * los tres pasos. Antes eran tres viajes con dos salidas del formulario por el
+   * medio, y el evento se quedaba en `borrador` esperando entre uno y otro.
+   *
+   * ------------------------------------------------------------------------
+   * Qué pasa si se cae a la mitad
+   * ------------------------------------------------------------------------
+   * El evento se queda en `borrador`, que **no se publica y no sale en el mapa**,
+   * y el formulario dice qué falló sin cerrarse. Ese es ahora el único borrador
+   * que se llega a ver: no un sitio donde viven los eventos, sino lo que queda
+   * cuando algo se rompió a mitad de camino. Se termina desde «Mis eventos».
+   *
+   * Este era el argumento en contra de guardar los archivos en memoria —«el fallo
+   * de la segunda llamada dejaría un evento publicado sin sus imágenes»— y con la
+   * cola de revisión de por medio no se sostiene: nada se publica hasta que
+   * alguien lo aprueba.
+   */
+  const crearEventoEntero = async (cuerpo) => {
+    const r = await authenticatedFetch(`${API_BASE}/events/`, {
+      method: 'POST',
+      body: JSON.stringify(cuerpo),
+    })
+    const creado = await r.json().catch(() => ({}))
+    if (!r.ok) return { error: textoDelFallo(creado, 'No se pudo crear el evento.') }
+
+    for (const archivo of nuevasImagenes) {
+      const fallo = await subirArchivo(creado.id, 'imagenes', { archivo })
+      if (fallo) return { error: `El evento quedó como borrador: ${fallo} Termínalo desde «Mis eventos».` }
+    }
+
+    if (nuevoDocumento) {
+      const fallo = await subirArchivo(creado.id, 'documentos', {
+        archivo: nuevoDocumento.archivo,
+        tipo: nuevoDocumento.tipo,
+      })
+      if (fallo) return { error: `El evento quedó como borrador: ${fallo} Termínalo desde «Mis eventos».` }
+    }
+
+    const entrega = await authenticatedFetch(
+      `${API_BASE}/events/${creado.id}/enviar-a-revision`,
+      { method: 'POST' },
+    )
+    if (!entrega.ok) {
+      const d = await entrega.json().catch(() => ({}))
+      return {
+        error: `El evento quedó como borrador: ${textoDelFallo(d, 'no se pudo enviar a revisión.')}`,
+      }
+    }
+    return { ok: true }
+  }
+
+  /** El `detail` de la API en una frase, sea texto o la lista de un 422. */
+  const textoDelFallo = (d, respaldo) =>
+    typeof d.detail === 'string'
+      ? d.detail
+      : Array.isArray(d.detail)
+        ? d.detail.map((x) => x.msg).join('. ')
+        : respaldo
+
+  const guardarEvento = async ({ evento, reenviar = false }) => {
     setGuardandoEvento(true)
     setAvisoDeCrear(null)
     const { id, images, category, organizer, starts_at, ...cuerpo } = evento
     void id; void images; void category; void organizer; void starts_at
     try {
-      const esNuevo = !editando
-      const r = await authenticatedFetch(
-        `${API_BASE}/events/${esNuevo ? '' : editando.id}`,
-        { method: esNuevo ? 'POST' : 'PUT', body: JSON.stringify(cuerpo) },
-      )
-      const d = await r.json().catch(() => ({}))
-      if (!r.ok) {
+      if (!editando) {
         /*
-         * El 402 del cupo llega aquí, y lleva el precio dentro. Se escribe en la
-         * pantalla y no en consola por lo mismo que el de promocionar: es
-         * exactamente lo que esa persona necesita leer y es el momento en que lo
-         * necesita.
-         *
-         * `detail` puede ser una lista cuando es un 422 de pydantic, así que se
-         * distingue: pintar el objeto daría «[object Object]» en pantalla.
+         * Crear son tres llamadas y no una. El 402 del cupo llega dentro de la
+         * primera y lleva el precio: se escribe en la pantalla y no en consola,
+         * por lo mismo que el de promocionar — es exactamente lo que esa persona
+         * necesita leer, en el momento en que lo necesita.
          */
-        setAvisoDeCrear(
-          typeof d.detail === 'string'
-            ? d.detail
-            : Array.isArray(d.detail)
-              ? d.detail.map((x) => x.msg).join('. ')
-              : 'No se pudo guardar el evento.',
-        )
-        return
+        const { error } = await crearEventoEntero(cuerpo)
+        if (error) {
+          setAvisoDeCrear(error)
+          return
+        }
+        limpiarPendientes()
+      } else {
+        const r = await authenticatedFetch(`${API_BASE}/events/${editando.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(cuerpo),
+        })
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) {
+          setAvisoDeCrear(textoDelFallo(d, 'No se pudo guardar el evento.'))
+          return
+        }
+        /*
+         * Corregir un rechazado lo devuelve a la cola en el mismo gesto.
+         *
+         * `update_event` solo reenvía a revisión un evento **publicado** al que
+         * se le cambia fecha o lugar, así que un rechazado corregido se quedaba
+         * rechazado y había que ir a «Mis eventos» a reenviarlo. Era el mismo
+         * viaje de más que sufría la creación, y se quita igual.
+         */
+        if (reenviar) {
+          const entrega = await authenticatedFetch(
+            `${API_BASE}/events/${editando.id}/enviar-a-revision`,
+            { method: 'POST' },
+          )
+          if (!entrega.ok) {
+            const e = await entrega.json().catch(() => ({}))
+            setAvisoDeCrear(
+              `Se guardó, pero no se pudo enviar a revisión: ${textoDelFallo(e, 'inténtalo desde «Mis eventos».')}`,
+            )
+            return
+          }
+        }
       }
       closeOverlay()
       setEditando(null)
@@ -1675,6 +1801,54 @@ function App() {
     } finally {
       setGuardandoEvento(false)
     }
+  }
+
+  /*
+   * Los archivos en espera, con la forma que el formulario ya sabe pintar: la
+   * misma que devuelven `GET /events/{id}/imagenes` y `/documentos`. Así el
+   * componente no tiene que distinguir si está creando o editando.
+   *
+   * `URL.createObjectURL` da una vista previa sin subir nada. Se revoca al
+   * limpiar, que es lo que evita que la pestaña se quede con los archivos en
+   * memoria después de cerrar el formulario.
+   */
+  const imagenesEnEspera = useMemo(
+    () => nuevasImagenes.map((archivo, i) => ({
+      id: `pendiente-${i}`,
+      url: URL.createObjectURL(archivo),
+      archivo,
+    })),
+    [nuevasImagenes],
+  )
+
+  const documentosEnEspera = useMemo(
+    () => (nuevoDocumento
+      ? [{
+          id: 'pendiente',
+          nombre_original: nuevoDocumento.archivo.name,
+          tipo: nuevoDocumento.tipo,
+        }]
+      : []),
+    [nuevoDocumento],
+  )
+
+  /*
+   * Cuántas imágenes admite esta cuenta antes de que el evento exista.
+   *
+   * Al editar lo dice el servidor con la lista (`GET /events/{id}/imagenes`),
+   * que es lo correcto porque depende del plan y de si el evento está
+   * promocionado. Al crear no hay evento al que preguntar, así que se lee del
+   * catálogo de planes — que **también viene del servidor**, así que no es
+   * reimplementar la regla, es usar su mismo número.
+   */
+  const limiteAlCrear =
+    planes.find((p) => p.clave === (user?.plan ?? 'gratis'))?.imagenes ?? 1
+
+  /** Tirar lo que esperaba, y soltar las vistas previas. */
+  const limpiarPendientes = () => {
+    imagenesEnEspera.forEach((i) => URL.revokeObjectURL(i.url))
+    setNuevasImagenes([])
+    setNuevoDocumento(null)
   }
 
   /** Lo que esta persona ha reportado. */
@@ -1828,6 +2002,7 @@ function App() {
         }}
         onSoporte={() => openOverlay('reportIncident', true)}
         onPanel={() => openOverlay('panelOrganizador', true)}
+        onPerfilOrganizador={() => openOverlay('perfilOrganizador', true)}
         onPlanes={() => openOverlay('planes', true)}
         onCrearEvento={() => openOverlay('createEvent', true)}
         onMisEventos={() => openOverlay('myEvents', true)}
@@ -2276,20 +2451,50 @@ function App() {
               setAvisoDeDocumento(null)
               setImagenes({ imagenes: [], limite: 1 })
               setDocumentos([])
+              // Abandonar el formulario no deja nada creado, y tampoco deja las
+              // vistas previas colgando en memoria.
+              limpiarPendientes()
             }}
             aviso={avisoDeCrear}
             guardando={guardandoEvento}
-            imagenes={imagenes.imagenes}
-            limiteDeImagenes={imagenes.limite}
-            subiendoImagen={subiendoImagen}
+            /*
+             * Creando, los archivos esperan en memoria y estos manejadores solo
+             * los apuntan. Editando, el evento ya existe y van al servidor en
+             * cuanto se eligen, como siempre.
+             *
+             * El formulario no distingue los dos casos: recibe listas con la
+             * misma forma y manejadores con la misma firma. Es lo que permitió
+             * quitarle el `editando ?` que tenía en los dos bloques de archivos.
+             */
+            imagenes={editando ? imagenes.imagenes : imagenesEnEspera}
+            limiteDeImagenes={editando ? imagenes.limite : limiteAlCrear}
+            subiendoImagen={editando ? subiendoImagen : false}
             avisoDeImagen={avisoDeImagen}
-            onSubirImagenes={subirImagenes}
-            onQuitarImagen={quitarImagen}
-            documentos={documentos}
-            subiendoDocumento={subiendoDocumento}
+            onSubirImagenes={
+              editando
+                ? subirImagenes
+                : (archivos) =>
+                    setNuevasImagenes((previas) =>
+                      [...previas, ...archivos].slice(0, limiteAlCrear),
+                    )
+            }
+            onQuitarImagen={
+              editando
+                ? quitarImagen
+                : (im) => {
+                    URL.revokeObjectURL(im.url)
+                    setNuevasImagenes((previas) => previas.filter((a) => a !== im.archivo))
+                  }
+            }
+            documentos={editando ? documentos : documentosEnEspera}
+            subiendoDocumento={editando ? subiendoDocumento : false}
             avisoDeDocumento={avisoDeDocumento}
-            onSubirDocumento={subirDocumento}
-            onQuitarDocumento={quitarDocumento}
+            onSubirDocumento={
+              editando
+                ? subirDocumento
+                : (archivo, tipo) => setNuevoDocumento({ archivo, tipo })
+            }
+            onQuitarDocumento={editando ? quitarDocumento : () => setNuevoDocumento(null)}
           />
         </aside>
       )}
@@ -2545,6 +2750,10 @@ function App() {
       */}
       {capaVisible === 'perfilOrganizador' && user && (
         <aside className={claseDeFicha(overlaySaliendo)} aria-label="Tu perfil público">
+          {/* Desde el 11 sep se llega también desde el menú, no solo desde el
+              panel. Las dos puertas necesitan vuelta distinta: la miga «volver al
+              panel» mentiría a quien entró por el menú. */}
+          <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <PerfilOrganizador
             organizador={{
               name: user.organization_name || user.full_name || user.username,
@@ -2568,7 +2777,7 @@ function App() {
             temas={aspectosDeResenas(resenasDelOrganizador)}
             esMio
             volverA="al panel"
-            onVolver={() => openOverlay('panelOrganizador')}
+            onVolver={vengoDelMenu ? undefined : () => openOverlay('panelOrganizador')}
             onAbrirEvento={(e) => { closeOverlay(); abrirFicha(e) }}
             onEditar={() => openOverlay('quieroOrganizar')}
             onCerrar={closeOverlay}

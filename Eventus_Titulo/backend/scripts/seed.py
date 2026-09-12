@@ -94,7 +94,7 @@ from app.models import (  # noqa: F401
 from app.models.attendance import Attendance, CANCELO, DIJO_QUE_IBA
 from app.models.category import Category
 from app.models.comment import Comment
-from app.models.event import BORRADOR, EN_REVISION, Event, PUBLICADO, RECHAZADO
+from app.models.event import EN_REVISION, Event, PUBLICADO, RECHAZADO
 from app.models.like import EventLike
 from app.models.review import Review
 from app.models.saved_event import SavedEvent
@@ -510,8 +510,7 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
 
 def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
     """
-    Un evento en cada uno de los otros tres estados: borrador, en revisión y
-    rechazado.
+    Un evento en revisión y otro rechazado. **El borrador ya no se siembra.**
 
     ------------------------------------------------------------------------
     Por qué hace falta
@@ -545,6 +544,27 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
     Porque un rechazo sin motivo es el estado que el producto prohíbe: el servicio
     lo comprueba y la pantalla también. Sembrar uno sin motivo metería en la base
     un estado imposible.
+
+    ------------------------------------------------------------------------
+    Por qué el borrador salió de aquí (11 sep 2026)
+    ------------------------------------------------------------------------
+    Se sembraba «Taller de Cerámica en el Barrio» para enseñar «un evento a
+    medias que no sale en el mapa». Representaba bien el flujo de entonces:
+    crear dejaba el evento en `borrador`, y desde ahí había que salir, volver a
+    entrar a adjuntar el permiso e ir a «Mis eventos» a enviarlo. Tres viajes, y
+    el borrador era la sala de espera entre ellos.
+
+    Ese flujo se cambió: el formulario guarda los archivos y el botón final
+    envía a revisión. **Un borrador ya no es un destino, es lo que queda cuando
+    algo se rompió a mitad** — la fila se creó y la subida o la entrega falló.
+
+    Sembrarlo seguiría poniendo en la base un caso que el producto ya no
+    produce, y eso es peor que no tenerlo: enseña como normal lo que es una
+    avería. Decisión de Daniel, con el argumento de que un borrador es basura
+    acumulándose en «Mis eventos» y nadie elige crear uno.
+
+    Si algún día hace falta probar la pantalla de un borrador, se hace lo que
+    haría un fallo real: crear el evento y cortar la subida.
     """
     from app.core import almacen
     from app.models.event_document import EventDocument
@@ -553,7 +573,6 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
     hoy = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
 
     casos = [
-        (BORRADOR, "Taller de Cerámica en el Barrio", "Arte y Cultura", 21, None),
         (EN_REVISION, "Feria de Emprendedoras de Ñuñoa", "Gastronomía", 30, None),
         (RECHAZADO, "Tocata en la Plaza sin Permiso", "Música", 40,
          "El documento adjunto es un contrato de arriendo de otro recinto: dice "
@@ -616,7 +635,7 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
         creados += 1
 
     db.commit()
-    print(f"  estados de revisión  {creados} eventos (borrador, en revisión, rechazado)")
+    print(f"  estados de revisión  {creados} eventos (en revisión, rechazado)")
     return creados
 
 
