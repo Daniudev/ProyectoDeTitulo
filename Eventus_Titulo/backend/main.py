@@ -248,7 +248,7 @@ if settings.SERVE_FRONTEND:
 
     class SpaEstatica(StaticFiles):
         """
-        Los archivos del build, con la página como último recurso.
+        Los archivos del build, con la página que toque como último recurso.
 
         Una aplicación de React con rutas propias necesita esto. Quien entra
         directo a `/eventos/14` —o simplemente recarga estando ahí— pide al
@@ -257,9 +257,13 @@ if settings.SERVE_FRONTEND:
         `StaticFiles` normal contesta 404 y **recargar rompe la web**, que es de
         los fallos que solo aparecen una vez desplegado.
 
-        Así que cuando el archivo no está se devuelve `index.html` y el
-        enrutador del cliente hace el resto. Lo que no se hace es devolverlo para
-        todo: las rutas del servidor conservan su 404 de verdad.
+        **Y son dos páginas, no una**: `index.html` es la aplicación y
+        `admin.html` el panel del equipo, tal como las declara `vite.config.js`.
+        Devolver siempre `index.html` dejaría a quien recarga dentro del panel
+        mirando la aplicación pública, sin ningún error de por medio.
+
+        Lo que no se hace es devolver una página para todo: las rutas del
+        servidor conservan su 404 de verdad.
         """
 
         async def get_response(self, path: str, scope):
@@ -268,9 +272,11 @@ if settings.SERVE_FRONTEND:
             except StarletteHTTPException as exc:
                 if exc.status_code != 404:
                     raise
-                if path.split("/", 1)[0] in RUTAS_DEL_SERVIDOR:
+                primer_tramo = path.split("/", 1)[0]
+                if primer_tramo in RUTAS_DEL_SERVIDOR:
                     raise
-                return await super().get_response("index.html", scope)
+                pagina = "admin.html" if primer_tramo == "admin" else "index.html"
+                return await super().get_response(pagina, scope)
 
     # `check_dir=False` por lo mismo que en `/uploads`: si alguien enciende la
     # variable sin haber construido el frontend, es mejor una API en pie y sin
