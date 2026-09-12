@@ -37,17 +37,37 @@ import { Badge, Button } from '../ui'
 const pesos = (n) => `$${n.toLocaleString('es-CL')}`
 
 /** Lo que incluye un plan, dicho con lo que la API devuelve y no a mano. */
+/**
+ * Lo que incluye un plan, en frases que digan qué significan.
+ *
+ * ------------------------------------------------------------------------
+ * Aquí se explica de más, y es a propósito
+ * ------------------------------------------------------------------------
+ * Las filas eran etiquetas: «Entra al mapa 14 días antes», «1 imagen por
+ * evento». Daniel las probó el 11 de septiembre de 2026 y el problema no es que
+ * sean falsas, es que **no se entienden sin saber ya cómo funciona Eventus**:
+ * ¿entrar al mapa es aparecer, o es otra cosa? ¿un evento activo es uno
+ * publicado?
+ *
+ * En una pantalla que no vende nada, ahorrar palabras está bien. En la que
+ * decide un pago, cada duda que no se resuelve aquí es una consulta que llega
+ * después — o una venta que no ocurre. Así que cada fila dice **qué es** y no
+ * solo cuánto.
+ */
 const incluye = (p) => {
   const filas = [
     p.eventos_activos === null
-      ? 'Eventos activos sin límite'
-      : `${p.eventos_activos} evento${p.eventos_activos === 1 ? '' : 's'} activo${p.eventos_activos === 1 ? '' : 's'} a la vez`,
-    `Entra al mapa ${p.ventana_dias} días antes`,
-    `${p.imagenes} ${p.imagenes === 1 ? 'imagen' : 'imágenes'} por evento`,
+      ? 'Publica los eventos que quieras a la vez, sin límite'
+      : `${p.eventos_activos} evento${p.eventos_activos === 1 ? '' : 's'} publicado${p.eventos_activos === 1 ? '' : 's'} a la vez` +
+        ' (los que ya pasaron no cuentan)',
+    `Aparece en el mapa desde ${p.ventana_dias} días antes del evento` +
+      (p.ventana_dias > 14 ? ', y no 14 como el plan gratuito' : ''),
+    `${p.imagenes} ${p.imagenes === 1 ? 'imagen' : 'imágenes'} por evento` +
+      (p.imagenes === 1 ? ' (solo la portada)' : ' (portada y galería)'),
   ]
-  if (p.destaca_eventos) filas.push('Destacado en las listas')
-  if (p.recomendador) filas.push('Recomendador de zonas')
-  if (p.asesoria) filas.push('Asesoría')
+  if (p.destaca_eventos) filas.push('Sale más arriba en las listas y en las búsquedas')
+  if (p.recomendador) filas.push('Recomendador de zonas: dónde hay interés sin cubrir')
+  if (p.asesoria) filas.push('Asesoría para elegir fecha y lugar')
   return filas
 }
 
@@ -87,10 +107,15 @@ const Planes = ({ planes = [], planActual = 'gratis', onPromocionar, onCerrar })
               </Badge>
             )}
           </p>
+          {/* El periodo, en su propia línea y no pegado al precio.
+              «$12.990 por evento» y «$38.990 al mes» son cosas muy distintas, y
+              en el mismo renglón que la cifra grande el sufijo se lee al final o
+              no se lee. Es lo primero que hay que entender de una tarifa. */}
           <p className="ev-panel__escaparate-cifras">
             <strong>{p.precio_clp === 0 ? 'Gratis' : pesos(p.precio_clp)}</strong>
-            {p.periodo === 'mes' && ' al mes'}
-            {p.periodo === 'evento' && ' por evento'}
+            {p.periodo === 'mes' && <span className="ev-planes__periodo">al mes</span>}
+            {p.periodo === 'evento' && <span className="ev-planes__periodo">por evento</span>}
+            {!p.periodo && <span className="ev-planes__periodo">para siempre</span>}
           </p>
           <p className="ev-crear__ayuda">{p.descripcion}</p>
           <ul className="ev-eval__cifras">

@@ -1424,6 +1424,20 @@
   color: var(--ev-text);
 }
 
+/* «al mes» / «por evento», en su propio renglón bajo el precio. Pegado detrás de
+   la cifra se leía al final o no se leía, y es lo primero que hay que entender
+   de una tarifa: $12.990 por evento y $38.990 al mes no se comparan de la misma
+   forma. */
+.ev-planes__periodo {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--ev-text-xs);
+  font-weight: var(--ev-weight-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ev-text-muted);
+}
+
 .ev-panel__escaparate-ir {
   display: flex;
   align-items: center;
@@ -3036,6 +3050,42 @@
   border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
   background: var(--ev-surface-sunken);
   color: var(--ev-text);
+}
+
+/* El motivo por el que no se aprobó el evento, al entrar a corregirlo. Misma
+   forma que los dos de arriba —franja al costado y fondo teñido— y en el color
+   de peligro, que es el mismo con el que «Mis eventos» lo marca en la lista: es
+   la misma noticia en dos sitios y tiene que reconocerse como tal.
+   Lleva su propio bloque para el motivo porque es texto de otra persona y
+   pegado al resto se leería como si lo dijera la aplicación. */
+.ev-crear__rechazo {
+  display: flex;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: var(--ev-space-3);
+  border-left: 2px solid var(--ev-danger);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-danger-subtle);
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text);
+}
+
+.ev-crear__rechazo > .bi {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ev-danger);
+}
+
+.ev-crear__rechazo > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-1);
+}
+
+.ev-crear__rechazo-motivo {
+  font-style: italic;
+  color: var(--ev-text-muted);
 }
 
 .ev-crear__acciones {

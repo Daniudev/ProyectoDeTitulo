@@ -120,7 +120,11 @@ PLANES = {
         "recomendador": False,
         "asesoria": False,
         "imagenes": 1,
-        "descripcion": "Publica un evento a la vez, siempre visible en el mapa y en la búsqueda.",
+        "descripcion": (
+            "Para quien organiza algo de vez en cuando. Tu evento sale en el mapa "
+            "y en la búsqueda como cualquier otro; lo único que no tienes es "
+            "adelanto ni prioridad en las listas."
+        ),
     },
     POR_EVENTO: {
         "nombre": "Evento destacado",
@@ -134,7 +138,11 @@ PLANES = {
         "recomendador": False,
         "asesoria": False,
         "imagenes": 5,
-        "descripcion": "Un evento adicional, destacado y visible en el mapa dos meses antes.",
+        "descripcion": (
+            "Se paga un evento suelto, sin suscribirte a nada. Ese evento se "
+            "publica además del gratuito, sale más arriba en las listas y entra "
+            "al mapa dos meses antes en vez de dos semanas."
+        ),
     },
     PRODUCTORA: {
         "nombre": "Productora",
@@ -147,7 +155,10 @@ PLANES = {
         "asesoria": True,
         "imagenes": 5,
         "descripcion": (
-            "Eventos ilimitados y destacados, recomendador de zonas y asesoría."
+            "Para quien organiza todos los meses. Publicas sin límite, todos tus "
+            "eventos salen destacados y con dos meses de adelanto en el mapa, y "
+            "entra el recomendador de zonas: dónde hay gente buscando algo que "
+            "nadie está haciendo."
         ),
     },
 }
