@@ -38,6 +38,29 @@ class User(Base):
     organization_description = Column(Text, nullable=True)
     organization_website = Column(String(200), nullable=True)
     documents_verified = Column(Boolean, default=False)
+
+    # El rechazo de una solicitud de organizador.
+    #
+    # ------------------------------------------------------------------------
+    # Por qué hacen falta, y por qué NO hace falta un sistema de notificaciones
+    # ------------------------------------------------------------------------
+    # Hasta ahora el servidor sabía acreditar y revocar, y no registrar un
+    # rechazo. La consecuencia: un administrador que dijera «no» solo podía
+    # quitar la fila de su cola, y la persona rechazada se quedaba esperando para
+    # siempre sin enterarse.
+    #
+    # La idea de Daniel del 11 de septiembre de 2026 es lo que hace que esto
+    # quepa sin construir notificaciones: **la tarjeta que ya dice «Solicitud en
+    # revisión» en el menú es el canal**. Con estos dos campos esa misma tarjeta
+    # pasa a decir «Solicitud rechazada» y el motivo. Un buzón para un solo
+    # mensaje no necesita ser un buzón.
+    #
+    # `is_organizer` se queda en `True` al rechazar, a propósito: si se apagara,
+    # el menú volvería a ofrecer «¿Quieres organizar?» y el motivo desaparecería
+    # justo cuando hace falta leerlo. Lo que dice que no está acreditada sigue
+    # siendo `documents_verified`.
+    acreditacion_rechazada_at = Column(DateTime(timezone=True), nullable=True)
+    acreditacion_motivo_rechazo = Column(String(500), nullable=True)
     
     # Cuándo cambió la contraseña por última vez.
     #

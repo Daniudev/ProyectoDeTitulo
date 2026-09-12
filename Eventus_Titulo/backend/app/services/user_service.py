@@ -189,6 +189,13 @@ class UserService:
         user.rut = organizer_data.rut
         user.phone = organizer_data.phone
 
+        # Volver a mandar la solicitud borra el rechazo anterior, y con él la
+        # tarjeta que enseñaba el motivo. Es lo que devuelve a esta cuenta a la
+        # cola del panel: sin esto, corregir lo que le pidieron no serviría de
+        # nada porque nadie volvería a verla.
+        user.acreditacion_rechazada_at = None
+        user.acreditacion_motivo_rechazo = None
+
         try:
             db.commit()
         except IntegrityError as e:
@@ -229,10 +236,18 @@ class UserService:
         Se ordena por `updated_at` para que el que lleva más tiempo esperando
         salga primero: una cola que no respeta el orden de llegada acaba
         atendiendo siempre a los últimos.
+
+        **Los rechazados no vuelven a la cola.** Sin este filtro, decir que no
+        dejaría la fila donde estaba y el mismo administrador se la encontraría
+        cada vez que abriera el panel, con la única salida de volver a
+        rechazarla. Vuelven solos cuando la persona corrige su solicitud:
+        `become_organizer` limpia el rechazo, y entonces esta consulta los ve
+        otra vez — que es exactamente lo que tiene que pasar.
         """
         return db.query(User).filter(
             User.is_organizer.is_(True),
             User.documents_verified.is_(False),
+            User.acreditacion_rechazada_at.is_(None),
         ).order_by(User.updated_at.asc().nullsfirst()).all()
 
     @staticmethod
@@ -250,6 +265,62 @@ class UserService:
                 detail="Este usuario no es organizador, así que no hay nada que acreditar"
             )
         user.documents_verified = acreditado
+        if acreditado:
+            # Acreditar borra el rechazo anterior. Si no, la tarjeta del menú
+            # seguiría enseñando el motivo de un «no» que ya se revirtió, que es
+            # peor que no decir nada.
+            user.acreditacion_rechazada_at = None
+            user.acreditacion_motivo_rechazo = None
+        db.commit()
+        db.refresh(user)
+        return user
+
+    @staticmethod
+    def rechazar_acreditacion(db: Session, user_id: int, motivo: str) -> User:
+        """
+        Decir que no a una solicitud de organizador, **con el motivo escrito**.
+
+        ------------------------------------------------------------------------
+        Faltaba, y su ausencia dejaba gente esperando para siempre
+        ------------------------------------------------------------------------
+        El servidor sabía acreditar y revocar. Rechazar no existía, así que un
+        administrador que dijera «no» solo podía quitar la fila de su cola: la
+        persona seguía viendo «Solicitud en revisión» indefinidamente y sin saber
+        por qué. Un rechazo que no se registra no es un rechazo, es un olvido.
+
+        ------------------------------------------------------------------------
+        El motivo es obligatorio, igual que al rechazar un evento
+        ------------------------------------------------------------------------
+        Y por lo mismo: lo que se está entregando no es la negativa, es **lo que
+        hay que corregir para volver a intentarlo**. Sin eso, el rechazo obliga a
+        adivinar, y quien adivina vuelve a mandar lo mismo.
+
+        `is_organizer` se queda encendido: ver la nota del modelo.
+        """
+        user = UserService.get_user_by_id(db, user_id)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Usuario no encontrado"
+            )
+        if not user.is_organizer:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Este usuario no ha solicitado ser organizador"
+            )
+        if user.documents_verified:
+            # 409 y no 400: la petición está bien formada, es el estado el que no
+            # lo permite. Y hay una acción correcta que ofrecer, que es la otra.
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Esta organización ya está acreditada. Para retirarle la "
+                    "acreditación, usa revocar."
+                ),
+            )
+
+        user.acreditacion_rechazada_at = utcnow()
+        user.acreditacion_motivo_rechazo = motivo.strip()
         db.commit()
         db.refresh(user)
         return user

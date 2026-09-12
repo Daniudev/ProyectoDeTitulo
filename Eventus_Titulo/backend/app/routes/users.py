@@ -15,7 +15,7 @@ from app.services.recomendacion_service import RecomendacionService
 from app.schemas.recomendacion import MisIntereses
 from app.core.planes import PLANES
 from app.schemas.user import (
-    UserCreate, UserResponse, UserLogin, UserUpdate, 
+    UserCreate, UserResponse, UserLogin, UserUpdate, RechazoDeAcreditacion, 
     BecomeOrganizer, CambioContrasena, Token
 )
 
@@ -284,6 +284,35 @@ async def acreditar_organizador(
 ):
     """Dar por acreditados los documentos de un organizador."""
     return UserService.definir_acreditacion(db, user_id, True)
+
+
+@router.post("/{user_id}/rechazar-acreditacion", response_model=UserResponse)
+async def rechazar_acreditacion(
+    user_id: int,
+    datos: RechazoDeAcreditacion,
+    _admin = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Decir que no a una solicitud de organizador, con el motivo escrito.
+
+    ------------------------------------------------------------------------
+    Por qué no hace falta un sistema de notificaciones
+    ------------------------------------------------------------------------
+    Era el argumento para no construir esto: avisar a la persona rechazada
+    parecía necesitar correo y una bandeja de avisos dentro de la aplicación, y
+    ninguna de las dos está en el alcance.
+
+    La salida es de Daniel, del 11 de septiembre de 2026: **la tarjeta que ya
+    existe en el menú es el canal**. Quien espera ve «Solicitud en revisión»;
+    quien es rechazado ve, en ese mismo sitio, que lo fue y por qué. Un buzón
+    para un solo mensaje no necesita ser un buzón.
+
+    Es distinto de `revocar-acreditacion`: aquello retira una acreditación que ya
+    se dio, esto contesta una que se pidió. Por eso rechazar una cuenta ya
+    acreditada devuelve 409 y señala la otra ruta.
+    """
+    return UserService.rechazar_acreditacion(db, user_id, datos.motivo)
 
 
 @router.post("/{user_id}/revocar-acreditacion", response_model=UserResponse)
