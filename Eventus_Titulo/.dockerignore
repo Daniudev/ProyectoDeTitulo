@@ -1,0 +1,48 @@
+# Lo que NO entra en el contexto de la imagen de producción.
+#
+# El contexto de esta imagen es `Eventus_Titulo/` entero y no solo `backend/`,
+# porque el build de React tiene que ocurrir dentro: una sola imagen con las dos
+# mitades. Eso hace que este archivo importe más que el del backend — sin él, el
+# `docker build` empieza mandándole al demonio los ~500 MB de `node_modules` y
+# `venv_linux` antes de ejecutar una sola instrucción.
+
+# Las dos carpetas de dependencias. Cada etapa instala las suyas, y las de aquí
+# están compiladas para esta máquina.
+frontend/node_modules/
+backend/venv_linux/
+backend/.venv/
+
+# El build de React hecho en local. La imagen construye el suyo en la etapa 1:
+# copiar este sería desplegar lo que hubiera compilado por última vez, que no
+# tiene por qué ser lo que dice el código de al lado.
+frontend/dist/
+
+# Los secretos. Una imagen se sube a un registro y se comparte, y un secreto
+# dentro de una capa ya construida no se puede quitar — igual que de un commit.
+# Las variables se pasan al arrancar.
+**/.env
+**/.env.*
+!**/.env.example
+
+# Lo que sube la gente y la base de desarrollo: van en volúmenes. Copiarlos
+# dejaría cada contenedor nuevo arrancando con los archivos congelados del día
+# en que se construyó la imagen.
+backend/uploads/
+backend/database/
+**/*.db
+**/*.sqlite3
+
+__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+
+.git/
+.gitignore
+**/.gitignore
+Dockerfile
+backend/Dockerfile
+.dockerignore
+**/README.md
+**/*.md
