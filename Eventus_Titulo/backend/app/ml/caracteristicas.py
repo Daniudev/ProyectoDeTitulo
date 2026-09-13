@@ -33,8 +33,10 @@ Lo que NO entra como característica, y por qué
 - **La afinidad, la calidad del organizador, la estacionalidad, `mu`.** Son
   latentes; viven en `verdad_oculta.csv` y ni siquiera se cargan acá.
 - **Quién organiza.** Es observable, pero dejarlo entrar convertiría al modelo en
-  un ranking de organizadores y la pregunta es sobre zonas. Su hash sí entra,
-  como placebo.
+  un ranking de organizadores y la pregunta es sobre zonas. Su hash sí entra, y
+  **no como placebo**: se puso como tal y al medir la importancia quedó en el
+  puesto 19 de 93, porque un hash del organizador sigue siendo el organizador.
+  Se queda para medir cuánta identidad sobrevive a un hash.
 - **La nota del propio evento.** Se sabe después de que ocurrió; usarla sería
   predecir el pasado. Lo que sí entra es la nota histórica **de la zona**.
 """
@@ -105,6 +107,7 @@ def cargar(carpeta: Path = CARPETA_DATOS) -> list[dict]:
                     "antelacion": int(cruda["antelacion"]),
                     "largo_del_nombre": int(cruda["largo_del_nombre"]),
                     "hash_organizador": int(cruda["hash_organizador"]),
+                    "ruido": float(cruda["ruido"]),
                     "nota_media": float(cruda["nota_media"]) if cruda["nota_media"] else None,
                     "cuantas_resenas": _entero(cruda["cuantas_resenas"], 0),
                     "interes_7d": int(cruda["interes_7d"]),
@@ -243,9 +246,16 @@ NUMERICAS = (
     "competencia",
 )
 
-#: Las tres que no significan nada. Entran como cualquier otra: si alguna sube en
-#: la importancia por permutación, hay sobreajuste o hay fuga.
-PLACEBOS = ("largo_del_nombre", "dia_del_mes", "hash_organizador")
+#: Las que no significan nada. Entran como cualquier otra: si alguna sube en la
+#: importancia por permutación, hay sobreajuste o hay fuga.
+#:
+#: `hash_organizador` entra en la matriz pero **no cuenta como placebo**. Se
+#: puso como tal y al medirlo quedó en el puesto 19 de 93: un hash del
+#: organizador sigue siendo una función del organizador, y la calidad del
+#: organizador es la mitad del confusor. Se queda porque mide cuánta identidad
+#: sobrevive a un hash, que es una cifra interesante por su cuenta.
+PLACEBOS = ("largo_del_nombre", "dia_del_mes", "ruido")
+OTRAS = ("hash_organizador",)
 
 
 def construir(filas: list[dict]) -> tuple[np.ndarray, np.ndarray, list[str], list[dict]]:
@@ -275,6 +285,7 @@ def construir(filas: list[dict]) -> tuple[np.ndarray, np.ndarray, list[str], lis
         nombres += [f"{campo}={valor}" for valor in niveles[campo]]
     nombres += list(NUMERICAS)
     nombres += list(PLACEBOS)
+    nombres += list(OTRAS)
 
     X = np.zeros((len(ordenadas), len(nombres)), dtype=np.float64)
     y = np.zeros(len(ordenadas), dtype=np.float64)
@@ -289,7 +300,7 @@ def construir(filas: list[dict]) -> tuple[np.ndarray, np.ndarray, list[str], lis
         for campo in NUMERICAS:
             X[i, columna] = float(agregado[campo] if campo in agregado else fila[campo])
             columna += 1
-        for campo in PLACEBOS:
+        for campo in (*PLACEBOS, *OTRAS):
             X[i, columna] = float(fila[campo])
             columna += 1
         y[i] = fila["interes_7d"]

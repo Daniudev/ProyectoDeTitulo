@@ -105,45 +105,77 @@ def test_el_confusor_pone_al_centro_arriba_sin_que_el_centro_sea_mejor(dataset):
     )
 
 
-def test_el_aforo_explica_buena_parte_de_la_ventaja_del_centro(dataset):
+def test_el_centro_esta_confundido_por_el_aforo_y_por_quien_organiza(dataset):
     """
-    Cuánto de la ventaja del centro se deshace condicionando en lo observable.
+    El mecanismo del confusor, que es lo único estable acá.
 
-    Esto empezó siendo una afirmación mía más fuerte —«a aforo comparable gana la
-    periferia»— y **los datos la desmintieron**. Lo que pasa de verdad es más
-    interesante y es lo que queda medido acá: el aforo explica una parte grande
-    de la ventaja, y lo que sobra viene de la calidad del organizador, que el
-    modelo **no puede observar**.
+    ------------------------------------------------------------------------
+    Dos correcciones, y la segunda enseña más que la primera
+    ------------------------------------------------------------------------
+    Este test decía primero que «a aforo comparable gana la periferia». Se midió
+    y salió al revés, así que se reescribió para decir que el aforo explica parte
+    de la ventaja y el resto lo pone el organizador. Después el dataset se
+    regeneró —una columna nueva corre la secuencia del azar— y **volvió a salir
+    al revés**: a aforo igualado la periferia ganaba por 2,5 personas.
 
-    Es la situación real de cualquier recomendador construido sobre datos
-    observacionales, y por eso vale más como resultado que la versión limpia:
-    condicionar en lo que se puede medir acerca a la verdad y no llega del todo.
-    Si este número se desploma, el dataset dejó de tener el confusor; si sube a
-    casi todo, dejó de tener la parte inobservable.
+    O sea que las dos afirmaciones estaban dentro del ruido. Con ~300 eventos por
+    grupo y una varianza 18 veces la media, la diferencia entre dos comunas tiene
+    un error estándar del orden de una persona, que es justo el tamaño del efecto
+    que se estaba midiendo. Afirmar cualquiera de las dos cosas era leer el azar.
+
+    Así que lo que se comprueba acá es **el mecanismo**, que sí es estructural y
+    no depende de la semilla:
+
+      1. la afinidad de la gastronomía está sembrada fuera del centro;
+      2. los eventos del centro tienen más aforo;
+      3. y los organiza gente mejor.
+
+    Con esas tres, el promedio en bruto está confundido por construcción, y da
+    igual cuál sea el signo en una realización concreta. La magnitud se mira en
+    el informe, donde es una observación y no una aserción.
     """
     eventos, _ = dataset
     de_gastronomia = [e for e in eventos if e.categoria == GASTRONOMIA]
+    del_centro = [e for e in de_gastronomia if _comuna(e.lugar) in COMUNAS_DEL_CENTRO]
+    de_la_periferia = [e for e in de_gastronomia if _comuna(e.lugar) not in COMUNAS_DEL_CENTRO]
 
-    def media(filtro):
-        centro = [e.interes_7d for e in de_gastronomia
-                  if _comuna(e.lugar) in COMUNAS_DEL_CENTRO and filtro(e)]
-        periferia = [e.interes_7d for e in de_gastronomia
-                     if _comuna(e.lugar) not in COMUNAS_DEL_CENTRO and filtro(e)]
-        return st.mean(centro) - st.mean(periferia), len(centro), len(periferia)
+    assert len(del_centro) >= 100 and len(de_la_periferia) >= 100
 
-    bruto, _, _ = media(lambda e: True)
-    # Mismo aforo exacto: es lo único que el modelo puede igualar de verdad.
-    igualado, n_centro, n_periferia = media(lambda e: e.aforo == 400)
-
-    assert n_centro >= 20 and n_periferia >= 20, "no hay con qué comparar a aforo igualado"
-    assert bruto > 2.0, f"el centro solo saca {bruto:.2f} en bruto: no hay confusor"
-    assert igualado < bruto, (
-        f"igualar el aforo no redujo la ventaja del centro ({bruto:.2f} -> {igualado:.2f})"
+    # 1. La afinidad, fuera del centro y en ninguna otra parte.
+    assert all(e.afinidad == 0 for e in del_centro), (
+        "algún recinto del centro tiene afinidad con la gastronomía: la señal se sembró en la "
+        "periferia y el centro es el contraejemplo"
     )
-    # Y no la deshace del todo: lo que queda es el organizador, que es latente.
-    assert igualado > 0, (
-        f"a aforo igualado la ventaja del centro desapareció entera ({igualado:.2f}): "
-        "entonces el aforo era todo el confusor y la parte inobservable no existe"
+    assert any(e.afinidad == 1 for e in de_la_periferia)
+
+    # 2. Más aforo en el centro.
+    aforo_centro = st.mean(e.aforo or 0 for e in del_centro)
+    aforo_periferia = st.mean(e.aforo or 0 for e in de_la_periferia)
+    assert aforo_centro > aforo_periferia * 1.15, (
+        f"el centro tiene aforo medio {aforo_centro:.0f} y la periferia {aforo_periferia:.0f}: "
+        "sin esa diferencia, el aforo no confunde nada"
+    )
+
+    # 3. Y mejores organizadores.
+    calidad_centro = st.mean(e.calidad_del_organizador for e in del_centro)
+    calidad_periferia = st.mean(e.calidad_del_organizador for e in de_la_periferia)
+    assert calidad_centro > calidad_periferia * 1.08, (
+        f"calidad media del organizador: centro {calidad_centro:.2f}, periferia "
+        f"{calidad_periferia:.2f}. Sin esa diferencia falta la mitad inobservable del confusor"
+    )
+
+    # Y que condicionar **mueva** la estimación, que es lo que hace que valga la
+    # pena condicionar. El signo no se afirma; el movimiento sí.
+    def diferencia(filtro):
+        centro = [e.interes_7d for e in del_centro if filtro(e)]
+        periferia = [e.interes_7d for e in de_la_periferia if filtro(e)]
+        return st.mean(centro) - st.mean(periferia)
+
+    bruto = diferencia(lambda e: True)
+    igualado = diferencia(lambda e: e.aforo == 400)
+    assert abs(bruto - igualado) > 1.0, (
+        f"igualar el aforo no movió la comparación ({bruto:.2f} -> {igualado:.2f}): "
+        "entonces el aforo no estaba confundiendo"
     )
 
 

@@ -424,6 +424,7 @@ class EventoGenerado:
     organizador: int
     largo_del_nombre: int
     hash_organizador: int
+    ruido: float
     interes_7d: int = 0
     nota_media: float | None = None
     cuantas_resenas: int = 0
@@ -623,9 +624,25 @@ def generar(config: Configuracion | None = None) -> tuple[list[EventoGenerado], 
                     antelacion=antelacion,
                     organizador=organizador.indice,
                     largo_del_nombre=len(nombre),
-                    # Placebo: un hash arbitrario del organizador. No tiene
-                    # relación con su calidad, que es justo el punto.
+                    # **Esto NO es un placebo, y creerlo fue un error.**
+                    #
+                    # Estaba puesto como tercera columna sin significado, y al
+                    # medir la importancia por permutación quedó en el puesto 19
+                    # de 93 — muy arriba para algo que no debería decir nada. El
+                    # motivo es obvio una vez visto: un hash del organizador
+                    # **sigue siendo una función del organizador**, y la calidad
+                    # del organizador es la mitad del confusor. Repartir catorce
+                    # organizadores en siete cubos no borra que unos convocan el
+                    # doble que otros.
+                    #
+                    # Se queda, porque mide algo que vale la pena saber: cuánta
+                    # identidad sobrevive a un hash. Pero el placebo de verdad es
+                    # `ruido`, que no es función de nada.
                     hash_organizador=(organizador.indice * 2654435761) % 7,
+                    # El placebo honesto: un número al azar, independiente de
+                    # todo lo demás por construcción. Si este sube en la
+                    # importancia, hay sobreajuste y no hay excusa posible.
+                    ruido=round(azar.siguiente(), 6),
                     interes_7d=interes,
                     nota_media=nota_media,
                     cuantas_resenas=cuantas_resenas,
@@ -668,7 +685,7 @@ COLUMNAS_OBSERVABLES = [
     "id", "nombre", "categoria", "categoria_nombre", "lugar", "latitud", "longitud",
     "celda", "fecha", "publicado", "mes", "dia_semana", "dia_del_mes", "franja",
     "aforo", "antelacion", "organizador", "largo_del_nombre", "hash_organizador",
-    "nota_media", "cuantas_resenas", "interes_7d",
+    "nota_media", "cuantas_resenas", "ruido", "interes_7d",
 ]
 
 COLUMNAS_OCULTAS = [
@@ -676,10 +693,13 @@ COLUMNAS_OCULTAS = [
     "estacionalidad", "factor_gamma", "factor_regimen", "es_fracaso", "mu_verdadero",
 ]
 
-#: Las tres que no significan nada. Están en el CSV observable a propósito: el
+#: Las que no significan nada. Están en el CSV observable a propósito: el
 #: entrenamiento las usa como cualquier otra, y la importancia por permutación
 #: tiene que dejarlas al fondo. Si alguna sube, hay fuga o sobreajuste.
-PLACEBOS = ("largo_del_nombre", "dia_del_mes", "hash_organizador")
+#:
+#: `hash_organizador` **no está acá**, y estuvo hasta que se midió. Ver la nota
+#: en el constructor: un hash del organizador sigue siendo el organizador.
+PLACEBOS = ("largo_del_nombre", "dia_del_mes", "ruido")
 
 
 def escribir(eventos: list[EventoGenerado], manifest: dict, carpeta: Path = CARPETA) -> None:
