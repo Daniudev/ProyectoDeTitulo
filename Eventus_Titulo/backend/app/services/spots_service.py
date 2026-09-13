@@ -34,6 +34,8 @@ forma posible de perder algo que funciona.
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+import numpy as np
 from datetime import timedelta
 from functools import lru_cache
 from typing import Iterable
@@ -427,6 +429,8 @@ def recomendar(
 
     con_evidencia.sort(key=lambda f: -f["prediccion"])
     elegidos = con_evidencia[:limite]
+    if estado == "modelo":
+        _desglosar(elegidos, con_evidencia, paquete)
 
     candidatos = [
         _como_candidato(f, relevantes, paquete, estado) for f in elegidos
@@ -503,6 +507,103 @@ def _puntuar_con_heuristica(filas: list[dict]) -> None:
         )
 
 
+#: De qué está hecha la puntuación, en grupos que se puedan nombrar en pantalla.
+#:
+#: La ablación se hace por grupo y no columna a columna por una razón práctica:
+#: «mes=9» no significa nada para quien lee, y «la temporada» sí. Además las
+#: columnas de un mismo grupo están correlacionadas entre sí, así que quitarlas
+#: de una en una reparte el efecto y ninguna parece importar.
+GRUPOS = {
+    "historia": (
+        "lo que ya pasó acá",
+        ("historia_celda_categoria", "antecedentes", "suficientes", "historia_celda",
+         "historia_categoria"),
+    ),
+    "valoracion": ("cómo se valoró", ("nota_de_la_zona",)),
+    "tamano": ("el tamaño del evento", ("aforo", "sin_aforo", "aforo_de_la_zona")),
+    "temporada": ("la fecha y la hora", ("mes=", "dia_semana=", "franja=")),
+    "competencia": ("lo que ya hay programado", ("competencia",)),
+}
+
+
+def _desglosar(filas: list[dict], referencia: list[dict], paquete) -> None:
+    """
+    Cuánto aporta cada grupo de columnas, por ablación uno-contra-mediana.
+
+    ------------------------------------------------------------------------
+    Qué se hace y por qué así
+    ------------------------------------------------------------------------
+    Se predice normal; después se vuelve a predecir sustituyendo un grupo de
+    columnas por su mediana entre los candidatos —o sea, poniendo esa parte «en
+    lo normal»— y la diferencia es lo que ese grupo estaba aportando **a esta
+    celda en concreto**. Son cinco predicciones extra por candidato: instantáneo.
+
+    No es una explicación del modelo entero: es por qué **esta zona** está donde
+    está, que es la pregunta que hace quien la está mirando. Y se puede comprobar
+    una por una contra el histórico, que es lo que la vuelve discutible en vez de
+    creíble.
+
+    Se descartó SHAP, que haría lo mismo mejor, por peso: son otra dependencia y
+    otros megabytes en la imagen para una pantalla que se mira con cinco filas
+    delante. La limitación honesta de la ablación es que si dos grupos se pisan
+    —la historia y la valoración se parecen— el reparto entre los dos es
+    discutible; el total no.
+    """
+    if not filas or not paquete:
+        return
+    columnas = paquete.columnas
+    base = [vector(f["caracteristicas"], columnas) for f in filas]
+    predicciones = paquete.modelo.predict(base)
+
+    # La mediana sale de **todas las zonas con historia**, no de los cinco
+    # elegidos. Fue el primer intento y salía todo en cero: los cinco finalistas
+    # se parecen entre sí, así que sustituir una de sus columnas por la mediana
+    # de ellos mismos no mueve nada. La comparación que informa es «contra una
+    # zona cualquiera de la ciudad», no «contra las otras cuatro finalistas».
+    poblacion = [vector(f["caracteristicas"], columnas) for f in (referencia or filas)]
+    medianas = {
+        nombre: float(np.median([fila[i] for fila in poblacion]))
+        for i, nombre in enumerate(columnas)
+    }
+
+    for clave, (titulo, prefijos) in GRUPOS.items():
+        afectadas = [
+            i
+            for i, nombre in enumerate(columnas)
+            if any(nombre == p or nombre.startswith(p) for p in prefijos)
+        ]
+        if not afectadas:
+            continue
+        # Un grupo que vale lo mismo en todas las zonas no puede explicar por qué
+        # una está por encima de otra. El aforo es el caso: lo fija quien
+        # pregunta, así que es idéntico en las cinco. Se omite en vez de
+        # dibujarle una barra en cero, que parecería «no importa» cuando lo que
+        # pasa es «no distingue».
+        if all(
+            len({fila[i] for fila in poblacion}) == 1 for i in afectadas
+        ):
+            continue
+        sin_el_grupo = [list(fila) for fila in base]
+        for fila in sin_el_grupo:
+            for i in afectadas:
+                fila[i] = medianas[columnas[i]]
+        aplanadas = paquete.modelo.predict(sin_el_grupo)
+        for fila, entera, plana in zip(filas, predicciones, aplanadas):
+            fila.setdefault("partes", {})[clave] = {
+                "titulo": titulo,
+                "aporta": float(entera - plana),
+            }
+
+    # Las barras se dibujan relativas al aporte más grande de la pantalla, no a
+    # una escala inventada: lo que se compara es un grupo contra otro.
+    mayor = max(
+        (abs(p["aporta"]) for f in filas for p in f.get("partes", {}).values()), default=0.0
+    ) or 1.0
+    for fila in filas:
+        for parte in fila.get("partes", {}).values():
+            parte["fraccion"] = min(1.0, abs(parte["aporta"]) / mayor)
+
+
 def _como_candidato(fila, antecedentes, paquete, estado) -> dict:
     return {
         "celda": fila["celda"],
@@ -513,6 +614,7 @@ def _como_candidato(fila, antecedentes, paquete, estado) -> dict:
         "antecedentes": fila["antecedentes"],
         "nota_de_la_zona": round(fila["nota"], 1) if fila["nota"] else None,
         "competencia": int(fila["competencia"]),
+        "partes": fila.get("partes"),
         "porque": _porque(fila, paquete, estado),
     }
 

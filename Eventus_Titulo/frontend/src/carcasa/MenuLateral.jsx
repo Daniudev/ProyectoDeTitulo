@@ -70,6 +70,7 @@ const MenuLateral = ({
   onGuardados,
   onSoporte,
   onPanel,
+  onDondePublicar,
   onPerfilOrganizador,
   onPlanes,
   onCrearEvento,
@@ -150,6 +151,13 @@ const MenuLateral = ({
      * las dos son de mirar, y las tres de abajo son de hacer.
      */
     ['person-badge', 'Perfil de organizador', onPerfilOrganizador],
+    /*
+     * «Dónde publicar» va **antes** de «Crear evento», que es el orden en que se
+     * decide: primero se mira dónde conviene y después se rellena el formulario.
+     * Al revés obligaría a elegir un lugar antes de tener con qué compararlo, y
+     * es justo la decisión que el recomendador viene a ayudar a tomar.
+     */
+    ['geo-alt', 'Dónde publicar', onDondePublicar],
     ['plus-circle', 'Crear evento', onCrearEvento],
     ['calendar-check', 'Mis eventos', onMisEventos],
     /*

@@ -51,8 +51,8 @@ import './App.css'
 import MapaPortado from './mapa/MapaPortado'
 import {
   aspectosDeResenas, CrearEvento, EvaluacionEvento, Guardados, haceCuanto,
-  CalendarioLugar, PanelOrganizador, ParaTi, paraTi, PerfilAsistente,
-  PerfilOrganizador, preguntasRepetidas, yaPaso,
+  CalendarioLugar, PanelOrganizador, ParaTi, paraTi, pedirSpots, PerfilAsistente,
+  PerfilOrganizador, preguntasRepetidas, Spots, yaPaso,
 } from './eventos'
 import { ASOMO, BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
 import { useEsCompacta } from './carcasa/ayudantes'
@@ -492,6 +492,23 @@ function App() {
   // evento o cualquiera de los modales). Abrir uno cierra automáticamente
   // cualquier otro que estuviera abierto.
   const [activeOverlay, setActiveOverlay] = useState(null)
+
+  /*
+   * «Dónde publicar»: el modo del recomendador de zonas.
+   *
+   * No es un overlay sino un **modo del mapa**: el mapa deja de contestar «qué
+   * puedo hacer» y pasa a contestar «dónde pongo esto», con las celdas al fondo
+   * y los candidatos encima. Por eso tiene su propio estado y no entra por
+   * `openOverlay`, que tapa el mapa.
+   */
+  const [spotsAbierto, setSpotsAbierto] = useState(false)
+  const [franjaSpots, setFranjaSpots] = useState(null)
+  const [escalaSpots, setEscalaSpots] = useState('mediano')
+  const [verElAnoSpots, setVerElAnoSpots] = useState(false)
+  const [spotElegido, setSpotElegido] = useState(null)
+  const [resultadoSpots, setResultadoSpots] = useState(null)
+  const [cargandoSpots, setCargandoSpots] = useState(false)
+  const [errorSpots, setErrorSpots] = useState(null)
   /*
    * Abrir una capa, recordando **si se llegó desde el menú**.
    *
@@ -568,6 +585,7 @@ function App() {
   const { valor: claveVisible, saliendo: claveSaliendo } = useSalida(cambiandoClave)
   const { valor: datosVisible, saliendo: datosSaliendo } = useSalida(editandoDatos)
   const { valor: evaluacionVisible, saliendo: evaluacionSaliendo } = useSalida(evaluando)
+  const { valor: spotsVisible, saliendo: spotsSaliendo } = useSalida(spotsAbierto)
 
   /** La clase de una tarjeta, con la de salida puesta cuando toca. */
   const claseDeFicha = (saliendo) =>
@@ -584,6 +602,12 @@ function App() {
     // El menú lateral es un cajón que entra por el borde, no una tarjeta sobre
     // el mapa: no compite por el mismo sitio y por eso no entra en el reparto.
     ['overlay', () => Boolean(overlayPuesto)],
+    /*
+     * «Dónde publicar» va por debajo de los overlays y por encima de la ficha:
+     * crear un evento desde dentro del modo tiene que tapar el modo, y abrir la
+     * ficha de un evento cualquiera no.
+     */
+    ['spots', () => Boolean(spotsVisible)],
     /*
      * La hoja **no entra en el reparto**, y se intentó: mientras se arrastraba,
      * pasado el punto de anclaje, se descartaba la ficha. Funcionaba y se sentía
@@ -639,6 +663,60 @@ function App() {
    * mismo sitio por lo mismo: «va aquí abajo y no junto a `capaVisible`… leerlas
    * antes revienta el componente entero. Ya pasó».
    */
+
+  /*
+   * Pedirle al servidor las zonas, y volver a pedirlas cuando cambie un mando.
+   *
+   * `AbortController` no es una precaución teórica: los mandos se pulsan más
+   * rápido de lo que tarda la petición, y sin cancelar la anterior una respuesta
+   * vieja puede llegar después de la nueva y pisarla. El síntoma es de los que
+   * vuelven locos —la pantalla enseña lo que se pidió hace dos clics— y no deja
+   * ni un error en la consola.
+   */
+  useEffect(() => {
+    if (!spotsAbierto) return undefined
+    const control = new AbortController()
+    setCargandoSpots(true)
+    setErrorSpots(null)
+    pedirSpots(authenticatedFetch, {
+      categoriaId: selectedCategory || null,
+      franja: franjaSpots,
+      escala: escalaSpots,
+      verElAno: verElAnoSpots,
+      senal: control.signal,
+    })
+      .then((resultado) => {
+        setResultadoSpots(resultado)
+        // Si la zona elegida ya no está entre las candidatas —cambió un mando y
+        // el ranking es otro—, se suelta en vez de quedarse resaltando una celda
+        // que ya no sale en la lista.
+        setSpotElegido((actual) =>
+          actual && resultado.candidatos.some((c) => c.celda.clave === actual.celda.clave)
+            ? resultado.candidatos.find((c) => c.celda.clave === actual.celda.clave)
+            : null,
+        )
+      })
+      .catch((e) => {
+        if (e.name === 'AbortError') return
+        setErrorSpots(e.message)
+      })
+      .finally(() => {
+        if (!control.signal.aborted) setCargandoSpots(false)
+      })
+    return () => control.abort()
+  }, [spotsAbierto, selectedCategory, franjaSpots, escalaSpots, verElAnoSpots])
+
+  /** Entrar y salir del modo «dónde publicar». */
+  const abrirSpots = () => {
+    closeOverlay()
+    setListaAbierta(false)
+    setSpotsAbierto(true)
+  }
+  const cerrarSpots = () => {
+    setSpotsAbierto(false)
+    setSpotElegido(null)
+    setVerElAnoSpots(false)
+  }
 
   // Cargar datos iniciales
   useEffect(() => {
@@ -1984,6 +2062,49 @@ function App() {
         Los tres estados de la cuenta que distingue son exactamente los de
         nuestro guard de acreditación. Ver la nota de `MenuLateral`.
       */}
+      {/*
+        «Dónde publicar». Va en el borde inferior y no en una ficha lateral por
+        lo mismo que la tira de guardados: lo que falta por decidir se decide
+        mirando el mapa, así que la tarjeta lo deja a la vista.
+      */}
+      {spotsVisible && capaEnCima('spots') && (
+        <section
+          className={`va__spots${spotsSaliendo ? ' va__spots--saliendo' : ''}`}
+          aria-label="Dónde publicar"
+        >
+          <Spots
+            categoria={nombreDeCategoria}
+            franja={franjaSpots}
+            escala={escalaSpots}
+            onFranja={setFranjaSpots}
+            onEscala={(v) => setEscalaSpots(v ?? 'mediano')}
+            resultado={resultadoSpots}
+            cargando={cargandoSpots}
+            error={errorSpots}
+            elegido={spotElegido}
+            onElegir={setSpotElegido}
+            verElAno={verElAnoSpots}
+            onVerElAno={() => setVerElAnoSpots((v) => !v)}
+            onUsarEstePunto={(spot) => {
+              /*
+                De la recomendación al formulario, sin copiar coordenadas a mano.
+                Es lo que cierra el círculo: sin esto, «dónde publicar» termina en
+                una respuesta que hay que transcribir, y una respuesta que hay que
+                transcribir se transcribe mal.
+              */
+              cerrarSpots()
+              setPinPropuesto({
+                latitude: spot.latitude,
+                longitude: spot.longitude,
+                nombre: spot.nombre,
+              })
+              openOverlay('createEvent', true)
+            }}
+            onCerrar={cerrarSpots}
+          />
+        </section>
+      )}
+
       <MenuLateral
         abierto={activeOverlay === 'sideMenu'}
         onCerrar={closeOverlay}
@@ -2004,6 +2125,7 @@ function App() {
         onPanel={() => openOverlay('panelOrganizador', true)}
         onPerfilOrganizador={() => openOverlay('perfilOrganizador', true)}
         onPlanes={() => openOverlay('planes', true)}
+        onDondePublicar={abrirSpots}
         onCrearEvento={() => openOverlay('createEvent', true)}
         onMisEventos={() => openOverlay('myEvents', true)}
         onPromocionar={() => openOverlay('promocionar', true)}
@@ -2114,7 +2236,16 @@ function App() {
           /* Los pines ajenos bajan a contexto mientras se elige dónde publicar:
              la pregunta cambió de «qué puedo hacer» a «dónde pongo esto». No se
              quitan, porque los eventos de otros son parte de la respuesta. */
-          atenuarPines={Boolean(pinPropuesto)}
+          atenuarPines={Boolean(pinPropuesto) || spotsAbierto}
+          /*
+            El modo «dónde publicar». La rejilla solo se pide y se pinta con «Ver
+            el año» puesto: son ~55 polígonos y encendidos por defecto taparían
+            la ciudad justo cuando hay que mirarla.
+          */
+          rejilla={spotsAbierto && verElAnoSpots ? resultadoSpots?.rejilla : null}
+          spots={spotsAbierto ? resultadoSpots?.candidatos : null}
+          spotElegido={spotElegido}
+          onSpot={(s) => setSpotElegido((actual) => (actual?.celda.clave === s?.celda.clave ? null : s))}
         />
       </div>{/* fin va__mapa */}
 
