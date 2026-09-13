@@ -36,13 +36,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Iterable
 
 from sqlalchemy.orm import Session
 
-from app.core.time import utcnow
+from app.core.time import as_aware, utcnow
 from app.ml.caracteristicas import MINIMO_ANTECEDENTES, SUAVIZADO, cargar
 from app.ml.categorias import SIN_HISTORIA, prototipo_de
 from app.ml.geo import celda_de, centro_de_celda, poligono_de_celda
@@ -121,6 +121,7 @@ class Antecedente:
     longitud: float
     lugar: str
     aforo: int
+    fecha: datetime
     real: bool
 
 
@@ -145,6 +146,11 @@ def _del_dataset() -> tuple[Antecedente, ...]:
                     longitud=float(fila["longitud"]),
                     lugar=fila["lugar"],
                     aforo=int(fila["aforo"]) if fila["aforo"] else 0,
+                    # `as_aware` y no `fromisoformat` a secas: el CSV guarda las
+                    # fechas sin zona y las de la base la llevan, y mezclarlas
+                    # revienta al ordenarlas. Es otro sitio más donde aparece lo
+                    # mismo; por eso `core/time.py` existe.
+                    fecha=as_aware(datetime.fromisoformat(fila["fecha"])),
                     real=False,
                 )
             )
@@ -196,6 +202,7 @@ def _de_la_base(db: Session) -> list[Antecedente]:
                 longitud=float(evento.longitude),
                 lugar=evento.location,
                 aforo=int(evento.max_attendees or 0),
+                fecha=as_aware(evento.date),
                 real=True,
             )
         )
@@ -462,9 +469,10 @@ def recomendar(
     if estado == "modelo":
         _desglosar(elegidos, con_evidencia, paquete)
 
-    candidatos = [
-        _como_candidato(f, relevantes, paquete, estado) for f in elegidos
-    ]
+    for fila in elegidos:
+        fila["sostiene"] = _lo_que_sostiene(relevantes, fila["celda"], categoria)
+
+    candidatos = [_como_candidato(f, relevantes, paquete, estado) for f in elegidos]
 
     rejilla = []
     if incluir_rejilla:
@@ -657,6 +665,44 @@ def _intervalo(prediccion: float, paquete) -> dict | None:
     }
 
 
+#: Cuántos recintos se nombran al decir dónde se hicieron los eventos.
+#: Dos, porque la frase tiene que caber en una línea y porque a partir del
+#: tercero deja de ser un dato y pasa a ser una lista.
+CUANTOS_LUGARES = 2
+
+
+def _lo_que_sostiene(antecedentes: list[Antecedente], celda: str, categoria: int | None) -> dict:
+    """
+    El detalle comprobable de una zona: desde cuándo, dónde y cuántos reseñados.
+
+    Existe porque «29 eventos acá» es cierto y no se puede comprobar. Con el
+    tramo de fechas y los recintos con nombre, quien lo lee puede ir a buscarlos
+    —o reconocerlos— y eso es la diferencia entre un dato y una afirmación.
+    """
+    dentro = [
+        a
+        for a in antecedentes
+        if a.celda == celda and (categoria is None or a.categoria == categoria)
+    ]
+    if not dentro:
+        return {}
+
+    cuentas: dict[str, int] = {}
+    for a in dentro:
+        cuentas[a.lugar] = cuentas.get(a.lugar, 0) + 1
+    lugares = sorted(cuentas.items(), key=lambda kv: -kv[1])[:CUANTOS_LUGARES]
+
+    fechas = sorted(a.fecha for a in dentro)
+    con_nota = sum(1 for a in dentro if a.nota_media is not None)
+    return {
+        "desde": fechas[0].date().isoformat(),
+        "hasta": fechas[-1].date().isoformat(),
+        "lugares": [{"nombre": nombre, "cuantos": cuantos} for nombre, cuantos in lugares],
+        "con_nota": con_nota,
+        "reales": sum(1 for a in dentro if a.real),
+    }
+
+
 def _como_candidato(fila, antecedentes, paquete, estado) -> dict:
     return {
         "celda": fila["celda"],
@@ -667,6 +713,7 @@ def _como_candidato(fila, antecedentes, paquete, estado) -> dict:
         "antecedentes": fila["antecedentes"],
         "nota_de_la_zona": round(fila["nota"], 1) if fila["nota"] else None,
         "competencia": int(fila["competencia"]),
+        "sostiene": fila.get("sostiene"),
         "partes": fila.get("partes"),
         "intervalo": _intervalo(fila["prediccion"], paquete) if estado == "modelo" else None,
         "porque": _porque(fila, paquete, estado),
@@ -781,8 +828,18 @@ def resenas_de_la_zona(
         if propia and propia.clave == celda:
             ids.append(evento.id)
 
+    if not ids and category_id:
+        # Sin eventos de esa categoría en la zona, se mira la zona entera.
+        #
+        # Lo pidió la pantalla: filtrando por categoría, muchas zonas quedaban
+        # con una reseña o ninguna, y una tarjeta que casi siempre dice «no hay
+        # nada» deja de mirarse. Lo que dijo la gente de **otros** eventos del
+        # mismo sitio sigue sirviendo —el estacionamiento, el ruido y el acceso
+        # son del lugar, no de la categoría— siempre que se diga que son de otro
+        # tipo, que es lo que hace `mezclada`.
+        return {**resenas_de_la_zona(db, celda, None, tope), "mezclada": True}
     if not ids:
-        return {"eventos": 0, "resenas": []}
+        return {"eventos": 0, "resenas": [], "mezclada": False}
 
     from app.models.review import Review
     from app.models.user import User
@@ -801,6 +858,7 @@ def resenas_de_la_zona(
     )
     return {
         "eventos": len(ids),
+        "mezclada": False,
         "resenas": [
             {"id": r.id, "autor": nombre, "texto": r.texto, "estrellas": r.rating}
             for r, nombre in filas

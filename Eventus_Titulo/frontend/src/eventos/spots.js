@@ -86,6 +86,9 @@ const comoSpot = (c, i) => ({
   nota: c.nota_de_la_zona,
   competencia: c.competencia,
   partes: c.partes ?? null,
+  // El detalle comprobable: desde cuándo, en qué recintos, cuántos calificados.
+  sostiene: c.sostiene ?? null,
+  intervalo: c.intervalo ?? null,
   porque: c.porque ?? [],
 })
 

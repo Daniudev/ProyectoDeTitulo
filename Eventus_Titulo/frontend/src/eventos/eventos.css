@@ -4352,3 +4352,48 @@
   align-items: center;
   gap: var(--ev-space-1);
 }
+
+/* --------------------------------------------------------------------------
+   Los hechos de la zona, con su propia lista
+   --------------------------------------------------------------------------
+   Estaban reusando `.ev-spots__desglose`, que es una **rejilla de dos columnas**
+   pensada para el desglose del modelo: primera columna de 8,5 rem para el
+   rótulo y el resto para la barra. Una frase suelta caía en la segunda columna y
+   aparecía desplazada, como centrada a medias, rompiendo la alineación del resto
+   de la tarjeta.
+   -------------------------------------------------------------------------- */
+
+.ev-spots__hechos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-spots__hecho {
+  display: grid;
+  grid-template-columns: 1.15rem 1fr;
+  gap: 2px var(--ev-space-2);
+  align-items: start;
+  font-size: var(--ev-text-sm);
+  line-height: 1.45;
+  color: var(--ev-text);
+}
+
+.ev-spots__hecho > i {
+  grid-row: span 2;
+  color: var(--ev-text-muted);
+  line-height: 1.45;
+}
+
+.ev-spots__hecho--flojo {
+  color: var(--ev-text-muted);
+}
+
+/* La segunda línea: el dato que hace comprobable la frase de arriba. */
+.ev-spots__hecho-detalle {
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}

@@ -96,32 +96,69 @@ const Desglose = ({ partes }) => {
   )
 }
 
-/** Los hechos del sitio, en frases que un organizador pueda comprobar. */
+/** Un mes y un año, como se dice en Chile: «dic 2024». */
+const mesYAno = (iso) => {
+  if (!iso) return null
+  const d = new Date(`${iso}T12:00:00`)
+  return Number.isNaN(d.getTime())
+    ? null
+    : d.toLocaleDateString('es-CL', { month: 'short', year: 'numeric' })
+}
+
+/**
+ * Los hechos del sitio, en frases que un organizador pueda comprobar.
+ *
+ * Cada uno lleva una segunda línea con el dato que lo hace verificable: «29
+ * eventos acá» es cierto y no se puede comprobar; «29 eventos, desde dic 2024,
+ * sobre todo en el Parque O'Higgins» se puede ir a buscar. Esa es la diferencia
+ * entre un dato y una afirmación.
+ */
 const Hechos = ({ candidato, categoria }) => {
   const de = categoria ? ` de ${categoria}` : ''
-  const hechos = [
-    {
-      icono: 'clock-history',
-      texto: `se hicieron ${candidato.antecedentes} ${
-        candidato.antecedentes === 1 ? 'evento' : 'eventos'
-      }${de} de este tamaño`,
-    },
-  ]
+  const sostiene = candidato.sostiene ?? {}
+  const desde = mesYAno(sostiene.desde)
+  const principal = sostiene.lugares?.[0]
+  const hechos = []
+
+  hechos.push({
+    icono: 'clock-history',
+    texto: `${candidato.antecedentes} ${
+      candidato.antecedentes === 1 ? 'evento' : 'eventos'
+    }${de} de este tamaño se hicieron acá`,
+    detalle: [
+      desde && `desde ${desde}`,
+      principal &&
+        (sostiene.lugares.length === 1
+          ? `todos en ${principal.nombre}`
+          : `${principal.cuantos} en ${principal.nombre}`),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  })
+
   if (candidato.nota) {
     hechos.push({
       icono: candidato.nota >= 4 ? 'star-fill' : 'star-half',
       texto: `quienes fueron los calificaron con ${candidato.nota} de 5`,
+      detalle: sostiene.con_nota
+        ? `${sostiene.con_nota} de los ${candidato.antecedentes} tienen calificación`
+        : null,
       flojo: candidato.nota < 3.5,
     })
   } else {
-    hechos.push({ icono: 'star', texto: 'todavía nadie los ha calificado', flojo: true })
+    hechos.push({
+      icono: 'star',
+      texto: 'todavía nadie los ha calificado',
+      detalle: 'sin calificaciones no se puede saber si funcionaron',
+      flojo: true,
+    })
   }
+
   /*
    * La frase de la competencia, escrita entera.
    *
    * Decía «esa semana ya hay 1 de Música cerca» y se leía raro, con razón: le
-   * faltaba el sustantivo. Un contador nunca es una frase, y cuando se pega a
-   * una categoría sin nada en medio sale un telegrama.
+   * faltaba el sustantivo. Un contador nunca es una frase.
    */
   hechos.push(
     candidato.competencia > 0
@@ -131,18 +168,26 @@ const Hechos = ({ candidato, categoria }) => {
             candidato.competencia === 1
               ? `esa semana ya hay otro evento${de} cerca`
               : `esa semana ya hay otros ${candidato.competencia} eventos${de} cerca`,
+          detalle: 'competirías por el mismo público',
           flojo: true,
         }
-      : { icono: 'calendar-check', texto: `esa semana no hay otros eventos${de} cerca` },
+      : {
+          icono: 'calendar-check',
+          texto: `esa semana no hay otros eventos${de} cerca`,
+          detalle: 'tendrías el público de la zona para ti',
+        },
   )
+
   return (
-    <ul className="ev-spots__desglose">
+    <ul className="ev-spots__hechos">
       {hechos.map((h) => (
-        <li key={h.texto}>
-          <span className="ev-spots__desglose-dice">
-            <i className={`bi bi-${h.icono}`} aria-hidden="true" />{' '}
-            {h.flojo ? <em>{h.texto}</em> : h.texto}
-          </span>
+        <li
+          className={`ev-spots__hecho${h.flojo ? ' ev-spots__hecho--flojo' : ''}`}
+          key={h.texto}
+        >
+          <i className={`bi bi-${h.icono}`} aria-hidden="true" />
+          <span>{h.texto}</span>
+          {h.detalle && <span className="ev-spots__hecho-detalle">{h.detalle}</span>}
         </li>
       ))}
     </ul>
@@ -171,7 +216,7 @@ const QueDijoLaGente = ({ resenas }) => {
 
   if (!leidas) {
     return (
-      <p className="ev-spots__desglose-dice">
+      <p className="ev-spots__hecho-detalle">
         <i className="bi bi-chat-left-text" aria-hidden="true" /> Todavía nadie ha escrito una
         reseña de los eventos de esta zona.
       </p>
@@ -179,7 +224,7 @@ const QueDijoLaGente = ({ resenas }) => {
   }
   if (!suficientes || !aspectos.length) {
     return (
-      <p className="ev-spots__desglose-dice">
+      <p className="ev-spots__hecho-detalle">
         <i className="bi bi-chat-left-text" aria-hidden="true" /> Solo hay {leidas}{' '}
         {leidas === 1 ? 'reseña escrita' : 'reseñas escritas'}: son pocas para sacar conclusiones.
       </p>
@@ -209,8 +254,9 @@ const QueDijoLaGente = ({ resenas }) => {
           </div>
         )
       })}
-      <p className="ev-spots__desglose-dice">
-        Leídas {leidas} reseñas de {resenas.eventos} eventos de esta zona.
+      <p className="ev-spots__hecho-detalle">
+        Leídas {leidas} reseñas de {resenas.eventos} eventos de esta zona
+        {resenas.mezclada && ', de cualquier tipo: de los de tu categoría todavía hay pocos'}.
       </p>
     </>
   )
@@ -407,7 +453,7 @@ const Spots = ({
             <div className="ev-spots__bloque">
               <span className="ev-spots__mando-titulo">Lo que dijo la gente</span>
               {cargandoResenas ? (
-                <p className="ev-spots__desglose-dice">Leyendo las reseñas de la zona…</p>
+                <p className="ev-spots__hecho-detalle">Leyendo las reseñas de la zona…</p>
               ) : (
                 <QueDijoLaGente resenas={resenasDeLaZona} />
               )}
@@ -419,13 +465,13 @@ const Spots = ({
                     un número donde hacía falta una dirección. Una flecha y la
                     palabra, que es lo que la gente busca cuando quiere salir de
                     un detalle. */}
-                <Button variant="ghost" size="sm" icon="arrow-left" onClick={() => onElegir(null)}>
+                <Button variant="outline" size="sm" icon="arrow-left" onClick={() => onElegir(null)}>
                   Volver
                 </Button>
                 {/* Solo el icono: es una acción secundaria y el texto competía
                     con el botón que de verdad importa. */}
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   icon="crosshair"
                   aria-label="Centrar el mapa en esta zona"
