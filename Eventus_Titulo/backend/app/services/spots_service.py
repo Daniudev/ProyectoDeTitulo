@@ -486,12 +486,48 @@ def recomendar(
         _puntuar_con_heuristica(con_evidencia)
 
     con_evidencia.sort(key=lambda f: -f["prediccion"])
-    elegidos = con_evidencia[:limite]
+
+    # ------------------------------------------------------------------
+    # Un recinto, un candidato
+    # ------------------------------------------------------------------
+    # La lista enseñaba dos y hasta cuatro veces el mismo sitio, y Daniel
+    # preguntó por qué. La causa es mía: a las coordenadas del generador se les
+    # pone un desplazamiento de ±80 m —para que la celda no sea el recinto
+    # disfrazado de zona— y eso cruza el borde cuando el recinto está cerca de
+    # uno. La Plaza de Puente Alto acaba repartida en cuatro celdas, y cada una
+    # compite por su cuenta.
+    #
+    # Para el modelo son cuatro zonas distintas y está bien que lo sean: la
+    # rejilla es su unidad de medida. Para quien lee la pantalla **son la Plaza
+    # de Puente Alto**, y ver el mismo nombre cuatro veces no es un detalle
+    # estético: ocupa cuatro de los cinco puestos y esconde cuatro sitios que sí
+    # eran distintos.
+    #
+    # Así que se fusionan por el nombre del ancla: se queda la celda que mejor
+    # puntúa —que es la predicción que se enseña— y los hechos se recalculan
+    # sobre **todas** sus celdas, que es lo que el organizador entiende por «lo
+    # que pasó acá».
+    por_recinto: dict[str, dict] = {}
+    for fila in con_evidencia:
+        fila["ancla"] = _ancla(relevantes, fila["celda"])
+        nombre = fila["ancla"]["nombre"]
+        if nombre in por_recinto:
+            por_recinto[nombre]["celdas"].add(fila["celda"])
+            por_recinto[nombre]["competencia"] += fila["competencia"]
+            continue
+        fila["celdas"] = {fila["celda"]}
+        por_recinto[nombre] = fila
+
+    elegidos = list(por_recinto.values())[:limite]
     if estado == "modelo":
         _desglosar(elegidos, con_evidencia, paquete)
 
     for fila in elegidos:
-        fila["sostiene"] = _lo_que_sostiene(relevantes, fila["celda"], categoria)
+        fila["sostiene"] = _lo_que_sostiene(relevantes, fila["celdas"], categoria)
+        # Los hechos hablan del recinto entero, no de una de sus celdas.
+        fila["antecedentes"] = fila["sostiene"].get("eventos", fila["antecedentes"])
+        if fila["sostiene"].get("nota") is not None:
+            fila["nota"] = fila["sostiene"]["nota"]
 
     candidatos = [_como_candidato(f, relevantes, paquete, estado) for f in elegidos]
 
@@ -710,7 +746,9 @@ def _intervalo(prediccion: float, paquete) -> dict | None:
 CUANTOS_LUGARES = 2
 
 
-def _lo_que_sostiene(antecedentes: list[Antecedente], celda: str, categoria: int | None) -> dict:
+def _lo_que_sostiene(
+    antecedentes: list[Antecedente], celdas: set[str], categoria: int | None
+) -> dict:
     """
     El detalle comprobable de una zona: desde cuándo, dónde y cuántos reseñados.
 
@@ -721,7 +759,7 @@ def _lo_que_sostiene(antecedentes: list[Antecedente], celda: str, categoria: int
     dentro = [
         a
         for a in antecedentes
-        if a.celda == celda and (categoria is None or a.categoria == categoria)
+        if a.celda in celdas and (categoria is None or a.categoria == categoria)
     ]
     if not dentro:
         return {}
@@ -733,7 +771,16 @@ def _lo_que_sostiene(antecedentes: list[Antecedente], celda: str, categoria: int
 
     fechas = sorted(a.fecha for a in dentro)
     con_nota = sum(1 for a in dentro if a.nota_media is not None)
+    notas = [
+        (a.nota_media, a.cuantas_resenas)
+        for a in dentro
+        if a.nota_media is not None and a.cuantas_resenas
+    ]
+    peso = sum(c for _, c in notas)
     return {
+        "eventos": len(dentro),
+        "nota": round(sum(n * c for n, c in notas) / peso, 1) if peso else None,
+        "celdas": len(celdas),
         "desde": fechas[0].date().isoformat(),
         "hasta": fechas[-1].date().isoformat(),
         "lugares": [{"nombre": nombre, "cuantos": cuantos} for nombre, cuantos in lugares],
@@ -746,7 +793,7 @@ def _como_candidato(fila, antecedentes, paquete, estado) -> dict:
     return {
         "celda": fila["celda"],
         "poligono": poligono_de_celda(_celda_desde_clave(fila["celda"])),
-        "ancla": _ancla(antecedentes, fila["celda"]),
+        "ancla": fila.get("ancla") or _ancla(antecedentes, fila["celda"]),
         "prediccion": round(fila["prediccion"], 1),
         "nivel": fila["nivel"],
         "antecedentes": fila["antecedentes"],

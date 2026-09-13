@@ -319,3 +319,48 @@ def test_la_fecha_cambia_la_prediccion(db):
     assert de_septiembre != de_diciembre, (
         "cambiar la fecha no movió ninguna predicción: la estacionalidad no está llegando"
     )
+
+
+def test_un_recinto_no_aparece_dos_veces(db):
+    """
+    La lista enseñaba dos y hasta cuatro veces el mismo sitio.
+
+    La causa es del generador: a las coordenadas se les pone un desplazamiento de
+    ±80 m —para que la celda no acabe siendo el recinto disfrazado de zona— y eso
+    cruza el borde cuando el recinto está cerca de uno. La Plaza de Puente Alto
+    queda repartida en cuatro celdas, y cada una competía por su cuenta.
+
+    Para el modelo son cuatro zonas y está bien que lo sean: la rejilla es su
+    unidad de medida. Para quien lee la pantalla son **la Plaza de Puente Alto**,
+    y verla cuatro veces no es un detalle estético — ocupa cuatro de los cinco
+    puestos y esconde cuatro sitios que sí eran distintos.
+    """
+    for escala in ("pequeno", "mediano", "grande"):
+        respuesta = spots_service.recomendar(
+            db, category_id=_id_de(db, "Gastronomía"), escala=escala, limite=5
+        )
+        nombres = [c["ancla"]["nombre"] for c in respuesta["candidatos"]]
+        assert len(nombres) == len(set(nombres)), (
+            f"con escala «{escala}» se repite un recinto: {nombres}"
+        )
+
+
+def test_los_hechos_hablan_del_recinto_entero(db):
+    """
+    Si un recinto ocupa dos celdas, sus eventos se cuentan juntos.
+
+    Enseñar los de una sola celda diría «20 eventos» de un sitio que tiene 61, y
+    el organizador no tiene forma de saber que existe una rejilla por debajo.
+    """
+    respuesta = spots_service.recomendar(
+        db, category_id=_id_de(db, "Gastronomía"), escala="pequeno", limite=5
+    )
+    repartidos = [c for c in respuesta["candidatos"] if (c["sostiene"] or {}).get("celdas", 1) > 1]
+    if not repartidos:
+        pytest.skip("en esta tanda ningún recinto recomendado ocupa más de una celda")
+    for candidato in repartidos:
+        sostiene = candidato["sostiene"]
+        assert candidato["antecedentes"] == sostiene["eventos"], (
+            f"{candidato['ancla']['nombre']} dice {candidato['antecedentes']} eventos y sus "
+            f"{sostiene['celdas']} celdas suman {sostiene['eventos']}"
+        )
