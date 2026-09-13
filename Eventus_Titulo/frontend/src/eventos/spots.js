@@ -122,17 +122,20 @@ const comoRejilla = (celdas = []) => {
  */
 export async function pedirSpots(
   authenticatedFetch,
-  { categoriaId, franja, escala = 'mediano', mes, diaSemana, verElAno = false, senal } = {},
+  { categoriaId, fecha, franja, escala = 'mediano', verElAno = false, senal } = {},
 ) {
   const parametros = new URLSearchParams()
   if (categoriaId) parametros.set('category_id', String(categoriaId))
+  /*
+   * La fecha es parte de la pregunta, no un adorno. La estacionalidad entra en
+   * la predicción —diciembre no es septiembre— y la competencia es una
+   * afirmación sobre una semana concreta. Sin fecha el servidor contesta igual,
+   * pero avisa de que la cifra es la de un mes cualquiera.
+   */
+  if (fecha) parametros.set('fecha', fecha)
   if (franja) {
     const elegida = FRANJAS.find((f) => f.clave === franja)
     if (elegida) parametros.set('franja', String(elegida.hora))
-  }
-  if (mes) parametros.set('mes', String(mes))
-  if (diaSemana !== undefined && diaSemana !== null) {
-    parametros.set('dia_semana', String(diaSemana))
   }
   parametros.set('escala', escala)
   parametros.set('limite', String(CUANTOS_CANDIDATOS))
@@ -152,6 +155,7 @@ export async function pedirSpots(
   return {
     estado: datos.estado,
     escala: datos.escala,
+    fecha: datos.fecha,
     modelo: datos.modelo,
     candidatos: (datos.candidatos ?? []).map(comoSpot),
     rejilla: comoRejilla(datos.rejilla),

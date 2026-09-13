@@ -36,7 +36,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from typing import Iterable
 
@@ -304,6 +304,7 @@ def recomendar(
     db: Session,
     *,
     category_id: int | None = None,
+    fecha: date | None = None,
     mes: int | None = None,
     dia_semana: int | None = None,
     franja: int | None = None,
@@ -401,8 +402,28 @@ def recomendar(
 
     celdas = sorted({a.celda for a in relevantes})
     paquete = obtener_modelo()
-    mes = mes or ahora.month
-    dia_semana = dia_semana if dia_semana is not None else ahora.weekday()
+
+    # ------------------------------------------------------------------
+    # Sin fecha no se habla de la fecha
+    # ------------------------------------------------------------------
+    # Antes, faltando la fecha, se usaba **hoy** para todo sin decirlo: el mes de
+    # la predicción y la ventana de competencia salían del día en que se hacía la
+    # consulta. Lo cazó Daniel: *«¿cómo sabe cuándo haré el evento? No tiene
+    # sentido predecir algo sin saber la fecha»*.
+    #
+    # Tiene razón y son dos problemas distintos. La competencia es una afirmación
+    # sobre un momento concreto —«esa semana ya hay dos eventos cerca»— y sin
+    # fecha no hay ningún momento del que hablar, así que **no se dice nada**. El
+    # mes sí entra en la predicción, porque la estacionalidad es real; lo que se
+    # hace sin fecha es usar un mes neutro y avisar de que la cifra es la de un
+    # mes cualquiera.
+    hay_fecha = fecha is not None
+    if hay_fecha:
+        mes = fecha.month
+        dia_semana = fecha.weekday()
+    else:
+        mes = mes or ahora.month
+        dia_semana = dia_semana if dia_semana is not None else ahora.weekday()
     franja = franja or 20
     aforo = AFORO_DE_LA_ESCALA.get(escala, 800)
 
@@ -431,7 +452,7 @@ def recomendar(
             ),
             "nota_de_la_zona": _nota(acumulador),
             "aforo_de_la_zona": _aforo_de_la_zona(acumulador),
-            "competencia": float(_competencia(db, celda, ahora, category_id)),
+            "competencia": float(_competencia(db, celda, fecha, category_id)) if hay_fecha else 0.0,
             "largo_del_nombre": 35.0,
             "dia_del_mes": 15.0,
             "ruido": 0.5,
@@ -492,6 +513,11 @@ def recomendar(
             f"{sin_evidencia} zonas quedaron fuera por tener menos de {MINIMO_ANTECEDENTES} "
             "eventos anteriores. No se puede decir que sean malas: no se sabe."
         )
+    if not hay_fecha:
+        advertencias.append(
+            "Sin una fecha, la cifra es la de un mes cualquiera y no se puede decir con qué "
+            "eventos competirías. Elige el día y la respuesta cambia."
+        )
     if estado == "heuristica":
         advertencias.append(
             "El modelo entrenado no está disponible, así que esto sale de la heurística de tres "
@@ -501,6 +527,7 @@ def recomendar(
     return {
         "estado": estado,
         "escala": escala,
+        "fecha": fecha.isoformat() if fecha else None,
         "modelo": _ficha_del_modelo(paquete),
         "alimentado_con": _alimentado_con(db),
         "candidatos": candidatos,
@@ -510,10 +537,22 @@ def recomendar(
     }
 
 
-def _competencia(db: Session, celda: str, ahora, category_id: int | None) -> int:
-    """Cuántos eventos ya anunciados hay en esa celda para los próximos días."""
+#: Cuántos días alrededor de la fecha cuentan como «la misma semana».
+DIAS_DE_COMPETENCIA = 3
+
+
+def _competencia(db: Session, celda: str, cuando: date, category_id: int | None) -> int:
+    """
+    Cuántos eventos ya anunciados hay en esa celda **la semana del evento**.
+
+    Miraba los siete días siguientes a hoy, que es una pregunta distinta y que
+    nadie hizo: si el evento es en diciembre, lo que pase esta semana no le
+    afecta en nada.
+    """
+    desde = datetime.combine(cuando, datetime.min.time()) - timedelta(days=DIAS_DE_COMPETENCIA)
+    hasta = datetime.combine(cuando, datetime.max.time()) + timedelta(days=DIAS_DE_COMPETENCIA)
     consulta = EventService._consulta_base(db).filter(
-        Event.date >= ahora, Event.date <= ahora + timedelta(days=7)
+        Event.date >= as_aware(desde), Event.date <= as_aware(hasta)
     )
     if category_id:
         consulta = consulta.filter(Event.category_id == category_id)

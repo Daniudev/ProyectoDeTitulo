@@ -503,6 +503,7 @@ function App() {
    */
   const [spotsAbierto, setSpotsAbierto] = useState(false)
   const [franjaSpots, setFranjaSpots] = useState(null)
+  const [fechaSpots, setFechaSpots] = useState(null)
   const [escalaSpots, setEscalaSpots] = useState('mediano')
   const [verElAnoSpots, setVerElAnoSpots] = useState(false)
   const [spotElegido, setSpotElegido] = useState(null)
@@ -682,6 +683,7 @@ function App() {
     setErrorSpots(null)
     pedirSpots(authenticatedFetch, {
       categoriaId: selectedCategory || null,
+      fecha: fechaSpots,
       franja: franjaSpots,
       escala: escalaSpots,
       verElAno: verElAnoSpots,
@@ -706,7 +708,7 @@ function App() {
         if (!control.signal.aborted) setCargandoSpots(false)
       })
     return () => control.abort()
-  }, [spotsAbierto, selectedCategory, franjaSpots, escalaSpots, verElAnoSpots])
+  }, [spotsAbierto, selectedCategory, fechaSpots, franjaSpots, escalaSpots, verElAnoSpots])
 
   /*
    * Las reseñas de la zona elegida: la pregunta siguiente a «dónde publicar».
@@ -2109,6 +2111,8 @@ function App() {
                para lo mismo se contradicen el día que alguien toque uno y no el
                otro, y aquí la categoría no es un filtro: es la pregunta. */
             onCategoria={(id) => setSelectedCategory(id ?? '')}
+            fecha={fechaSpots}
+            onFecha={setFechaSpots}
             franja={franjaSpots}
             escala={escalaSpots}
             onFranja={setFranjaSpots}

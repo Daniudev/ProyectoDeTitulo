@@ -113,7 +113,7 @@ const mesYAno = (iso) => {
  * sobre todo en el Parque O'Higgins» se puede ir a buscar. Esa es la diferencia
  * entre un dato y una afirmación.
  */
-const Hechos = ({ candidato, categoria }) => {
+const Hechos = ({ candidato, categoria, conFecha }) => {
   const de = categoria ? ` de ${categoria}` : ''
   const sostiene = candidato.sostiene ?? {}
   const desde = mesYAno(sostiene.desde)
@@ -155,28 +155,40 @@ const Hechos = ({ candidato, categoria }) => {
   }
 
   /*
-   * La frase de la competencia, escrita entera.
+   * La competencia solo se dice si hay fecha, y esto lo cazó Daniel usándola.
    *
-   * Decía «esa semana ya hay 1 de Música cerca» y se leía raro, con razón: le
-   * faltaba el sustantivo. Un contador nunca es una frase.
+   * Antes decía «esa semana no hay otros eventos de Arte y Cultura cerca» sin
+   * que nadie hubiera dicho cuándo era el evento: el servidor usaba **hoy**. Su
+   * pregunta fue la correcta —«¿cómo sabe cuándo haré el evento?»— y la
+   * respuesta es que no lo sabía. Una afirmación sobre una semana concreta, sin
+   * semana concreta, no es una afirmación.
    */
-  hechos.push(
-    candidato.competencia > 0
-      ? {
-          icono: 'calendar-week',
-          texto:
-            candidato.competencia === 1
-              ? `esa semana ya hay otro evento${de} cerca`
-              : `esa semana ya hay otros ${candidato.competencia} eventos${de} cerca`,
-          detalle: 'competirías por el mismo público',
-          flojo: true,
-        }
-      : {
-          icono: 'calendar-check',
-          texto: `esa semana no hay otros eventos${de} cerca`,
-          detalle: 'tendrías el público de la zona para ti',
-        },
-  )
+  if (conFecha) {
+    hechos.push(
+      candidato.competencia > 0
+        ? {
+            icono: 'calendar-week',
+            texto:
+              candidato.competencia === 1
+                ? `esa semana ya hay otro evento${de} cerca`
+                : `esa semana ya hay otros ${candidato.competencia} eventos${de} cerca`,
+            detalle: 'competirías por el mismo público',
+            flojo: true,
+          }
+        : {
+            icono: 'calendar-check',
+            texto: `esa semana no hay otros eventos${de} cerca`,
+            detalle: 'tendrías el público de la zona para ti',
+          },
+    )
+  } else {
+    hechos.push({
+      icono: 'calendar-plus',
+      texto: 'elige el día para saber con quién competirías',
+      detalle: 'y para que la cifra sea la de ese mes y no la de uno cualquiera',
+      flojo: true,
+    })
+  }
 
   return (
     <ul className="ev-spots__hechos">
@@ -270,6 +282,8 @@ const Spots = ({
   categorias = [],
   categoriaId,
   onCategoria,
+  fecha,
+  onFecha,
   franja,
   escala,
   onFranja,
@@ -326,7 +340,7 @@ const Spots = ({
                   <strong>
                     entre {elegido.intervalo.desde} y {elegido.intervalo.hasta} personas
                   </strong>{' '}
-                  en la primera semana.
+                  en la primera semana{fecha ? '' : ', en un mes cualquiera'}.
                 </>
               ) : (
                 <>Puesto {elegido.posicion} de {candidatos.length} por lo que ya pasó acá.</>
@@ -438,7 +452,7 @@ const Spots = ({
           <div className="ev-spots__detalle">
             <div className="ev-spots__bloque">
               <span className="ev-spots__mando-titulo">Lo que ya pasó acá</span>
-              <Hechos candidato={elegido} categoria={nombreCategoria} />
+              <Hechos candidato={elegido} categoria={nombreCategoria} conFecha={Boolean(fecha)} />
               {/* El contrapeso. Sin esta frase la pantalla solo sabe felicitar,
                   y algo que nunca dice qué le falta no se distingue de un
                   anuncio. */}
@@ -492,6 +506,25 @@ const Spots = ({
         )}
 
         <div className="ev-spots__mandos">
+          {/*
+            El día. Es un mando como los otros aunque no sea de tres pasos: la
+            estacionalidad entra en la predicción —una feria en diciembre no es
+            la misma que en septiembre— y sin fecha no se puede decir con quién
+            competirías. Sin poner nada se contesta igual, avisando de que la
+            cifra es la de un mes cualquiera.
+          */}
+          <div className="ev-spots__mando">
+            <span className="ev-spots__mando-titulo">¿Qué día?</span>
+            <input
+              type="date"
+              id="ev-spots-fecha"
+              className={`ev-spots__fecha${fecha ? '' : ' ev-spots__fecha--vacia'}`}
+              value={fecha ?? ''}
+              min={new Date().toISOString().slice(0, 10)}
+              onChange={(e) => onFecha?.(e.target.value || null)}
+              aria-label="Día del evento"
+            />
+          </div>
           <Mando titulo="Público" opciones={ESCALAS} puesta={escala} onElegir={onEscala} obligatorio />
           <Mando titulo="Franja" opciones={FRANJAS} puesta={franja} onElegir={onFranja} />
         </div>

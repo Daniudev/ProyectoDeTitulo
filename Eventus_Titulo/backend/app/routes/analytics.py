@@ -41,6 +41,8 @@ aquí, porque es lo que hace que esta ruta no necesite ver datos ajenos:
 compararlo con alguien de cinco mil seguidores no le informa de nada y solo le
 dice que es pequeño, que ya lo sabe.
 """
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -219,6 +221,7 @@ async def brecha_oferta_interes(
 @router.get("/recomendaciones")
 async def recomendaciones_de_zona(
     category_id: int | None = None,
+    fecha: date | None = None,
     mes: int | None = None,
     dia_semana: int | None = None,
     franja: int | None = None,
@@ -247,6 +250,12 @@ async def recomendaciones_de_zona(
     ------------------------------------------------------------------
     Nunca 503, y por eso `estado` es parte de la respuesta
     ------------------------------------------------------------------
+    `fecha` es parte de la pregunta y no un adorno: la estacionalidad entra en la
+    predicción y la competencia es una afirmación sobre una semana concreta. Sin
+    ella se contesta igual, pero la cifra es la de un mes cualquiera y no se dice
+    nada sobre con quién competirías — antes se usaba **hoy** para las dos cosas
+    sin avisar, que es contestar una pregunta que nadie hizo.
+
     Si el modelo entrenado no está —el `.joblib` no se copió, la versión de
     scikit-learn no coincide— esto sigue contestando 200 con
     `estado: "heuristica"` y la puntuación de tres términos. Quien pinta la
@@ -264,6 +273,7 @@ async def recomendaciones_de_zona(
     return spots_service.recomendar(
         db,
         category_id=category_id,
+        fecha=fecha,
         mes=mes,
         dia_semana=dia_semana,
         franja=franja,

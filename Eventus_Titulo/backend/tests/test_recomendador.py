@@ -6,7 +6,7 @@ el mismo desastre: que el día de la defensa falte el `.joblib` —no se copió 
 imagen, la versión de scikit-learn no coincide— y la pantalla se caiga entera por
 un archivo. Con estos, lo que pasa es que enseña la heurística y avisa.
 """
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import create_engine
@@ -272,3 +272,50 @@ def test_cada_candidato_trae_su_intervalo(db):
         assert intervalo, "un candidato sin intervalo enseña una precisión que no existe"
         assert intervalo["desde"] <= candidato["prediccion"] <= intervalo["hasta"]
         assert intervalo["desde"] >= 0, "no se puede esperar un número negativo de personas"
+
+
+def test_sin_fecha_no_se_afirma_nada_sobre_la_competencia(db):
+    """
+    «Esa semana ya hay dos eventos cerca» necesita una semana.
+
+    Lo cazó Daniel usándola: la pantalla afirmaba con qué competirías sin que
+    nadie hubiera dicho cuándo era el evento, porque el servidor usaba **hoy**.
+    Y no era solo la frase — el mes entra en la predicción, así que estaba
+    contestando para septiembre sin que nadie lo pidiera.
+
+    Sin fecha: competencia en cero, y un aviso de que la cifra es la de un mes
+    cualquiera. Con fecha: la ventana es la del evento.
+    """
+    musica = _id_de(db, "Música")
+    sin_fecha = spots_service.recomendar(db, category_id=musica, limite=3)
+
+    assert sin_fecha["fecha"] is None
+    assert all(c["competencia"] == 0 for c in sin_fecha["candidatos"])
+    assert any("Sin una fecha" in a for a in sin_fecha["advertencias"])
+
+
+def test_la_fecha_cambia_la_prediccion(db):
+    """
+    Diciembre no es septiembre, y el modelo lo sabe.
+
+    La estacionalidad está sembrada en el generador —enero y febrero la ciudad se
+    vacía, septiembre son las Fiestas Patrias— y el mes es una característica del
+    modelo. Si mover la fecha no moviera la predicción, o la estacionalidad no
+    llegó al modelo o la fecha no llega al servidor, y las dos son fallos.
+    """
+    if obtener_modelo() is None:
+        pytest.skip("no hay modelo entrenado en artefactos/")
+    musica = _id_de(db, "Música")
+    septiembre = spots_service.recomendar(
+        db, category_id=musica, fecha=date(2026, 9, 18), limite=3
+    )
+    diciembre = spots_service.recomendar(
+        db, category_id=musica, fecha=date(2026, 12, 19), limite=3
+    )
+
+    assert septiembre["fecha"] == "2026-09-18"
+    de_septiembre = [c["prediccion"] for c in septiembre["candidatos"]]
+    de_diciembre = [c["prediccion"] for c in diciembre["candidatos"]]
+    assert de_septiembre != de_diciembre, (
+        "cambiar la fecha no movió ninguna predicción: la estacionalidad no está llegando"
+    )

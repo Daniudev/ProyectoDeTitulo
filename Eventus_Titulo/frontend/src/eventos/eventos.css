@@ -4397,3 +4397,26 @@
   font-size: var(--ev-text-xs);
   color: var(--ev-text-muted);
 }
+
+/* El día del evento: un campo de fecha con la forma de los demás mandos. */
+.ev-spots__fecha {
+  appearance: none;
+  min-width: 0;
+  padding: var(--ev-space-1) var(--ev-space-2);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm, 6px);
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+}
+
+.ev-spots__fecha:focus-visible {
+  outline: 2px solid var(--ev-accent, var(--ev-border-strong));
+  outline-offset: 1px;
+}
+
+.ev-spots__fecha--vacia {
+  color: var(--ev-text-muted);
+  border-style: dashed;
+}
