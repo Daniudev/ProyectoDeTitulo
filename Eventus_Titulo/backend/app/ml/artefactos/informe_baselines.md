@@ -1,6 +1,6 @@
 # Baselines del recomendador de zonas
 
-Generado el 2026-09-12T21:39:37 · 1499 eventos del dataset sintético · **698 eventos de prueba** repartidos en 4 cortes temporales.
+Generado el 2026-09-12T22:05:17 · 1499 eventos del dataset sintético · **705 eventos de prueba** repartidos en 4 cortes temporales.
 
 ## Cómo se mide
 
@@ -8,10 +8,10 @@ Origen móvil: cada corte entrena **solo con lo publicado antes** y predice el t
 
 | Corte | Entrena con | Prueba sobre |
 |---|---|---|
-| desde el 2025-09-19 | 800 eventos | 173 eventos |
-| desde el 2025-12-19 | 973 eventos | 208 eventos |
-| desde el 2026-03-20 | 1181 eventos | 178 eventos |
-| desde el 2026-06-19 | 1359 eventos | 139 eventos |
+| desde el 2025-09-18 | 793 eventos | 178 eventos |
+| desde el 2025-12-18 | 971 eventos | 208 eventos |
+| desde el 2026-03-19 | 1179 eventos | 179 eventos |
+| desde el 2026-06-18 | 1358 eventos | 140 eventos |
 
 ## La tabla
 
@@ -19,16 +19,16 @@ Origen móvil: cada corte entrena **solo con lo publicado antes** y predice el t
 
 | | MAE | RMSE | Spearman | Mejor que B3 |
 |---|---|---|---|---|
-| B0 · el promedio de todo | 14.82 | 19.59 | -0.057 | -1.64 (-2.26 a -1.01) |
-| B1 · promedio por categoría | 14.35 | 19.27 | +0.176 | -1.17 (-1.69 a -0.61) |
-| B2 · promedio por celda | 13.19 | 18.00 | +0.379 | -0.01 (-0.40 a +0.39) |
-| B3 · categoría × celda suavizado | 13.18 | 17.63 | +0.411 | — |
-| B4 · Ridge sobre one-hot | 12.86 | 17.52 | +0.428 | +0.32 (-0.06 a +0.70) |
-| B4b · Ridge + historia | 12.68 | 16.92 | +0.502 | +0.49 (+0.02 a +0.99) |
-| B5 · heurística de spots.js | 15.32 | 19.40 | +0.305 | -2.14 (-2.68 a -1.58) |
-| B6 · oráculo (techo) | 10.75 | 15.16 | +0.615 | +2.43 (+1.90 a +2.95) |
+| B0 · el promedio de todo | 13.39 | 17.21 | -0.101 | -1.79 (-2.31 a -1.27) |
+| B1 · promedio por categoría | 13.17 | 16.90 | +0.096 | -1.57 (-2.07 a -1.06) |
+| B2 · promedio por celda | 11.68 | 15.85 | +0.387 | -0.08 (-0.46 a +0.30) |
+| B3 · categoría × celda suavizado | 11.60 | 15.43 | +0.420 | — |
+| B4 · Ridge sobre one-hot | 11.53 | 15.49 | +0.444 | +0.07 (-0.33 a +0.46) |
+| B4b · Ridge + historia | 11.22 | 15.16 | +0.490 | +0.38 (-0.06 a +0.85) |
+| B5 · heurística de spots.js | 13.72 | 17.00 | +0.275 | -2.12 (-2.63 a -1.60) |
+| B6 · oráculo (techo) | 9.81 | 13.43 | +0.613 | +1.79 (+1.25 a +2.28) |
 
-El margen entre el baseline fuerte (B3, MAE 13.18) y el techo alcanzable (B6, MAE 10.75) es de **2.43 personas**. Eso es todo lo que un modelo puede ganar: lo que queda por debajo del oráculo es azar por construcción del generador.
+El margen entre el baseline fuerte (B3, MAE 11.60) y el techo alcanzable (B6, MAE 9.81) es de **1.79 personas**. Eso es todo lo que un modelo puede ganar: lo que queda por debajo del oráculo es azar por construcción del generador.
 
 ## Error según cuánta historia tenía la zona
 
@@ -36,21 +36,21 @@ Un modelo que acierta donde hay cuarenta antecedentes y falla donde hay dos tien
 
 | | sin historia | casi nada | poca | bastante | mucha |
 |---|---|---|---|---|---|
-| B0 · el promedio de todo | 16.2 | 17.5 | 15.9 | 16.5 | 13.4 |
-| B1 · promedio por categoría | 13.8 | 17.9 | 18.0 | 15.9 | 12.8 |
-| B2 · promedio por celda | 12.7 | 8.2 | 11.8 | 13.9 | 13.1 |
-| B3 · categoría × celda suavizado | 16.2 | 14.0 | 12.4 | 13.5 | 12.9 |
-| B4 · Ridge sobre one-hot | 10.2 | 9.8 | 13.6 | 13.2 | 12.8 |
-| B4b · Ridge + historia | 8.9 | 8.8 | 12.6 | 13.4 | 12.6 |
-| B5 · heurística de spots.js | 16.2 | 17.5 | 15.0 | 15.7 | 15.0 |
-| B6 · oráculo (techo) | 5.7 | 4.2 | 10.3 | 11.9 | 10.6 |
+| B0 · el promedio de todo | 14.7 | 10.2 | 11.9 | 13.2 | 13.7 |
+| B1 · promedio por categoría | 13.7 | 10.5 | 12.5 | 13.2 | 13.3 |
+| B2 · promedio por celda | 5.3 | 14.2 | 10.1 | 11.4 | 12.4 |
+| B3 · categoría × celda suavizado | 14.7 | 10.0 | 9.1 | 10.9 | 12.3 |
+| B4 · Ridge sobre one-hot | 8.9 | 10.3 | 11.1 | 11.4 | 11.9 |
+| B4b · Ridge + historia | 9.4 | 11.2 | 9.6 | 11.2 | 11.5 |
+| B5 · heurística de spots.js | 14.7 | 10.2 | 11.0 | 13.0 | 14.7 |
+| B6 · oráculo (techo) | 3.9 | 7.1 | 6.9 | 9.9 | 10.6 |
 
-Eventos de prueba en cada tramo: sin historia = 24 · casi nada = 10 · poca = 56 · bastante = 233 · mucha = 375.
+Eventos de prueba en cada tramo: sin historia = 23 · casi nada = 10 · poca = 48 · bastante = 268 · mucha = 356.
 
-De los 698 de prueba, **34 caen en zonas con menos de 3 antecedentes**, donde la heurística de `spots.js` dice «sin evidencia» en vez de arriesgar un número.
+De los 705 de prueba, **33 caen en zonas con menos de 3 antecedentes**, donde la heurística de `spots.js` dice «sin evidencia» en vez de arriesgar un número.
 
 ## Por qué los cortes son temporales y no aleatorios
 
-El mismo Ridge, partiendo al azar: MAE 11.06. Partiendo por fecha: MAE 13.32.
+El mismo Ridge, partiendo al azar: MAE 10.21. Partiendo por fecha: MAE 13.23.
 
-La diferencia de **2.26 personas** no es mejor modelo, es fuga: dos eventos de la misma celda la misma semana son casi duplicados, y el cambio de régimen del último trimestre queda repartido entre entrenamiento y prueba. El split aleatorio deja ver el futuro que se pide predecir.
+La diferencia de **3.02 personas** no es mejor modelo, es fuga: dos eventos de la misma celda la misma semana son casi duplicados, y el cambio de régimen del último trimestre queda repartido entre entrenamiento y prueba. El split aleatorio deja ver el futuro que se pide predecir.

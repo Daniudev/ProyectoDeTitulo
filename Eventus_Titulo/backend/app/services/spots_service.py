@@ -1,0 +1,583 @@
+"""
+El recomendador de zonas, en caliente: de la pregunta a las cinco celdas.
+
+------------------------------------------------------------------------------
+Qué contesta y qué NO contesta
+------------------------------------------------------------------------------
+Contesta *«de las zonas donde ya pasaron cosas, cuáles funcionan mejor para un
+evento como el que estás pensando»*. No predice asistencia, no adivina si tu
+evento va a salir bien, y no opina sobre zonas donde nunca pasó nada — ahí dice
+que no sabe, que es distinto de decir que están mal.
+
+Esa distinción no es modestia: una celda sin historia y una celda mala se ven
+igual en un mapa si se las pinta con el mismo color, y las dos afirmaciones son
+falsas. Se cuentan aparte, en `sin_evidencia`.
+
+------------------------------------------------------------------------------
+Dos fuentes, una sola historia
+------------------------------------------------------------------------------
+El histórico que alimenta esto son los 1.499 eventos sembrados **más** los
+eventos reales que ya ocurrieron en la base. Se mezclan porque son lo mismo —
+cosas que pasaron en la ciudad— y se **cuentan por separado** en `alimentado_con`
+porque quien lee la recomendación tiene derecho a saber cuánta de esa historia
+es de verdad. Un organizador que ve «6 reales» sabe cuánto fiarse; uno que no lo
+ve, confía a ciegas.
+
+------------------------------------------------------------------------------
+Si no hay modelo, hay heurística — nunca un 503
+------------------------------------------------------------------------------
+Sin el `.joblib` el endpoint sigue devolviendo 200 y `estado: "heuristica"`, con
+la puntuación de tres términos que el proyecto ya tenía en pantalla. Un 503 el
+día de la defensa por un archivo que no se copió al contenedor sería la peor
+forma posible de perder algo que funciona.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import timedelta
+from functools import lru_cache
+from typing import Iterable
+
+from sqlalchemy.orm import Session
+
+from app.core.time import utcnow
+from app.ml.caracteristicas import MINIMO_ANTECEDENTES, SUAVIZADO, cargar
+from app.ml.categorias import SIN_HISTORIA, prototipo_de
+from app.ml.geo import celda_de, centro_de_celda, poligono_de_celda
+from app.ml.modelo import obtener_modelo, vector
+from app.ml.objetivo import VENTANA_DIAS, nivel_de
+from app.models.category import Category
+from app.models.event import Event
+from app.services.analytics_service import AnalyticsService
+from app.services.event_service import EventService
+
+#: Cuántos candidatos devuelve. Una lista que se defiende es corta.
+CUANTOS_CANDIDATOS = 5
+
+#: Los tres tramos de público, los mismos que ya usaba `spots.js`.
+#:
+#: `hasta` es el techo del tramo; un aforo sin declarar significa «sin límite» y
+#: cuenta como grande, no como cero.
+ESCALAS = {
+    "pequeno": 300,
+    "mediano": 2000,
+    "grande": float("inf"),
+}
+
+#: El aforo representativo que se le pasa al modelo por cada escala.
+AFORO_DE_LA_ESCALA = {"pequeno": 200, "mediano": 800, "grande": 3000}
+
+
+def sirve_de_antecedente(aforo: int, escala: str) -> bool:
+    """
+    Si un evento pasado sirve para juzgar una zona a este tamaño de público.
+
+    Un evento **sin aforo declarado sirve para los tres tramos**, y eso es un
+    cambio respecto de `spots.js`, que lo trataba como «sin límite» y por tanto
+    como grande. El motivo: un aforo sin declarar es una plaza abierta, y una
+    plaza abierta acoge tanto una fiesta de junta de vecinos como una fonda de
+    cinco mil personas. Mandarlas todas al tramo grande metía las fiestas de
+    barrio en la misma bolsa que los conciertos, que es justo lo que el filtro
+    viene a evitar. Son el 19 % de los eventos: dejarlos en un solo tramo los
+    desperdicia en los otros dos.
+    """
+    if not aforo:
+        return True
+    return escala_de(aforo) == escala
+
+
+def escala_de(aforo: int) -> str:
+    """En qué tramo cae un evento con aforo declarado."""
+    if not aforo:
+        return "grande"
+    for nombre, techo in ESCALAS.items():
+        if aforo <= techo:
+            return nombre
+    return "grande"
+
+#: Los pesos de la heurística, los mismos que la pantalla ya enseñaba.
+PESOS = {"actividad": 40, "valoracion": 40, "competencia": -20}
+
+#: Por debajo de esta nota, la zona lleva aviso aunque salga primera.
+#:
+#: 3,5 sobre 5 es el punto donde una valoración deja de ser «normal» y pasa a ser
+#: «hubo algo que no funcionó». Es el mismo umbral con el que la ficha del evento
+#: decide si el resumen de reseñas se escribe en positivo.
+NOTA_QUE_PREOCUPA = 3.5
+
+
+@dataclass
+class Antecedente:
+    """Un evento que ya pasó, venga de donde venga."""
+
+    celda: str
+    categoria: int
+    interes_7d: int
+    nota_media: float | None
+    cuantas_resenas: int
+    latitud: float
+    longitud: float
+    lugar: str
+    aforo: int
+    real: bool
+
+
+@lru_cache(maxsize=1)
+def _del_dataset() -> tuple[Antecedente, ...]:
+    """Los eventos sembrados, leídos una vez y cacheados."""
+    import csv
+
+    from app.ml.caracteristicas import CARPETA_DATOS
+
+    salida = []
+    with (CARPETA_DATOS / "eventos_sinteticos.csv").open(encoding="utf-8") as f:
+        for fila in csv.DictReader(f):
+            salida.append(
+                Antecedente(
+                    celda=fila["celda"],
+                    categoria=int(fila["categoria"]),
+                    interes_7d=int(fila["interes_7d"]),
+                    nota_media=float(fila["nota_media"]) if fila["nota_media"] else None,
+                    cuantas_resenas=int(fila["cuantas_resenas"] or 0),
+                    latitud=float(fila["latitud"]),
+                    longitud=float(fila["longitud"]),
+                    lugar=fila["lugar"],
+                    aforo=int(fila["aforo"]) if fila["aforo"] else 0,
+                    real=False,
+                )
+            )
+    return tuple(salida)
+
+
+def _de_la_base(db: Session) -> list[Antecedente]:
+    """
+    Los eventos reales que ya ocurrieron y cuya ventana de interés está cerrada.
+
+    La condición de la ventana es la misma que en el entrenamiento: un evento
+    cuenta cuando su `interes_7d` terminó de medirse, no cuando ocurrió. Sin eso,
+    la historia de hoy incluiría cifras a medio contar y el modelo recibiría en
+    producción algo distinto de lo que vio al entrenarse.
+    """
+    limite = utcnow() - timedelta(days=VENTANA_DIAS)
+    eventos = (
+        EventService._consulta_base(db)
+        .filter(Event.date < utcnow(), Event.created_at < limite)
+        .all()
+    )
+    if not eventos:
+        return []
+
+    ids = [e.id for e in eventos]
+    interes = AnalyticsService.interes_de_eventos(db, ids)
+    detalle = AnalyticsService.detalle_de_eventos(db, ids)
+    nombres = dict(db.query(Category.id, Category.name).all())
+
+    salida = []
+    for evento in eventos:
+        categoria = prototipo_de(nombres.get(evento.category_id))
+        if categoria is None:
+            # Una categoría sin equivalente en el histórico no puede alimentar al
+            # modelo: no tendría con qué compararla. Se deja fuera y se dice.
+            continue
+        celda = celda_de(evento)
+        if celda is None:
+            continue
+        datos = detalle.get(evento.id, {})
+        salida.append(
+            Antecedente(
+                celda=celda.clave,
+                categoria=categoria,
+                interes_7d=interes.get(evento.id, 0),
+                nota_media=datos.get("nota_media"),
+                cuantas_resenas=datos.get("resenas", 0),
+                latitud=float(evento.latitude),
+                longitud=float(evento.longitude),
+                lugar=evento.location,
+                aforo=int(evento.max_attendees or 0),
+                real=True,
+            )
+        )
+    return salida
+
+
+# ---------------------------------------------------------------------------
+# Agregar la historia
+# ---------------------------------------------------------------------------
+def _agregar(antecedentes: Iterable[Antecedente]) -> dict:
+    """Los mismos agregados que ve el modelo al entrenarse, calculados a hoy."""
+    por_celda_categoria: dict[tuple[str, int], list[float]] = {}
+    por_celda: dict[str, list[float]] = {}
+    por_categoria: dict[int, list[float]] = {}
+    global_ = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+    def sumar(acumulador, a: Antecedente):
+        acumulador[0] += 1
+        acumulador[1] += a.interes_7d
+        if a.nota_media is not None and a.cuantas_resenas > 0:
+            acumulador[2] += a.nota_media * a.cuantas_resenas
+            acumulador[3] += a.cuantas_resenas
+        if a.aforo:
+            acumulador[4] += a.aforo
+            acumulador[5] += 1
+
+    for a in antecedentes:
+        sumar(por_celda_categoria.setdefault((a.celda, a.categoria), [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]), a)
+        sumar(por_celda.setdefault(a.celda, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]), a)
+        sumar(por_categoria.setdefault(a.categoria, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]), a)
+        sumar(global_, a)
+
+    return {
+        "celda_categoria": por_celda_categoria,
+        "celda": por_celda,
+        "categoria": por_categoria,
+        "global": global_,
+    }
+
+
+def _promedio(acumulador, media_global: float) -> float:
+    if not acumulador or acumulador[0] == 0:
+        return media_global
+    return (acumulador[1] + SUAVIZADO * media_global) / (acumulador[0] + SUAVIZADO)
+
+
+def _nota(acumulador) -> float:
+    if not acumulador or acumulador[3] == 0:
+        return 0.0
+    return acumulador[2] / acumulador[3]
+
+
+def _aforo_de_la_zona(acumulador) -> float:
+    """El aforo medio de lo que ya se hizo ahí. Cero = nadie lo declaró."""
+    if not acumulador or acumulador[5] == 0:
+        return 0.0
+    return acumulador[4] / acumulador[5]
+
+
+def _ancla(antecedentes: list[Antecedente], celda: str) -> dict:
+    """
+    Dónde se planta el candidato: en el recinto con más eventos de la celda.
+
+    En el centro geométrico solo si no hay ninguno recurrente. Es lo que hace que
+    la recomendación tenga nombre: «Movistar Arena» se puede buscar en el mapa y
+    se puede vender; «celda 47» es una coordenada, no una recomendación.
+    """
+    dentro = [a for a in antecedentes if a.celda == celda]
+    cuentas: dict[str, int] = {}
+    for a in dentro:
+        cuentas[a.lugar] = cuentas.get(a.lugar, 0) + 1
+    if cuentas:
+        lugar, veces = max(cuentas.items(), key=lambda kv: kv[1])
+        if veces >= 2:
+            uno = next(a for a in dentro if a.lugar == lugar)
+            return {
+                "nombre": lugar,
+                "entorno": False,
+                "latitude": uno.latitud,
+                "longitude": uno.longitud,
+            }
+        punto = centro_de_celda(_celda_desde_clave(celda))
+        return {"nombre": f"Entorno de {lugar}", "entorno": True, **punto}
+    punto = centro_de_celda(_celda_desde_clave(celda))
+    return {"nombre": "Esta zona", "entorno": True, **punto}
+
+
+def _celda_desde_clave(clave: str):
+    from app.ml.geo import Celda
+
+    fila, columna = clave.split(":")
+    return Celda(fila=int(fila), columna=int(columna), clave=clave)
+
+
+# ---------------------------------------------------------------------------
+# La respuesta
+# ---------------------------------------------------------------------------
+def recomendar(
+    db: Session,
+    *,
+    category_id: int | None = None,
+    mes: int | None = None,
+    dia_semana: int | None = None,
+    franja: int | None = None,
+    escala: str = "mediano",
+    limite: int = CUANTOS_CANDIDATOS,
+    incluir_rejilla: bool = False,
+) -> dict:
+    ahora = utcnow()
+    nombres = dict(db.query(Category.id, Category.name).all())
+    nombre_categoria = nombres.get(category_id) if category_id else None
+    categoria = prototipo_de(nombre_categoria)
+
+    advertencias: list[str] = []
+    if category_id and categoria is None:
+        advertencias.append(
+            f"No hay historia de «{nombre_categoria}» en la ciudad, así que no se puede "
+            "recomendar una zona para esa categoría todavía."
+        )
+        return {
+            "estado": "sin_historia",
+            "modelo": None,
+            "alimentado_con": _alimentado_con(db),
+            "candidatos": [],
+            "rejilla": [],
+            "sin_evidencia": 0,
+            "advertencias": advertencias,
+        }
+
+    todos = [*_del_dataset(), *_de_la_base(db)]
+
+    # ------------------------------------------------------------------
+    # La historia se filtra por escala, y esto es lo que hace que la
+    # recomendación sirva
+    # ------------------------------------------------------------------
+    # Sin filtrar, el recomendador contestaba **«haz tu feria de comida para 200
+    # personas en el Movistar Arena»** —nota 2,8— por encima de la Plaza de Maipú
+    # —nota 4,5—. El promedio de esa celda era alto porque ahí se hacen conciertos
+    # de tres mil personas, y comparar eso con una feria de barrio no compara
+    # nada.
+    #
+    # El primer intento fue darle al modelo el aforo histórico de la zona como
+    # columna, para que pudiera descontar. **No funcionó, y el motivo es el que
+    # importa**: en el histórico nadie hizo nunca un evento pequeño en el Arena,
+    # así que el modelo no tenía de dónde aprender qué pasa si lo haces. Esa
+    # columna quedó última de 97 en importancia.
+    #
+    # No es un fallo del modelo: es que la pregunta no se puede contestar con
+    # esos datos. Y cuando una pregunta no se puede contestar, lo correcto no es
+    # extrapolar, es **no compararlas**. Así que la historia se filtra al tramo
+    # de público que se está preguntando, y una zona que no tiene tres eventos de
+    # ese tamaño pasa a «sin evidencia» — que es la verdad.
+    #
+    # Es exactamente lo que hacía `spots.js` con su filtro de escala, y se había
+    # quedado sin portar.
+    relevantes = [
+        a
+        for a in todos
+        if (categoria is None or a.categoria == categoria)
+        and sirve_de_antecedente(a.aforo, escala)
+    ]
+    agregados = _agregar(relevantes)
+    media_global = (
+        agregados["global"][1] / agregados["global"][0] if agregados["global"][0] else 0.0
+    )
+
+    celdas = sorted({a.celda for a in relevantes})
+    paquete = obtener_modelo()
+    mes = mes or ahora.month
+    dia_semana = dia_semana if dia_semana is not None else ahora.weekday()
+    franja = franja or 20
+    aforo = AFORO_DE_LA_ESCALA.get(escala, 800)
+
+    filas = []
+    for celda in celdas:
+        clave = (celda, categoria) if categoria is not None else None
+        acumulador = agregados["celda_categoria"].get(clave) if clave else agregados["celda"].get(celda)
+        antecedentes_aqui = acumulador[0] if acumulador else 0
+        caracteristicas = {
+            f"categoria={categoria}": 1.0,
+            f"celda={celda}": 1.0,
+            f"mes={mes}": 1.0,
+            f"dia_semana={dia_semana}": 1.0,
+            f"franja={franja}": 1.0,
+            "aforo": float(aforo),
+            "sin_aforo": 0.0,
+            # La antelación típica del histórico. No es un mando de la pantalla:
+            # el organizador pregunta por una zona, no por cuándo anunciarla.
+            "antelacion": 30.0,
+            "historia_celda_categoria": _promedio(acumulador, media_global),
+            "antecedentes": float(antecedentes_aqui),
+            "suficientes": 1.0 if antecedentes_aqui >= MINIMO_ANTECEDENTES else 0.0,
+            "historia_celda": _promedio(agregados["celda"].get(celda), media_global),
+            "historia_categoria": _promedio(
+                agregados["categoria"].get(categoria) if categoria else None, media_global
+            ),
+            "nota_de_la_zona": _nota(acumulador),
+            "aforo_de_la_zona": _aforo_de_la_zona(acumulador),
+            "competencia": float(_competencia(db, celda, ahora, category_id)),
+            "largo_del_nombre": 35.0,
+            "dia_del_mes": 15.0,
+            "ruido": 0.5,
+            "hash_organizador": 0.0,
+        }
+        filas.append(
+            {
+                "celda": celda,
+                "antecedentes": antecedentes_aqui,
+                "caracteristicas": caracteristicas,
+                "nota": _nota(acumulador),
+                "competencia": caracteristicas["competencia"],
+            }
+        )
+
+    con_evidencia = [f for f in filas if f["antecedentes"] >= MINIMO_ANTECEDENTES]
+    sin_evidencia = len(filas) - len(con_evidencia)
+
+    # El estado dice si **hay modelo**, no si hubo candidatos. Confundir las dos
+    # cosas hacía que una pregunta sin respuesta —ninguna zona con historia
+    # suficiente— se anunciara como «el modelo no está disponible», que es un
+    # problema completamente distinto y manda a mirar el sitio equivocado.
+    estado = "modelo" if paquete else "heuristica"
+    if paquete and con_evidencia:
+        X = [vector(f["caracteristicas"], paquete.columnas) for f in con_evidencia]
+        predicciones = paquete.modelo.predict(X)
+        for fila, prediccion in zip(con_evidencia, predicciones):
+            fila["prediccion"] = float(prediccion)
+            fila["nivel"] = nivel_de(float(prediccion), paquete.terciles)
+    else:
+        _puntuar_con_heuristica(con_evidencia)
+
+    con_evidencia.sort(key=lambda f: -f["prediccion"])
+    elegidos = con_evidencia[:limite]
+
+    candidatos = [
+        _como_candidato(f, relevantes, paquete, estado) for f in elegidos
+    ]
+
+    rejilla = []
+    if incluir_rejilla:
+        rejilla = [
+            {
+                "celda": f["celda"],
+                "poligono": poligono_de_celda(_celda_desde_clave(f["celda"])),
+                "antecedentes": f["antecedentes"],
+                "prediccion": round(f.get("prediccion", 0.0), 1),
+                "suficiente": f["antecedentes"] >= MINIMO_ANTECEDENTES,
+            }
+            for f in filas
+        ]
+
+    if sin_evidencia:
+        advertencias.append(
+            f"{sin_evidencia} zonas quedaron fuera por tener menos de {MINIMO_ANTECEDENTES} "
+            "eventos anteriores. No se puede decir que sean malas: no se sabe."
+        )
+    if estado == "heuristica":
+        advertencias.append(
+            "El modelo entrenado no está disponible, así que esto sale de la heurística de tres "
+            "términos. Ordena razonablemente, pero no predice cuánta gente va a ir."
+        )
+
+    return {
+        "estado": estado,
+        "escala": escala,
+        "modelo": _ficha_del_modelo(paquete),
+        "alimentado_con": _alimentado_con(db),
+        "candidatos": candidatos,
+        "rejilla": rejilla,
+        "sin_evidencia": sin_evidencia,
+        "advertencias": advertencias,
+    }
+
+
+def _competencia(db: Session, celda: str, ahora, category_id: int | None) -> int:
+    """Cuántos eventos ya anunciados hay en esa celda para los próximos días."""
+    consulta = EventService._consulta_base(db).filter(
+        Event.date >= ahora, Event.date <= ahora + timedelta(days=7)
+    )
+    if category_id:
+        consulta = consulta.filter(Event.category_id == category_id)
+    cuantos = 0
+    for evento in consulta.all():
+        propia = celda_de(evento)
+        if propia and propia.clave == celda:
+            cuantos += 1
+    return cuantos
+
+
+def _puntuar_con_heuristica(filas: list[dict]) -> None:
+    """La puntuación de tres términos, cuando no hay modelo."""
+    if not filas:
+        return
+    max_actividad = max(f["antecedentes"] for f in filas) or 1
+    max_competencia = max((f["competencia"] for f in filas), default=0) or 1
+    for fila in filas:
+        actividad = min(1.0, fila["antecedentes"] / max_actividad)
+        valoracion = (fila["nota"] - 1) / 4 if fila["nota"] > 0 else 0.0
+        competencia = min(1.0, fila["competencia"] / max_competencia)
+        fila["prediccion"] = (
+            PESOS["actividad"] * actividad
+            + PESOS["valoracion"] * valoracion
+            + PESOS["competencia"] * competencia
+        )
+        fila["nivel"] = (
+            "alto" if fila["prediccion"] >= 55 else "medio" if fila["prediccion"] >= 30 else "bajo"
+        )
+
+
+def _como_candidato(fila, antecedentes, paquete, estado) -> dict:
+    return {
+        "celda": fila["celda"],
+        "poligono": poligono_de_celda(_celda_desde_clave(fila["celda"])),
+        "ancla": _ancla(antecedentes, fila["celda"]),
+        "prediccion": round(fila["prediccion"], 1),
+        "nivel": fila["nivel"],
+        "antecedentes": fila["antecedentes"],
+        "nota_de_la_zona": round(fila["nota"], 1) if fila["nota"] else None,
+        "competencia": int(fila["competencia"]),
+        "porque": _porque(fila, paquete, estado),
+    }
+
+
+def _porque(fila, paquete, estado) -> list[str]:
+    """
+    Por qué esta zona, en frases que se puedan leer en voz alta.
+
+    No es una explicación del modelo —eso sería el gráfico de importancias— sino
+    las tres o cuatro cosas concretas de **esta** celda que la ponen donde está.
+    Cada una es trazable a filas del histórico, que es lo que permite que alguien
+    pregunte «¿de dónde sacaste eso?» y haya respuesta.
+    """
+    razones = [
+        f"{int(fila['antecedentes'])} eventos anteriores acá",
+    ]
+    if fila["nota"]:
+        razones.append(f"nota media de {fila['nota']:.1f} en los que se reseñaron")
+        # El aviso que evita una recomendación que suena mejor de lo que es.
+        #
+        # Pasa de verdad y está medido: para una feria de comida, el centro sale
+        # arriba con nota 2,8 mientras la Plaza de Maipú tiene 4,5. Y el modelo
+        # **no se está equivocando**: al centro va más gente porque vive más
+        # gente cerca, y eso es lo que predice. Lo que no puede ver es que la
+        # gente que fue lo pasó peor, porque la calidad del organizador —la mitad
+        # de por qué el centro sale alto— no es una columna que exista.
+        #
+        # Callarlo sería vender «el mejor sitio» cuando lo que se midió es «el
+        # sitio con más gente». Son dos cosas distintas y el organizador tiene
+        # derecho a elegir cuál quiere.
+        if fila["nota"] < NOTA_QUE_PREOCUPA:
+            razones.append(
+                f"ojo: de los que fueron, la valoración es baja ({fila['nota']:.1f} de 5). "
+                "Acá llega más gente, no necesariamente lo pasa mejor"
+            )
+    if fila["competencia"]:
+        razones.append(f"{int(fila['competencia'])} eventos ya programados cerca esta semana")
+    else:
+        razones.append("no hay nada más programado cerca esta semana")
+    if estado == "heuristica":
+        razones.append("puntuación de tres términos: el modelo entrenado no está disponible")
+    return razones
+
+
+def _ficha_del_modelo(paquete) -> dict | None:
+    if not paquete:
+        return None
+    metadatos = paquete.metadatos or {}
+    anidada = metadatos.get("anidada", {})
+    return {
+        "version": metadatos.get("version", "v1"),
+        "familia": metadatos.get("familia"),
+        "mae": anidada.get("mae"),
+        "mae_b3": anidada.get("mae_b3"),
+        "spearman": anidada.get("spearman"),
+        "medido_sobre": anidada.get("n"),
+    }
+
+
+def _alimentado_con(db: Session) -> dict:
+    sembrados = _del_dataset()
+    reales = _de_la_base(db)
+    return {
+        "eventos": len(sembrados) + len(reales),
+        "sinteticos": len(sembrados),
+        "reales": len(reales),
+        "celdas": len({a.celda for a in (*sembrados, *reales)}),
+    }

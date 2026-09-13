@@ -48,6 +48,8 @@ from app.core.database import get_db
 from app.models.event import Event
 from app.models.user import User
 from app.routes.users import get_current_user
+from app.ml.modelo import obtener_modelo
+from app.services import spots_service
 from app.services.analytics_service import AnalyticsService
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
@@ -211,4 +213,94 @@ async def brecha_oferta_interes(
     return {
         "filas": filas,
         "alimentado_con": {"eventos": total_oferta, "interes": interes_total},
+    }
+
+
+@router.get("/recomendaciones")
+async def recomendaciones_de_zona(
+    category_id: int | None = None,
+    mes: int | None = None,
+    dia_semana: int | None = None,
+    franja: int | None = None,
+    escala: str = "mediano",
+    limite: int = 5,
+    incluir_rejilla: bool = False,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Dónde conviene hacer un evento como el que estás pensando.
+
+    Devuelve hasta cinco celdas de la rejilla, ordenadas, cada una con su
+    predicción, su nivel, cuántos eventos anteriores la sostienen y las razones
+    concretas de por qué está donde está. `incluir_rejilla=true` añade además
+    todas las celdas con su puntuación, para pintar el mapa.
+
+    ------------------------------------------------------------------
+    Los candidatos y la rejilla van en la MISMA respuesta
+    ------------------------------------------------------------------
+    Podrían ser dos endpoints y sería más limpio de leer. Serían también dos
+    llamadas que pueden llegar desfasadas: la rejilla de una petición y los
+    candidatos de otra, pintados juntos, enseñando un top-5 que no coincide con
+    los colores de abajo. Es la forma que ya probó `spots.js` y se conserva.
+
+    ------------------------------------------------------------------
+    Nunca 503, y por eso `estado` es parte de la respuesta
+    ------------------------------------------------------------------
+    Si el modelo entrenado no está —el `.joblib` no se copió, la versión de
+    scikit-learn no coincide— esto sigue contestando 200 con
+    `estado: "heuristica"` y la puntuación de tres términos. Quien pinta la
+    pantalla mira `estado` y decide si enseñar el número o solo el orden.
+
+    Pide sesión pero **no acreditación**: elegir dónde hacer un evento es lo que
+    uno hace *antes* de tener papeles, y exigirlos aquí sería pedirle a alguien
+    que se comprometa con un recinto antes de saber si vale la pena.
+    """
+    if limite < 1 or limite > 20:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El límite va de 1 a 20 candidatos.",
+        )
+    return spots_service.recomendar(
+        db,
+        category_id=category_id,
+        mes=mes,
+        dia_semana=dia_semana,
+        franja=franja,
+        escala=escala,
+        limite=limite,
+        incluir_rejilla=incluir_rejilla,
+    )
+
+
+@router.get("/modelo")
+async def ficha_del_modelo(current_user: User = Depends(get_current_user)):
+    """
+    Qué modelo está contestando, con qué datos se entrenó y cuánto se equivoca.
+
+    Existe para poder enseñarlo en vivo: la versión, la semilla, el error medio y
+    la tabla de baselines contra la que se comparó, servidos por el sistema que
+    está corriendo. Es la diferencia entre decir «el modelo acierta» y abrir una
+    URL delante de quien pregunta.
+
+    Sin modelo cargado devuelve `disponible: false` y nada más. No es un error: es
+    el estado en el que la pantalla enseña la heurística.
+    """
+    paquete = obtener_modelo()
+    if not paquete:
+        return {"disponible": False, "estado": "heuristica"}
+
+    metadatos = paquete.metadatos or {}
+    return {
+        "disponible": True,
+        "estado": "modelo",
+        "version": metadatos.get("version"),
+        "familia": metadatos.get("familia"),
+        "parametros": metadatos.get("parametros"),
+        "semilla": metadatos.get("semilla"),
+        "entrenado_con": metadatos.get("entrenado_con"),
+        "generado": metadatos.get("generado"),
+        "resultado": metadatos.get("anidada", {}),
+        "importancias": (metadatos.get("importancias") or [])[:10],
+        "intervalos": metadatos.get("intervalos"),
     }

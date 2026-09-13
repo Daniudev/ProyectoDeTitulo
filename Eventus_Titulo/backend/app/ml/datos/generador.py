@@ -200,16 +200,25 @@ def es_del_centro(lugar: dict) -> bool:
 
 def aforo_tipico(lugar: dict, azar: Azar) -> int | None:
     """
-    Cuánta gente cabe, según qué clase de sitio es.
+    Cuánta gente cabe, según qué clase de sitio es **y dónde está**.
 
     En el seed el aforo se sorteaba de una lista igual para todos, y para el
     dataset de ML eso rompe el confusor: **el aforo tiene que ir con el recinto**,
     porque la mitad de la trampa es que el centro concentra los recintos grandes.
-    Un estadio con aforo de 80 y una plaza con aforo de 3.000 dejarían el
-    confusor sin la pata del aforo, y el baseline ingenuo dejaría de caer en él.
+
+    Y la comuna importa tanto como el tipo. Con la bolsa repartida solo por el
+    nombre, un parque del centro y una plaza de barrio sacaban los mismos aforos
+    —los dos son «Parque» o «Plaza»— y el confusor del aforo **se desactivaba
+    entero**: quedaba la ventaja del centro reducida a que ahí están el Arena y
+    el Estadio. Se midió y la diferencia entre centro y periferia se volvió
+    negativa, o sea que no había nada que confundir.
+
+    Que un parque del centro reciba más gente que una plaza de La Florida no es
+    un artificio: el Parque O'Higgins recibe a toda la ciudad y la Plaza de
+    Puente Alto recibe a Puente Alto.
 
     `None` es aforo ilimitado y tiene que existir: es lo que declara una plaza
-    abierta, y son el 20% largo de los casos.
+    abierta, y son alrededor del 15 % de los casos.
     """
     nombre = lugar["n"]
     if "Arena" in nombre or "Estadio" in nombre:
@@ -219,12 +228,17 @@ def aforo_tipico(lugar: dict, azar: Azar) -> int | None:
     if "Gimnasio" in nombre or "Centro Cívico" in nombre:
         return azar.uno([400, 800])
     if "Parque" in nombre or "Plaza" in nombre:
-        # Una de cada cuatro sin declarar aforo. El plan pide ~20% en todo el
-        # dataset; con dos `None` aquí salía el 28%, y el aforo es la columna
-        # con la que el modelo deshace el confusor: cuantas más filas lo traigan,
-        # mejor se puede medir esa diferencia.
-        return azar.uno([None, 400, 800, 1500])
-    return azar.uno([None, 80, 150, 400, 800])
+        if es_del_centro(lugar):
+            # Los parques del centro reciben a la ciudad entera.
+            return azar.uno([300, None, 800, 800, 1500, 1500, 3000])
+        # Y las plazas de barrio, a su barrio. Los dos primeros valores entraron
+        # después de mirar la pantalla: sin ellos el dataset tenía 16 eventos de
+        # menos de 300 personas en 1.499, y al preguntarle al recomendador por
+        # una feria de barrio no había con qué contestarle. Era irreal además de
+        # incómodo — una fiesta de la junta de vecinos en la plaza es el evento
+        # más común que hay.
+        return azar.uno([150, 300, 300, None, 400, 400, 800])
+    return azar.uno([None, 80, 150, 300, 400, 800])
 
 
 # Cuánto multiplica el aforo la probabilidad de que alguien se entere.
@@ -699,7 +713,14 @@ COLUMNAS_OCULTAS = [
 #:
 #: `hash_organizador` **no está acá**, y estuvo hasta que se midió. Ver la nota
 #: en el constructor: un hash del organizador sigue siendo el organizador.
-PLACEBOS = ("largo_del_nombre", "dia_del_mes", "ruido")
+#:
+#: `largo_del_nombre` salió por lo mismo, y es el segundo placebo que resulta no
+#: serlo. Los nombres se sacan de una bolsa por categoría —«Feria gastronómica»
+#: mide distinto que «Ciclo de dramaturgia chilena»— así que su largo lleva una
+#: traza de la categoría, que sí importa. Se midió en +0,12 de correlación con el
+#: objetivo. Un placebo con señal no sirve como placebo: la prueba deja de ser
+#: falsable, que es lo único que la hacía valiosa.
+PLACEBOS = ("dia_del_mes", "ruido")
 
 
 def escribir(eventos: list[EventoGenerado], manifest: dict, carpeta: Path = CARPETA) -> None:

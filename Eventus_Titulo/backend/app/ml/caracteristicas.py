@@ -134,11 +134,12 @@ class Historia:
         self._siguiente = 0
 
         # Acumuladores. Cada uno guarda (cuántos, suma del interés, suma de
-        # notas ponderada por reseñas, cuántas reseñas).
+        # notas ponderada por reseñas, cuántas reseñas, suma de aforos
+        # declarados, cuántos declararon aforo).
         self._celda_categoria: dict[tuple[str, int], list[float]] = {}
         self._celda: dict[str, list[float]] = {}
         self._categoria: dict[int, list[float]] = {}
-        self._global = [0.0, 0.0, 0.0, 0.0]
+        self._global = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
         # Para la competencia hace falta saber qué había anunciado y para cuándo,
         # lo cual **no** depende de resultados: un evento anunciado se ve desde
@@ -152,6 +153,9 @@ class Historia:
         if fila["nota_media"] is not None and fila["cuantas_resenas"] > 0:
             acumulador[2] += fila["nota_media"] * fila["cuantas_resenas"]
             acumulador[3] += fila["cuantas_resenas"]
+        if not fila["sin_aforo"] and fila["aforo"]:
+            acumulador[4] += fila["aforo"]
+            acumulador[5] += 1
 
     def _avanzar_hasta(self, corte: datetime) -> None:
         """Incorpora todo lo que ya se sabía en `corte`. Solo avanza."""
@@ -160,9 +164,10 @@ class Historia:
             if fila["publicado"] + timedelta(days=VENTANA_DIAS) > corte:
                 break
             clave = (fila["celda"], fila["categoria"])
-            self._sumar(self._celda_categoria.setdefault(clave, [0.0, 0.0, 0.0, 0.0]), fila)
-            self._sumar(self._celda.setdefault(fila["celda"], [0.0, 0.0, 0.0, 0.0]), fila)
-            self._sumar(self._categoria.setdefault(fila["categoria"], [0.0, 0.0, 0.0, 0.0]), fila)
+            vacio = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            self._sumar(self._celda_categoria.setdefault(clave, list(vacio)), fila)
+            self._sumar(self._celda.setdefault(fila["celda"], list(vacio)), fila)
+            self._sumar(self._categoria.setdefault(fila["categoria"], list(vacio)), fila)
             self._sumar(self._global, fila)
             self._siguiente += 1
 
@@ -186,6 +191,34 @@ class Historia:
         if not acumulador or acumulador[3] == 0:
             return 0.0
         return acumulador[2] / acumulador[3]
+
+    @staticmethod
+    def _aforo(acumulador: list[float] | None) -> float:
+        """
+        El aforo medio de lo que ya se hizo en esa zona.
+
+        ------------------------------------------------------------------
+        Por qué hizo falta, y se descubrió en pantalla
+        ------------------------------------------------------------------
+        Sin esta columna, el recomendador contestaba **«haz tu feria de comida
+        para 200 personas en el Movistar Arena»**, con una nota de 2,8 de fondo,
+        por encima de la Plaza de Maipú que tiene 4,5. No era un error de código:
+        el modelo recibía el aforo del evento que se está planeando, pero no
+        tenía forma de saber que el promedio alto de esa celda venía de eventos
+        de tres mil personas. Con una sola de las dos cifras, «acá funciona bien»
+        y «acá funciona bien *para eventos enormes*» son indistinguibles.
+
+        Con las dos, el modelo puede descontar: si lo que se planea es un décimo
+        de lo que suele hacerse ahí, el promedio de la zona no aplica. Es el
+        confusor del aforo —el mismo que se midió en el dataset— resuelto con lo
+        único que se puede resolver, que es una columna observable.
+
+        Cero significa «nadie declaró aforo acá», no «el aforo es cero»: las
+        plazas abiertas no lo declaran. Es la misma convención que la nota.
+        """
+        if not acumulador or acumulador[5] == 0:
+            return 0.0
+        return acumulador[4] / acumulador[5]
 
     def competencia(self, fila: dict) -> int:
         """
@@ -217,6 +250,7 @@ class Historia:
             "historia_celda": self._promedio(self._celda.get(fila["celda"])),
             "historia_categoria": self._promedio(self._categoria.get(fila["categoria"])),
             "nota_de_la_zona": self._nota(celda_categoria),
+            "aforo_de_la_zona": self._aforo(celda_categoria),
             "competencia": float(self.competencia(fila)),
         }
 
@@ -243,6 +277,7 @@ NUMERICAS = (
     "historia_celda",
     "historia_categoria",
     "nota_de_la_zona",
+    "aforo_de_la_zona",
     "competencia",
 )
 
@@ -254,8 +289,12 @@ NUMERICAS = (
 #: organizador sigue siendo una función del organizador, y la calidad del
 #: organizador es la mitad del confusor. Se queda porque mide cuánta identidad
 #: sobrevive a un hash, que es una cifra interesante por su cuenta.
-PLACEBOS = ("largo_del_nombre", "dia_del_mes", "ruido")
-OTRAS = ("hash_organizador",)
+#: `largo_del_nombre` tampoco es placebo, por lo mismo: los nombres salen de una
+#: bolsa por categoría, así que su largo lleva una traza de la categoría. Medido
+#: en +0,12 de correlación con el objetivo. Se queda en la matriz; lo que no
+#: puede es contarse como prueba de que no hay sobreajuste.
+PLACEBOS = ("dia_del_mes", "ruido")
+OTRAS = ("hash_organizador", "largo_del_nombre")
 
 
 def construir(filas: list[dict]) -> tuple[np.ndarray, np.ndarray, list[str], list[dict]]:
