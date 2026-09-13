@@ -233,3 +233,42 @@ def test_se_dice_con_que_esta_alimentado(db):
     assert alimentado["reales"] == 0
     assert alimentado["eventos"] == alimentado["sinteticos"] + alimentado["reales"]
     assert alimentado["celdas"] > 0
+
+
+def test_sin_categoria_no_recomienda_nada(db):
+    """
+    La categoría es la pregunta, no un filtro.
+
+    Lo probó Daniel en pantalla y su objeción es la correcta: si alguien se
+    dedica a los eventos de comida y el recomendador le ofrece un teatro, no le
+    sirve de nada. Sin categoría, lo que se estaba contestando era el promedio de
+    todas juntas — y ahí la señal se cancela, porque toda la que este
+    recomendador puede encontrar es de la forma «la música funciona acá, la
+    gastronomía allá». Lo que queda al promediar es dónde hay más gente, que el
+    organizador ya sabe.
+    """
+    respuesta = spots_service.recomendar(db, category_id=None)
+    assert respuesta["estado"] == "falta_categoria"
+    assert respuesta["candidatos"] == []
+    assert "Elige de qué es tu evento" in respuesta["advertencias"][0]
+
+
+def test_cada_candidato_trae_su_intervalo(db):
+    """
+    Entre cuántas y cuántas, no un número solo.
+
+    Quien lea «24 personas» va a planificar para 24. El intervalo sale de los
+    residuos medidos sobre cortes que el modelo no vio, así que es ancho — y ese
+    ancho es el honesto: el intervalo estrecho que salía de la dispersión entre
+    los árboles cubría el 28 % cuando decía cubrir el 80.
+    """
+    if obtener_modelo() is None:
+        pytest.skip("no hay modelo entrenado en artefactos/")
+    respuesta = spots_service.recomendar(
+        db, category_id=_id_de(db, "Gastronomía"), escala="pequeno", limite=3
+    )
+    for candidato in respuesta["candidatos"]:
+        intervalo = candidato["intervalo"]
+        assert intervalo, "un candidato sin intervalo enseña una precisión que no existe"
+        assert intervalo["desde"] <= candidato["prediccion"] <= intervalo["hasta"]
+        assert intervalo["desde"] >= 0, "no se puede esperar un número negativo de personas"

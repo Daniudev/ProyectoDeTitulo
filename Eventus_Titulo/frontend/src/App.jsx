@@ -2073,7 +2073,12 @@ function App() {
           aria-label="Dónde publicar"
         >
           <Spots
-            categoria={nombreDeCategoria}
+            categorias={categories}
+            categoriaId={selectedCategory}
+            /* Es el mismo estado que la tira de filtros del mapa. Dos controles
+               para lo mismo se contradicen el día que alguien toque uno y no el
+               otro, y aquí la categoría no es un filtro: es la pregunta. */
+            onCategoria={(id) => setSelectedCategory(id ?? '')}
             franja={franjaSpots}
             escala={escalaSpots}
             onFranja={setFranjaSpots}
@@ -2085,6 +2090,13 @@ function App() {
             onElegir={setSpotElegido}
             verElAno={verElAnoSpots}
             onVerElAno={() => setVerElAnoSpots((v) => !v)}
+            /* Llevar el mapa hasta la zona **sin** comprometerse a nada. Antes
+               la única forma de mirarla de cerca era «usar este punto», o sea
+               decidir antes de haber mirado. */
+            onVerEnElMapa={(spot) => {
+              setSpotElegido(spot)
+              setEnfoqueMapa({ evento: spot })
+            }}
             onUsarEstePunto={(spot) => {
               /*
                 De la recomendación al formulario, sin copiar coordenadas a mano.

@@ -310,7 +310,37 @@ def recomendar(
     categoria = prototipo_de(nombre_categoria)
 
     advertencias: list[str] = []
-    if category_id and categoria is None:
+
+    # ------------------------------------------------------------------
+    # Sin categoría no hay recomendación, y esto es una corrección
+    # ------------------------------------------------------------------
+    # Antes, sin categoría, se contestaba con el promedio de **todas** juntas. Lo
+    # probó Daniel y el resultado es indefendible: *«¿por qué me recomiendas un
+    # lugar donde no se hacen eventos de lo que yo hago? Si me dedico a la comida
+    # y me mandas al Teatro Nescafé, no me sirve»*.
+    #
+    # Tenía razón, y no es un detalle de presentación: **la categoría es la
+    # pregunta, no un filtro**. Toda la señal que este recomendador puede
+    # encontrar es de la forma «la música funciona en el eje centro-Ñuñoa, la
+    # gastronomía en las plazas de la periferia»; promediando las categorías esa
+    # señal se cancela y lo que queda es dónde hay más gente, que el organizador
+    # ya sabe.
+    if not category_id:
+        return {
+            "estado": "falta_categoria",
+            "escala": escala,
+            "modelo": _ficha_del_modelo(obtener_modelo()),
+            "alimentado_con": _alimentado_con(db),
+            "candidatos": [],
+            "rejilla": [],
+            "sin_evidencia": 0,
+            "advertencias": [
+                "Elige de qué es tu evento. Lo que funciona en una zona depende de la "
+                "categoría, y sin ella lo único que se puede decir es dónde hay más gente."
+            ],
+        }
+
+    if categoria is None:
         advertencias.append(
             f"No hay historia de «{nombre_categoria}» en la ciudad, así que no se puede "
             "recomendar una zona para esa categoría todavía."
@@ -604,6 +634,29 @@ def _desglosar(filas: list[dict], referencia: list[dict], paquete) -> None:
             parte["fraccion"] = min(1.0, abs(parte["aporta"]) / mayor)
 
 
+def _intervalo(prediccion: float, paquete) -> dict | None:
+    """
+    Entre cuántas y cuántas personas, de verdad.
+
+    Sale de los percentiles de los residuos que midió el entrenamiento sobre
+    cortes que el modelo no había visto, y están guardados en los metadatos. Es
+    ancho —unas 38 personas— y ese ancho es el honesto: se comprobó que el
+    intervalo estrecho que salía de la dispersión entre los árboles cubría el
+    28 % de los casos cuando decía cubrir el 80.
+
+    Un número solo promete una precisión que no existe, y quien lea «24
+    personas» va a planificar para 24.
+    """
+    residuos = ((paquete.metadatos or {}).get("intervalos") or {}).get("por_residuos")
+    if not residuos:
+        return None
+    return {
+        "desde": max(0, round(prediccion + residuos["desde"])),
+        "hasta": round(prediccion + residuos["hasta"]),
+        "cubre": residuos.get("cobertura"),
+    }
+
+
 def _como_candidato(fila, antecedentes, paquete, estado) -> dict:
     return {
         "celda": fila["celda"],
@@ -615,6 +668,7 @@ def _como_candidato(fila, antecedentes, paquete, estado) -> dict:
         "nota_de_la_zona": round(fila["nota"], 1) if fila["nota"] else None,
         "competencia": int(fila["competencia"]),
         "partes": fila.get("partes"),
+        "intervalo": _intervalo(fila["prediccion"], paquete) if estado == "modelo" else None,
         "porque": _porque(fila, paquete, estado),
     }
 
