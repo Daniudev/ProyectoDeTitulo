@@ -304,3 +304,25 @@ async def ficha_del_modelo(current_user: User = Depends(get_current_user)):
         "importancias": (metadatos.get("importancias") or [])[:10],
         "intervalos": metadatos.get("intervalos"),
     }
+
+
+@router.get("/zona/resenas")
+async def resenas_de_una_zona(
+    celda: str,
+    category_id: int | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Lo que escribió la gente sobre los eventos que ya se hicieron en una zona.
+
+    Es la pregunta siguiente a «dónde publicar»: una nota de 3,1 no dice si el
+    problema fue el sonido, la comida o que no había dónde estacionar, y esas tres
+    se arreglan de forma distinta.
+
+    Devuelve los **textos en crudo**. Quien los agrupa por aspecto es
+    `aspectos.js` en el cliente, que cita literal en vez de redactar: un resumen
+    generado podría poner en boca de alguien algo que no dijo, y esto es un
+    producto sobre la reputación de terceros.
+    """
+    return spots_service.resenas_de_la_zona(db, celda, category_id)

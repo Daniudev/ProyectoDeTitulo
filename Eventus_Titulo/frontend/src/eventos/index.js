@@ -30,7 +30,7 @@ export { coincide, paraTi, repartirPromocionados, siNoHayNadaCerca } from './rec
 export { distanciaKm } from './geo'
 export { default as Guardados } from './Guardados'
 export { default as Spots } from './Spots'
-export { pedirSpots, ESCALAS as ESCALAS_DE_SPOTS, FRANJAS as FRANJAS_DE_SPOTS } from './spots'
+export { pedirResenasDeZona, pedirSpots, ESCALAS as ESCALAS_DE_SPOTS, FRANJAS as FRANJAS_DE_SPOTS } from './spots'
 export { default as Compartir } from './Compartir'
 export { default as ComoLlegar } from './ComoLlegar'
 export {

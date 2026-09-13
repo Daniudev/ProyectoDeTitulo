@@ -157,3 +157,27 @@ export async function pedirSpots(
     alimentadoCon: datos.alimentado_con ?? null,
   }
 }
+
+
+/**
+ * Lo que escribió la gente sobre los eventos que ya se hicieron en una zona.
+ *
+ * Devuelve los textos en crudo; agruparlos por aspecto es cosa de
+ * `aspectosDeResenas`, que ya existía y **cita en vez de redactar**. Es la
+ * pregunta siguiente a «dónde publicar»: una nota de 3,1 no dice si el problema
+ * fue el sonido, la comida o el estacionamiento, y esas tres se arreglan de
+ * forma distinta.
+ */
+export async function pedirResenasDeZona(
+  authenticatedFetch,
+  { celda, categoriaId, senal } = {},
+) {
+  const parametros = new URLSearchParams({ celda })
+  if (categoriaId) parametros.set('category_id', String(categoriaId))
+  const respuesta = await authenticatedFetch(
+    `${API_BASE}/analytics/zona/resenas?${parametros}`,
+    { signal: senal },
+  )
+  if (!respuesta.ok) throw new Error(`Las reseñas de la zona contestaron ${respuesta.status}`)
+  return respuesta.json()
+}

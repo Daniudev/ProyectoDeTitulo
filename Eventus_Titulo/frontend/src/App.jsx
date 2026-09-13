@@ -51,7 +51,7 @@ import './App.css'
 import MapaPortado from './mapa/MapaPortado'
 import {
   aspectosDeResenas, CrearEvento, EvaluacionEvento, Guardados, haceCuanto,
-  CalendarioLugar, PanelOrganizador, ParaTi, paraTi, pedirSpots, PerfilAsistente,
+  CalendarioLugar, PanelOrganizador, ParaTi, paraTi, pedirResenasDeZona, pedirSpots, PerfilAsistente,
   PerfilOrganizador, preguntasRepetidas, Spots, yaPaso,
 } from './eventos'
 import { ASOMO, BarraDeControles, Ficha, Hoja, MenuLateral, VENTANAS } from './carcasa'
@@ -509,6 +509,8 @@ function App() {
   const [resultadoSpots, setResultadoSpots] = useState(null)
   const [cargandoSpots, setCargandoSpots] = useState(false)
   const [errorSpots, setErrorSpots] = useState(null)
+  const [resenasDeLaZona, setResenasDeLaZona] = useState(null)
+  const [cargandoResenas, setCargandoResenas] = useState(false)
   /*
    * Abrir una capa, recordando **si se llegó desde el menú**.
    *
@@ -705,6 +707,34 @@ function App() {
       })
     return () => control.abort()
   }, [spotsAbierto, selectedCategory, franjaSpots, escalaSpots, verElAnoSpots])
+
+  /*
+   * Las reseñas de la zona elegida: la pregunta siguiente a «dónde publicar».
+   *
+   * Se piden solo al elegir una zona y no con la lista entera: son cinco zonas y
+   * pedir las reseñas de todas para enseñar las de una es trabajo tirado.
+   */
+  useEffect(() => {
+    if (!spotsAbierto || !spotElegido) {
+      setResenasDeLaZona(null)
+      return undefined
+    }
+    const control = new AbortController()
+    setCargandoResenas(true)
+    pedirResenasDeZona(authenticatedFetch, {
+      celda: spotElegido.celda.clave,
+      categoriaId: selectedCategory || null,
+      senal: control.signal,
+    })
+      .then(setResenasDeLaZona)
+      .catch((e) => {
+        if (e.name !== 'AbortError') setResenasDeLaZona({ eventos: 0, resenas: [] })
+      })
+      .finally(() => {
+        if (!control.signal.aborted) setCargandoResenas(false)
+      })
+    return () => control.abort()
+  }, [spotsAbierto, spotElegido, selectedCategory])
 
   /** Entrar y salir del modo «dónde publicar». */
   const abrirSpots = () => {
@@ -2084,6 +2114,8 @@ function App() {
             onFranja={setFranjaSpots}
             onEscala={(v) => setEscalaSpots(v ?? 'mediano')}
             resultado={resultadoSpots}
+            resenasDeLaZona={resenasDeLaZona}
+            cargandoResenas={cargandoResenas}
             cargando={cargandoSpots}
             error={errorSpots}
             elegido={spotElegido}

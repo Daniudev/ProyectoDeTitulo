@@ -1,5 +1,5 @@
-import Badge from '../ui/Badge'
 import Button from '../ui/Button'
+import { aspectosDeResenas } from './aspectos'
 import { ESCALAS, FRANJAS, MINIMO_ANTECEDENTES } from './spots'
 
 /**
@@ -98,32 +98,42 @@ const Desglose = ({ partes }) => {
 
 /** Los hechos del sitio, en frases que un organizador pueda comprobar. */
 const Hechos = ({ candidato, categoria }) => {
-  const deLaCategoria = categoria ? ` de ${categoria}` : ''
+  const de = categoria ? ` de ${categoria}` : ''
   const hechos = [
     {
       icono: 'clock-history',
-      texto: `${candidato.antecedentes} ${
+      texto: `se hicieron ${candidato.antecedentes} ${
         candidato.antecedentes === 1 ? 'evento' : 'eventos'
-      }${deLaCategoria} de este tamaño se hicieron acá`,
+      }${de} de este tamaño`,
     },
   ]
   if (candidato.nota) {
     hechos.push({
       icono: candidato.nota >= 4 ? 'star-fill' : 'star-half',
-      texto: `los que fueron los calificaron ${candidato.nota} de 5`,
+      texto: `quienes fueron los calificaron con ${candidato.nota} de 5`,
       flojo: candidato.nota < 3.5,
     })
   } else {
-    hechos.push({ icono: 'star', texto: 'todavía nadie los ha reseñado', flojo: true })
+    hechos.push({ icono: 'star', texto: 'todavía nadie los ha calificado', flojo: true })
   }
+  /*
+   * La frase de la competencia, escrita entera.
+   *
+   * Decía «esa semana ya hay 1 de Música cerca» y se leía raro, con razón: le
+   * faltaba el sustantivo. Un contador nunca es una frase, y cuando se pega a
+   * una categoría sin nada en medio sale un telegrama.
+   */
   hechos.push(
     candidato.competencia > 0
       ? {
           icono: 'calendar-week',
-          texto: `esa semana ya hay ${candidato.competencia}${deLaCategoria} cerca`,
+          texto:
+            candidato.competencia === 1
+              ? `esa semana ya hay otro evento${de} cerca`
+              : `esa semana ya hay otros ${candidato.competencia} eventos${de} cerca`,
           flojo: true,
         }
-      : { icono: 'calendar-check', texto: `esa semana no hay nada${deLaCategoria} cerca` },
+      : { icono: 'calendar-check', texto: `esa semana no hay otros eventos${de} cerca` },
   )
   return (
     <ul className="ev-spots__desglose">
@@ -136,6 +146,73 @@ const Hechos = ({ candidato, categoria }) => {
         </li>
       ))}
     </ul>
+  )
+}
+
+/**
+ * Lo que escribió la gente, agrupado por tema y **citado literal**.
+ *
+ * Es la pregunta siguiente a «dónde publicar», y la que convierte esto en algo
+ * por lo que un organizador pagaría: una nota de 3,1 no dice si el problema fue
+ * el sonido, la comida o que no había dónde estacionar, y esas tres se arreglan
+ * de forma distinta.
+ *
+ * El resumen **cita, no redacta**. Un texto generado podría poner en boca de
+ * alguien algo que no dijo, y esto es un producto sobre la reputación de
+ * terceros. Corre `aspectos.js`, que ya existía y que sabe callarse: con menos
+ * de cinco reseñas no resume, porque «filas largas ×1» no es un tema que se
+ * repite, es la frase de una persona con un gráfico encima.
+ */
+const CUANTOS_TEMAS = 3
+
+const QueDijoLaGente = ({ resenas }) => {
+  if (!resenas) return null
+  const { leidas, suficientes, aspectos } = aspectosDeResenas(resenas.resenas ?? [])
+
+  if (!leidas) {
+    return (
+      <p className="ev-spots__desglose-dice">
+        <i className="bi bi-chat-left-text" aria-hidden="true" /> Todavía nadie ha escrito una
+        reseña de los eventos de esta zona.
+      </p>
+    )
+  }
+  if (!suficientes || !aspectos.length) {
+    return (
+      <p className="ev-spots__desglose-dice">
+        <i className="bi bi-chat-left-text" aria-hidden="true" /> Solo hay {leidas}{' '}
+        {leidas === 1 ? 'reseña escrita' : 'reseñas escritas'}: son pocas para sacar conclusiones.
+      </p>
+    )
+  }
+
+  return (
+    <>
+      {aspectos.slice(0, CUANTOS_TEMAS).map((a) => {
+        // Se cita lo que más se repite, y si predomina lo negativo se cita eso:
+        // es lo accionable. Felicitar es fácil; decir qué arreglar es el valor.
+        const negativo = a.negativas > a.positivas
+        const cita =
+          a.citas.find((c) => (negativo ? c.polaridad < 0 : c.polaridad > 0)) ?? a.citas[0]
+        return (
+          <div className="ev-spots__aspecto" key={a.aspecto}>
+            <span className="ev-spots__aspecto-titulo">
+              {a.aspecto}
+              <span
+                className={`ev-spots__aspecto-cuenta${negativo ? ' ev-spots__aspecto-cuenta--flojo' : ''}`}
+              >
+                {a.menciones} {a.menciones === 1 ? 'mención' : 'menciones'}
+                {a.negativas > 0 && ` · ${a.negativas} en contra`}
+              </span>
+            </span>
+            {cita && <p className="ev-spots__cita">«{cita.texto}»</p>}
+          </div>
+        )
+      })}
+      <p className="ev-spots__desglose-dice">
+        Leídas {leidas} reseñas de {resenas.eventos} eventos de esta zona.
+      </p>
+    </>
   )
 }
 
@@ -152,6 +229,8 @@ const Spots = ({
   onFranja,
   onEscala,
   resultado,
+  resenasDeLaZona = null,
+  cargandoResenas = false,
   cargando = false,
   error = null,
   elegido,
@@ -165,9 +244,7 @@ const Spots = ({
   const {
     candidatos = [],
     sinEvidencia = 0,
-    alimentadoCon,
     estado,
-    modelo,
     advertencias = [],
   } = resultado ?? {}
   const nombreCategoria = categorias.find((c) => String(c.id) === String(categoriaId))?.name ?? null
@@ -313,32 +390,49 @@ const Spots = ({
           </ol>
         ) : (
           <div className="ev-spots__detalle">
-            <Hechos candidato={elegido} categoria={nombreCategoria} />
+            <div className="ev-spots__bloque">
+              <span className="ev-spots__mando-titulo">Lo que ya pasó acá</span>
+              <Hechos candidato={elegido} categoria={nombreCategoria} />
+              {/* El contrapeso. Sin esta frase la pantalla solo sabe felicitar,
+                  y algo que nunca dice qué le falta no se distingue de un
+                  anuncio. */}
+              {avisos.map((r) => (
+                <p className="ev-spots__contrapeso" key={r}>
+                  <i className="bi bi-info-circle" aria-hidden="true" />
+                  {r.replace(/^ojo:\s*/, '')}
+                </p>
+              ))}
+            </div>
 
-            {/* El contrapeso. Sin esta frase la pantalla solo sabe felicitar, y
-                algo que nunca dice qué le falta no se distingue de un anuncio. */}
-            {avisos.map((r) => (
-              <p className="ev-spots__contrapeso" key={r}>
-                <i className="bi bi-info-circle" aria-hidden="true" />
-                {r.replace(/^ojo:\s*/, '')}
-              </p>
-            ))}
+            <div className="ev-spots__bloque">
+              <span className="ev-spots__mando-titulo">Lo que dijo la gente</span>
+              {cargandoResenas ? (
+                <p className="ev-spots__desglose-dice">Leyendo las reseñas de la zona…</p>
+              ) : (
+                <QueDijoLaGente resenas={resenasDeLaZona} />
+              )}
+            </div>
 
             <div className="ev-spots__acciones">
-              <Button variant="ghost" size="sm" onClick={() => onElegir(null)}>
-                Ver las {candidatos.length}
-              </Button>
-              {/* Llevar el mapa hasta ahí **sin** comprometerse a nada. Antes,
-                  la única forma de mirar de cerca una zona era pulsar «usar este
-                  punto», o sea decidir antes de haber mirado. */}
-              <Button
-                variant="ghost"
-                size="sm"
-                icon="geo-alt"
-                onClick={() => onVerEnElMapa?.(elegido)}
-              >
-                Ver en el mapa
-              </Button>
+              <div className="ev-spots__acciones-izquierda">
+                {/* «Ver las 5» no se entendía como volver, y con razón: enseñaba
+                    un número donde hacía falta una dirección. Una flecha y la
+                    palabra, que es lo que la gente busca cuando quiere salir de
+                    un detalle. */}
+                <Button variant="ghost" size="sm" icon="arrow-left" onClick={() => onElegir(null)}>
+                  Volver
+                </Button>
+                {/* Solo el icono: es una acción secundaria y el texto competía
+                    con el botón que de verdad importa. */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="crosshair"
+                  aria-label="Centrar el mapa en esta zona"
+                  title="Centrar el mapa acá"
+                  onClick={() => onVerEnElMapa?.(elegido)}
+                />
+              </div>
               <Button
                 variant="accent"
                 size="sm"
@@ -348,24 +442,6 @@ const Spots = ({
                 Crear evento acá
               </Button>
             </div>
-
-            {/*
-              El desglose del modelo, debajo y plegado. Es lo que hace defendible
-              la función y **no** es lo que hace falta para decidir: quien está
-              eligiendo dónde poner su feria necesita los hechos de arriba. Esto
-              está para quien pregunta de dónde salen.
-            */}
-            <details className="ev-spots__sostiene">
-              <summary>Cómo se calcula esto</summary>
-              <div className="ev-spots__sostiene-lista">
-                <Desglose partes={elegido.partes} />
-                {!elegido.partes && (
-                  <p className="ev-spots__ayuda">
-                    Sin el modelo entrenado, el orden sale de la puntuación de tres términos.
-                  </p>
-                )}
-              </div>
-            </details>
           </div>
         )}
 
@@ -375,35 +451,27 @@ const Spots = ({
         </div>
 
         {/*
-          Con qué está alimentado, siempre visible. Es la diferencia entre una
-          función defendible y una sospechosa, y es la primera pregunta que va a
-          hacer un profesor. El rótulo del histórico sembrado va aquí y no en una
-          nota al pie: si hay que buscarlo, no cuenta como haberlo dicho.
+          Lo que hay que decir, y solo eso.
+          ------------------------------------------------------------------
+          Antes acá iba con cuántos eventos está alimentado, cuánto se equivoca
+          el modelo y cuántos datos son sembrados. Daniel lo probó y su veredicto
+          es el correcto: **a un organizador no le sirve ninguna de las tres**.
+          Son la ficha técnica del trabajo, no información de producto, y en esta
+          tarjeta solo compiten con lo que sí hay que leer.
+
+          No se perdieron: `GET /api/analytics/modelo` las sirve enteras —la
+          versión, la semilla, el error medio y la tabla de baselines— y es lo
+          que se abre para defender el trabajo. Lo que cambia es a quién se le
+          enseñan.
+
+          Lo que sí queda son las dos frases que evitan que alguien lea esto como
+          una promesa.
         */}
-        {alimentadoCon && (
+        {!faltaCategoria && (
           <p className="ev-spots__fuente">
-            <strong>Esto no predice cuánta gente irá.</strong> Ordena zonas por lo que ya pasó en
-            ellas: {alimentadoCon.eventos} eventos en {alimentadoCon.celdas} zonas
-            {sinEvidencia > 0 &&
-              `, de las cuales ${sinEvidencia} no opinan por tener menos de ${MINIMO_ANTECEDENTES}`}
-            .{' '}
-            {estado === 'heuristica' ? (
-              <Badge variant="warning" icon="exclamation-triangle">
-                Sin el modelo entrenado: puntuación de tres términos
-              </Badge>
-            ) : (
-              modelo?.mae && (
-                <Badge variant="neutral" icon="cpu">
-                  El modelo se equivoca en {modelo.mae.toFixed(1)} personas de media
-                </Badge>
-              )
-            )}
-            {alimentadoCon.sinteticos > 0 && (
-              <Badge variant="neutral" icon="cone-striped">
-                {alimentadoCon.sinteticos} sembrados para el prototipo · {alimentadoCon.reales}{' '}
-                reales
-              </Badge>
-            )}
+            <strong>Esto no garantiza que la gente asista.</strong> La recomendación se arma con
+            los eventos que ya se hicieron y se evaluaron dentro de Eventus: dice dónde ha
+            funcionado antes algo parecido a lo tuyo, no lo que va a pasar con lo tuyo.
           </p>
         )}
 

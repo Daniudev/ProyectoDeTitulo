@@ -737,3 +737,72 @@ def _alimentado_con(db: Session) -> dict:
         "reales": len(reales),
         "celdas": len({a.celda for a in (*sembrados, *reales)}),
     }
+
+
+# ---------------------------------------------------------------------------
+# Qué dijo la gente de los eventos de una zona
+# ---------------------------------------------------------------------------
+def resenas_de_la_zona(
+    db: Session, celda: str, category_id: int | None = None, tope: int = 120
+) -> dict:
+    """
+    Las reseñas con texto de los eventos que ya ocurrieron en una celda.
+
+    ------------------------------------------------------------------------
+    Para qué, y por qué no la escribe un modelo
+    ------------------------------------------------------------------------
+    El recomendador dice **dónde** y con cuánta gente contar. Esto contesta la
+    pregunta siguiente, que es la que un organizador hace de verdad: *«y los que
+    fueron, ¿de qué se quejaron?»*. Una nota de 3,1 no dice si el problema fue el
+    sonido, la comida o que no había dónde estacionar — y esas tres se arreglan
+    de forma distinta.
+
+    Lo que sale de acá son **los textos**, en crudo. El análisis por aspectos lo
+    hace `aspectos.js` en el cliente, que ya existía y ya está probado, y que
+    **cita en vez de redactar**: enseña la frase literal de quien la escribió. Un
+    resumen generado podría poner en boca de alguien algo que no dijo, y esto es
+    un producto sobre la reputación de terceros.
+
+    Solo hay texto de eventos reales: los 1.499 sembrados tienen nota pero no
+    reseña escrita. Así que la cobertura es parcial y la pantalla tiene que poder
+    decir «todavía nadie ha escrito nada de esta zona», que es verdad y no un
+    error.
+    """
+    eventos = (
+        EventService._consulta_base(db)
+        .filter(Event.date < utcnow())
+        .all()
+    )
+    ids = []
+    for evento in eventos:
+        if category_id and evento.category_id != category_id:
+            continue
+        propia = celda_de(evento)
+        if propia and propia.clave == celda:
+            ids.append(evento.id)
+
+    if not ids:
+        return {"eventos": 0, "resenas": []}
+
+    from app.models.review import Review
+    from app.models.user import User
+
+    filas = (
+        db.query(Review, User.first_name)
+        .join(User, User.id == Review.user_id)
+        .filter(
+            Review.event_id.in_(ids),
+            Review.texto.isnot(None),
+            Review.texto != "",
+        )
+        .order_by(Review.created_at.desc())
+        .limit(tope)
+        .all()
+    )
+    return {
+        "eventos": len(ids),
+        "resenas": [
+            {"id": r.id, "autor": nombre, "texto": r.texto, "estrellas": r.rating}
+            for r, nombre in filas
+        ],
+    }

@@ -4289,3 +4289,66 @@
   padding: 0;
   font-size: inherit;
 }
+
+/* --------------------------------------------------------------------------
+   Los bloques de «dónde publicar», después de usarla
+   --------------------------------------------------------------------------
+   La primera versión apilaba todo seguido —hechos, avisos, barras, botones— y
+   la composición no se leía: no había forma de saber dónde terminaba una cosa y
+   empezaba otra. Ahora son bloques con su rótulo, que es lo que convierte una
+   lista larga en algo que se puede recorrer con la vista.
+   -------------------------------------------------------------------------- */
+
+.ev-spots__bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+.ev-spots__bloque + .ev-spots__bloque {
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+}
+
+.ev-spots__aspecto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ev-spots__aspecto-titulo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-medium);
+  color: var(--ev-text);
+}
+
+.ev-spots__aspecto-cuenta {
+  flex: none;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-spots__aspecto-cuenta--flojo {
+  color: var(--ev-warning);
+}
+
+/* La cita va literal y se ve que es una cita: el resumen no redacta, copia. */
+.ev-spots__cita {
+  margin: 0;
+  padding-left: var(--ev-space-2);
+  border-left: 2px solid var(--ev-border);
+  color: var(--ev-text-subtle);
+  font-size: var(--ev-text-xs);
+  font-style: italic;
+}
+
+.ev-spots__acciones-izquierda {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+}
