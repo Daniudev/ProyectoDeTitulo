@@ -234,6 +234,9 @@ const MapaEventos = ({
   rejilla = null,
   spots = null,
   spotElegido = null,
+  // Lo que tapa la tarjeta de «dónde publicar»: `{ abajo, izquierda }` en
+  // píxeles. Encuadrar y centrar se hace en el hueco libre, no en la pantalla.
+  tapado = null,
   onSpot,
   // Los pines ajenos bajan a contexto: la pregunta cambió de «qué puedo hacer»
   // a «dónde publico», y ahí los eventos de otros importan como competencia y no
@@ -488,9 +491,83 @@ const MapaEventos = ({
     mapa.easeTo({
       center: [lng, lat],
       zoom: Math.max(mapa.getZoom(), 16.5),
+      padding: { top: 0, right: 0, bottom: tapado?.abajo ?? 0, left: tapado?.izquierda ?? 0 },
       duration: 900,
     })
+    // `tapado` no dispara: la orden es el enfoque, la tarjeta solo dice dónde caber.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enfoque, listos])
+
+  /*
+   * Los candidatos, a la vista y fuera de debajo de la tarjeta.
+   *
+   * Sin esto el mapa se quedaba donde estuviera al abrir «dónde publicar», y la
+   * tarjeta —que ocupa la mitad baja— tapaba justo las zonas que recomendaba.
+   * La lista y el mapa son una sola selección; si no se ven a la vez, no lo son.
+   *
+   * Se encuadra cuando cambia **qué** se recomienda (la clave de las cinco
+   * celdas), no cada vez que llega una respuesta: cambiar la franja y recibir
+   * las mismas cinco zonas no debe mover la cámara.
+   */
+  const clavesSpots = (spots ?? []).map((s) => s.celda.clave).join('|')
+  const ARRIBA = 170 // la barra de búsqueda, las dos tiras de filtros y medio pin
+  // De la tarjeta solo cuentan los saltos grandes —cambiar de lado, girar el
+  // teléfono, redimensionar la ventana—, no cada píxel que crece al cargar.
+  const hayElegido = Boolean(spotElegido)
+  const hayTarjeta = Boolean(tapado)
+  const tarjetaAlCostado = (tapado?.izquierda ?? 0) > 0
+  const altoDeTarjeta = Math.round((tapado?.abajo ?? 0) / 100)
+  const huecoLibre = (mapa) => {
+    const alto = mapa.getContainer().clientHeight
+    const ancho = mapa.getContainer().clientWidth
+    // Nunca más de lo que deja un hueco de 120 px: si la tarjeta lo tapa casi
+    // todo, mejor encuadrar en lo que queda que pedirle al mapa lo imposible.
+    return {
+      top: ARRIBA,
+      bottom: Math.min((tapado?.abajo ?? 0) + 40, Math.max(alto - ARRIBA - 120, 0)),
+      left: Math.min((tapado?.izquierda ?? 0) + 60, Math.max(ancho - 180, 0)),
+      right: 60,
+    }
+  }
+  useEffect(() => {
+    const mapa = mapaRef.current?.getMap?.()
+    if (!mapa || !listos || !tapado || !spots?.length || spotElegido) return
+    const lngs = spots.map((s) => s.longitude)
+    const lats = spots.map((s) => s.latitude)
+    // `fitBounds` suma su margen al que dejó guardado la última animación; sin
+    // soltarlo antes, al volver del detalle la suma no cabía y no encuadraba.
+    mapa.setPadding({ top: 0, right: 0, bottom: 0, left: 0 })
+    mapa.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: huecoLibre(mapa), maxZoom: 14, duration: 700 },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clavesSpots, listos, hayElegido, hayTarjeta, tarjetaAlCostado, altoDeTarjeta])
+
+  // MapLibre guarda el `padding` de la última animación y lo aplica a todas las
+  // siguientes. Al cerrar «dónde publicar» se suelta, o centrar un evento lo
+  // dejaría corrido hacia donde estuvo la tarjeta.
+  useEffect(() => {
+    const mapa = mapaRef.current?.getMap?.()
+    if (!mapa || !listos || tapado) return
+    mapa.setPadding({ top: 0, right: 0, bottom: 0, left: 0 })
+  }, [tapado, listos])
+
+  // Elegir una zona la trae al centro del hueco libre, sin cambiar el zoom: lo
+  // que se está mirando es esa zona frente a las demás, no la calle.
+  useEffect(() => {
+    const mapa = mapaRef.current?.getMap?.()
+    if (!mapa || !listos || !spotElegido) return
+    mapa.easeTo({
+      center: [spotElegido.longitude, spotElegido.latitude],
+      padding: huecoLibre(mapa),
+      duration: 600,
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spotElegido?.celda.clave, listos])
 
   /**
    * Los eventos del punto, en orden cronológico.

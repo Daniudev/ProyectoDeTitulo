@@ -1399,15 +1399,16 @@ svg.va__buscador-marca[role='status'] {
 /* ==========================================================================
    Dónde publicar
    ==========================================================================
-   Geometría de **tira** y no de ficha. Es la misma decisión que ya se tomó para
-   los guardados y por el mismo motivo: lo que hay que decidir aquí se decide
-   mirando el mapa, así que la tarjeta se pega abajo, ocupa el ancho y deja el
-   mapa entero por encima. Una ficha lateral de 360 px taparía la mitad de la
-   ciudad sobre la que se está opinando.
+   En móvil, **tira** pegada abajo, como la hoja del evento: el pulgar llega y
+   el mapa queda por encima.
 
-   En escritorio se limita el ancho y se centra: a 1900 px una tira de borde a
-   borde deja las barras de la puntuación de un metro de largo y no se leen mejor
-   por ser más largas.
+   En escritorio, **panel lateral** de alto completo, como la lista de eventos.
+   Antes era la misma tira centrada, con la idea de que una ficha lateral
+   taparía la mitad de la ciudad. Usándola pasó lo contrario: la tira ocupaba
+   la mitad baja de la pantalla, que es justo donde está el sur de Santiago, y
+   la zona 3 de la lista quedaba debajo de la tarjeta que la explicaba. Un panel
+   a un lado deja libre la mayor parte del mapa, y el mapa encuadra los
+   candidatos en ese hueco (`tapado` en `MapaEventos`).
    ========================================================================== */
 .va__spots {
   position: absolute;
@@ -1426,12 +1427,26 @@ svg.va__buscador-marca[role='status'] {
   animation: va-ficha-entra var(--ev-dur) var(--ev-ease);
 }
 
-@media (min-width: 900px) {
+/* Tablet: la tira sigue abajo, centrada y sin pasar de 720 px —de borde a
+   borde las filas se estiran y no se leen mejor—. Con márgenes y no con
+   `translateX`, para que la animación de salida no pise la posición. */
+@media (min-width: 760px) and (max-width: 1099px) {
   .va__spots {
-    left: 50%;
+    left: max(var(--ev-space-3), calc(50% - 360px));
+    right: max(var(--ev-space-3), calc(50% - 360px));
+  }
+}
+
+/* Desde 1100 px: por debajo, los filtros centrados llegan hasta donde iría el
+   panel y quedarían tapados. */
+@media (min-width: 1100px) {
+  .va__spots {
+    top: var(--_top-paneles);
+    bottom: var(--ev-space-4);
+    left: var(--ev-space-4);
     right: auto;
-    width: min(720px, calc(100% - var(--ev-space-3) * 2));
-    transform: translateX(-50%);
+    width: 400px;
+    max-height: none;
   }
 }
 
@@ -1440,10 +1455,9 @@ svg.va__buscador-marca[role='status'] {
   pointer-events: none;
 }
 
-/* En escritorio la tira va centrada con un `translateX`, así que la animación de
-   salida no puede usar `transform` sin pisarlo: se va solo con opacidad, la
-   misma cura que necesitó la hoja. */
-@media (min-width: 900px) {
+/* En escritorio es un panel al costado: hundirse hacia abajo no es su salida.
+   Se va solo con opacidad, como la hoja. */
+@media (min-width: 1100px) {
   .va__spots.va__spots--saliendo {
     animation-name: va-hoja-sale;
   }

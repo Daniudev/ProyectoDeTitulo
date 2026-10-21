@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import axios from 'axios'
 import 'bootstrap/dist/css/bootstrap.min.css'
 import 'bootstrap-icons/font/bootstrap-icons.css'
@@ -510,6 +510,42 @@ function App() {
   const [resultadoSpots, setResultadoSpots] = useState(null)
   const [cargandoSpots, setCargandoSpots] = useState(false)
   const [errorSpots, setErrorSpots] = useState(null)
+  /*
+   * Cuánto mapa tapa la tarjeta de «dónde publicar», en píxeles y por qué lado.
+   *
+   * La tarjeta deja el mapa a la vista solo si el mapa sabe dónde está: sin
+   * esta cifra encuadraba los candidatos en la pantalla entera y la zona 3
+   * podía quedar justo debajo de la tarjeta que la explica. Se mide en vivo
+   * porque cambia de alto entre la lista y el detalle, y de lado entre el
+   * móvil (abajo) y el escritorio (a la izquierda).
+   */
+  const [tapadoPorSpots, setTapadoPorSpots] = useState(null)
+  const observadorSpots = useRef(null)
+  // Con `useCallback`: un ref que es función nueva en cada render se suelta y
+  // se vuelve a poner cada vez, y como medir cambia el estado, no para nunca.
+  const medirSpots = useCallback((nodo) => {
+    observadorSpots.current?.disconnect()
+    observadorSpots.current = null
+    if (!nodo) {
+      setTapadoPorSpots(null)
+      return
+    }
+    const medir = () => {
+      const caja = nodo.getBoundingClientRect()
+      const padre = nodo.offsetParent?.getBoundingClientRect()
+      if (!padre) return
+      const alCostado = caja.width < padre.width * 0.6 && caja.left - padre.left < 40
+      const nuevo = alCostado
+        ? { abajo: 0, izquierda: Math.round(caja.right - padre.left) }
+        : { abajo: Math.round(padre.bottom - caja.top), izquierda: 0 }
+      setTapadoPorSpots((actual) =>
+        actual?.abajo === nuevo.abajo && actual?.izquierda === nuevo.izquierda ? actual : nuevo,
+      )
+    }
+    observadorSpots.current = new ResizeObserver(medir)
+    observadorSpots.current.observe(nodo)
+    medir()
+  }, [])
   const [resenasDeLaZona, setResenasDeLaZona] = useState(null)
   const [cargandoResenas, setCargandoResenas] = useState(false)
   /*
@@ -2101,6 +2137,7 @@ function App() {
       */}
       {spotsVisible && capaEnCima('spots') && (
         <section
+          ref={medirSpots}
           className={`va__spots${spotsSaliendo ? ' va__spots--saliendo' : ''}`}
           aria-label="Dónde publicar"
         >
@@ -2293,6 +2330,7 @@ function App() {
           rejilla={spotsAbierto && verElAnoSpots ? resultadoSpots?.rejilla : null}
           spots={spotsAbierto ? resultadoSpots?.candidatos : null}
           spotElegido={spotElegido}
+          tapado={spotsAbierto ? tapadoPorSpots : null}
           onSpot={(s) => setSpotElegido((actual) => (actual?.celda.clave === s?.celda.clave ? null : s))}
         />
       </div>{/* fin va__mapa */}
