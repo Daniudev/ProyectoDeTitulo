@@ -366,6 +366,14 @@ class EventFilters(BaseModel):
     search: Optional[str] = None
     category_id: Optional[int] = None
     location: Optional[str] = None
+    # Solo los gratuitos. Lo pide el buscador cuando la consulta dice «gratis».
+    gratis: Optional[bool] = None
+    # Tope de precio: lo gratis cabe debajo. Lo pide el buscador con «barato».
+    precio_max: Optional[int] = Field(None, ge=0)
+    # Palabras sueltas, separadas por espacios: basta con que **una** esté en el
+    # nombre o la descripción. Las manda el buscador cuando la consulta no trae
+    # categoría; `search` en cambio busca la frase entera.
+    terminos: Optional[str] = None
     date_from: FechaUTCOpcional = None
     date_to: FechaUTCOpcional = None
     # Ventana del mapa en días, **con signo**. Solo se aplica si no hay fechas

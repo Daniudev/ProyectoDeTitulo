@@ -280,6 +280,20 @@ class EventService:
                 )
             )
         
+        # Palabras sueltas: cualquiera de ellas. Las de menos de tres letras no
+        # filtran, porque calzan con casi todo.
+        if filters.terminos:
+            palabras = [p for p in filters.terminos.split() if len(p) >= 3]
+            if palabras:
+                conditions.append(
+                    or_(
+                        *[
+                            or_(Event.name.ilike(f"%{p}%"), Event.description.ilike(f"%{p}%"))
+                            for p in palabras
+                        ]
+                    )
+                )
+
         # Filtro por categoría
         if filters.category_id:
             conditions.append(Event.category_id == filters.category_id)
@@ -289,6 +303,15 @@ class EventService:
             location_term = f"%{filters.location}%"
             conditions.append(Event.location.ilike(location_term))
         
+        if filters.gratis:
+            conditions.append(Event.is_free.is_(True))
+
+        # «Barato»: lo gratis y lo que parte en ese precio o menos.
+        if filters.precio_max is not None:
+            conditions.append(
+                or_(Event.is_free.is_(True), Event.price_min <= filters.precio_max)
+            )
+
         # Filtro por rango de fechas
         if filters.date_from:
             conditions.append(Event.date >= filters.date_from)
