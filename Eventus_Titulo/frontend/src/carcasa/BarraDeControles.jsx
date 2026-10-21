@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 
 import Button from '../ui/Button'
 import ThemeToggle from '../ui/ThemeToggle'
@@ -86,11 +86,68 @@ export const VENTANAS = [
  * enseña la marca — que es lo que dice en qué sitio estás cuando el mapa ocupa
  * todo.
  */
+/**
+ * Los filtros que salieron de interpretar la búsqueda, como etiquetas pequeñas que
+ * se quitan.
+ *
+ * Van **debajo** de las dos filas de chips y no encima: primero se ve con qué se
+ * está mirando el mapa —categoría y ventana—, y después lo que la búsqueda le
+ * agregó. Daniel descartó dos versiones antes: «Entendí», que hablaba de la máquina,
+ * y una fila grande con rótulo encima de los filtros, que ocupaba demasiado.
+ *
+ * La categoría no se repite acá: la que leyó el clasificador queda marcada en la
+ * fila de categorías, que es donde se cambia, y una segunda copia solo competiría
+ * con ella.
+ */
+const FiltrosAplicados = ({ datos, onQuitar, onLimpiar }) => {
+  const etiquetas = []
+  if (datos.comuna) etiquetas.push({ parte: 'comuna', texto: datos.comuna, icono: 'geo-alt' })
+  if (datos.cuando) etiquetas.push({ parte: 'cuando', texto: datos.cuando, icono: 'calendar3' })
+  if (datos.gratis) etiquetas.push({ parte: 'gratis', texto: 'Gratis', icono: 'tag' })
+  if (datos.precio_max)
+    etiquetas.push({
+      parte: 'precio',
+      texto: `Hasta $${datos.precio_max.toLocaleString('es-CL')}`,
+      icono: 'tag',
+    })
+  // Las palabras sueltas filtran solo si no hubo categoría: ver `palabrasQueFiltran`.
+  const palabras = datos.categoria || datos.sinPalabras ? [] : (datos.terminos_libres ?? [])
+  if (palabras.length > 0)
+    etiquetas.push({ parte: 'terminos', texto: `«${palabras.join(' ')}»`, icono: 'search' })
+  if (etiquetas.length === 0) return null
+
+  return (
+    <div className="va__aplicados" role="group" aria-label="Filtros de la búsqueda">
+      {etiquetas.map((c) => (
+        <button
+          key={c.parte}
+          type="button"
+          className="va__aplicado"
+          onClick={() => onQuitar?.(c.parte)}
+          aria-label={`Quitar el filtro ${c.texto}`}
+        >
+          <i className={`bi bi-${c.icono}`} aria-hidden="true" />
+          {c.texto}
+          <i className="bi bi-x-lg va__aplicado-quitar" aria-hidden="true" />
+        </button>
+      ))}
+      {etiquetas.length > 1 && (
+        <button type="button" className="va__aplicados-limpiar" onClick={onLimpiar}>
+          Limpiar
+        </button>
+      )}
+    </div>
+  )
+}
+
 const BarraDeControles = ({
   registrado = false,
   busqueda = '',
   onBusqueda,
   onBuscar,
+  interpretacion = null,
+  onQuitarInterpretacion,
+  onLimpiarInterpretacion,
   buscando = false,
   categorias = [],
   categoria = 'Todos',
@@ -107,6 +164,21 @@ const BarraDeControles = ({
   const ventanasRef = useRef(null)
 
   const filtrosSobran = useSobra(filtrosRef, 'x', [registrado, categorias.length])
+
+  /*
+   * La categoría elegida, siempre a la vista. Cuando la pone la búsqueda y no un
+   * toque, puede ser una que estaba fuera de la fila —«Música» queda a la derecha—,
+   * y marcada pero invisible es como no haberla marcado: la búsqueda filtraba por
+   * algo que no se veía.
+   */
+  useEffect(() => {
+    const fila = filtrosRef.current
+    const puesta = fila?.querySelector('.va__chip[aria-pressed="true"]')
+    if (!fila || !puesta) return
+    const izquierda = puesta.offsetLeft - fila.offsetLeft
+    const fuera = izquierda < fila.scrollLeft || izquierda + puesta.offsetWidth > fila.scrollLeft + fila.clientWidth
+    if (fuera) fila.scrollTo({ left: Math.max(0, izquierda - 24), behavior: 'smooth' })
+  }, [categoria])
   const filtros = useArrastreHorizontal(filtrosRef, desborda(filtrosSobran))
 
   const ventanasSobran = useSobra(ventanasRef, 'x', [ventanas.length])
@@ -207,6 +279,14 @@ const BarraDeControles = ({
             </button>
           ))}
         </div>
+      )}
+
+      {interpretacion && (
+        <FiltrosAplicados
+          datos={interpretacion}
+          onQuitar={onQuitarInterpretacion}
+          onLimpiar={onLimpiarInterpretacion}
+        />
       )}
     </div>
   )

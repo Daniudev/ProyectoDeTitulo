@@ -333,6 +333,113 @@ svg.va__buscador-marca[role='status'] {
   color: var(--ev-text);
 }
 
+/* --- Filtros de la búsqueda -------------------------------------------
+   Etiquetas pequeñas debajo de las dos filas de chips: más bajas y con menos
+   relleno que un chip, para que se lean como un detalle de la búsqueda y no
+   como otra fila de controles. Tinte de marca para decir «esto está filtrando». */
+.va__aplicados {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ev-space-1);
+  /* Los controles quitan el puntero y lo devuelven pieza por pieza (ver
+     `.va__controles`). Sin esto las ✕ no reciben el clic. */
+  pointer-events: auto;
+  width: fit-content;
+}
+
+.va__aplicado {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--ev-space-2);
+  border: 1px solid color-mix(in srgb, var(--ev-brand) 55%, transparent);
+  border-radius: var(--ev-radius-pill);
+  background: color-mix(in srgb, var(--ev-brand) 16%, var(--ev-surface-raised));
+  color: var(--ev-text);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  line-height: 1.6;
+  box-shadow: var(--ev-shadow-sm);
+  cursor: pointer;
+}
+
+.va__aplicado > .bi:first-child {
+  color: var(--ev-brand);
+}
+
+.va__aplicado:hover {
+  border-color: var(--ev-brand);
+}
+
+.va__aplicado-quitar {
+  font-size: 0.65em;
+  opacity: 0.7;
+}
+
+.va__aplicados-limpiar {
+  padding: 2px var(--ev-space-1);
+  border: 0;
+  background: none;
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* --- Sin resultados --------------------------------------------------------
+   En el centro del mapa, que es donde se mira esperando eventos, y se va solo a
+   los pocos segundos. No captura el puntero: el mapa sigue siendo del mapa. */
+.va__sin-resultados {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: calc(var(--ev-z-map-overlay) + 2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ev-space-1);
+  width: min(320px, calc(100% - var(--ev-space-6) * 2));
+  padding: var(--ev-space-4) var(--ev-space-5);
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-lg);
+  background: var(--ev-surface);
+  box-shadow: var(--ev-shadow-lg);
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: va-sin-resultados 4.5s var(--ev-ease) forwards;
+}
+
+.va__sin-resultados > i {
+  font-size: 1.4rem;
+  color: var(--ev-text-muted);
+}
+
+.va__sin-resultados-titulo {
+  margin: 0;
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+
+.va__sin-resultados-ayuda {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  color: var(--ev-text-muted);
+}
+
+@keyframes va-sin-resultados {
+  0% { opacity: 0; transform: translate(-50%, -46%); }
+  8% { opacity: 1; transform: translate(-50%, -50%); }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .va__sin-resultados { animation: none; }
+}
+
 .va__chip[aria-pressed='true'] {
   background: var(--ev-brand);
   border-color: var(--ev-brand);

@@ -356,7 +356,210 @@ function App() {
   const filtrarPorNombre = (nombre) => {
     const id = nombre === 'Todos' ? '' : (categories.find((c) => c.name === nombre)?.id ?? '')
     setSelectedCategory(id)
+    // Con una búsqueda interpretada, la fila de categorías cambia **solo** la
+    // categoría: la comuna, la fecha y el precio siguen puestos. Es donde se corrige
+    // al clasificador cuando leyó mal, y corregirlo no debería borrar lo demás.
+    if (interpretacion) {
+      const otra = {
+        ...interpretacion,
+        categoria: id ? { id, nombre, confianza: null } : null,
+      }
+      setInterpretacion(otra)
+      buscarInterpretado(otra)
+      return
+    }
     handleSearch(searchQuery, id, ventanaDias)
+  }
+
+  /*
+   * El buscador: una sola búsqueda, que interpreta lo escrito.
+   *
+   * Hubo un botón ✨ aparte para «buscar con IA», y Daniel lo descartó: dos botones
+   * que buscan distinto obligan a elegir entre dos cosas que quien busca no tiene
+   * por qué distinguir. Ahora Enter y la lupa hacen lo mismo: se interpreta la frase
+   * en el servidor —categoría por el clasificador; comuna, fecha y gratis por
+   * reglas— y cada cosa reconocida se aplica como filtro de la búsqueda de siempre.
+   *
+   * Si no se reconoce nada, se busca el texto tal cual, como antes. Es lo que hace
+   * que buscar un evento por su nombre siga funcionando: «Noche de Bandas
+   * Emergentes» no tiene comuna ni fecha, y filtrar por la categoría que el modelo
+   * adivine podría esconderlo.
+   *
+   * Los filtros se enseñan como chips que se quitan uno por uno: un modelo que
+   * acierta dos de cada tres veces no puede filtrar a escondidas.
+   */
+  const [interpretacion, setInterpretacion] = useState(null)
+  const [avisoSinResultados, setAvisoSinResultados] = useState(null)
+
+  // El aviso se va solo: es información, no una pregunta que haya que contestar.
+  useEffect(() => {
+    if (!avisoSinResultados) return undefined
+    const t = setTimeout(() => setAvisoSinResultados(null), 4500)
+    return () => clearTimeout(t)
+  }, [avisoSinResultados])
+
+  /*
+   * Las palabras que filtran: las que sobran de la frase, **solo si no hubo
+   * categoría**. Con categoría sobran justo las palabras de las que salió
+   * («conciertos» → Música), y buscarlas en el nombre escondería todo lo que no se
+   * llame así. Sin categoría son lo único que dice qué se busca: sin ellas, «feria
+   * de las pulgas el lunes» devolvía todo lo del lunes, que es peor que un «no hay».
+   */
+  const palabrasQueFiltran = (interp) =>
+    interp.categoria || interp.sinPalabras ? [] : (interp.terminos_libres ?? [])
+
+  const describir = (interp) =>
+    [
+      interp.categoria && `de ${interp.categoria.nombre}`,
+      palabrasQueFiltran(interp).length > 0 && `con «${palabrasQueFiltran(interp).join(' ')}»`,
+      interp.gratis && 'gratis',
+      interp.precio_max && `hasta $${interp.precio_max.toLocaleString('es-CL')}`,
+      interp.cuando,
+      interp.comuna && `en ${interp.comuna}`,
+    ]
+      .filter(Boolean)
+      .join(' ')
+
+  const buscarInterpretado = async (interp) => {
+    const params = new URLSearchParams()
+    if (interp.categoria?.id) params.append('category_id', interp.categoria.id)
+    if (interp.comuna) params.append('location', interp.comuna)
+    if (interp.gratis) params.append('gratis', 'true')
+    if (interp.precio_max) params.append('precio_max', String(interp.precio_max))
+    const palabras = palabrasQueFiltran(interp)
+    if (palabras.length > 0) params.append('terminos', palabras.join(' '))
+    if (interp.desde && interp.hasta) {
+      params.append('date_from', interp.desde)
+      params.append('date_to', interp.hasta)
+    } else {
+      params.append('ventana_dias', String(ventanaDias))
+    }
+    params.append('limit', '500')
+    setBuscando(true)
+    try {
+      const response = await axios.get(`${API_BASE}/events/?${params}`)
+      /*
+       * La red de seguridad de las palabras sueltas. Si con ellas no sale nada pero
+       * sin ellas sí, se enseña lo demás y se avisa. Una palabra que no está en
+       * ningún nombre —«pulgas», «polola»— no puede vaciar un mapa que tiene lo que
+       * se pidió con todo lo demás.
+       */
+      if (response.data.length === 0 && palabras.length > 0) {
+        const sinPalabras = { ...interp, sinPalabras: true }
+        params.delete('terminos')
+        const segunda = await axios.get(`${API_BASE}/events/?${params}`)
+        if (segunda.data.length > 0) {
+          setInterpretacion(sinPalabras)
+          setEvents(segunda.data)
+          setAvisoSinResultados({
+            titulo: `Nada con «${palabras.join(' ')}»`,
+            ayuda: describir(sinPalabras)
+              ? `Te mostramos lo demás: eventos ${describir(sinPalabras)}.`
+              : 'Te mostramos los demás eventos de la ventana.',
+          })
+          return
+        }
+      }
+      setEvents(response.data)
+      if (response.data.length === 0) {
+        setAvisoSinResultados({
+          titulo: `No hay eventos ${describir(interp)}`.trim(),
+          ayuda: 'Quita un filtro para ver más.',
+        })
+      }
+    } catch (error) {
+      console.error('❌ Error en la búsqueda:', error)
+    } finally {
+      setBuscando(false)
+    }
+  }
+
+  const buscar = async () => {
+    const consulta = searchQuery.trim()
+    setAvisoSinResultados(null)
+    if (!consulta) {
+      setInterpretacion(null)
+      handleSearch('', selectedCategory, ventanaDias)
+      return
+    }
+    /*
+     * Primero, ¿es el nombre de un evento? Si la frase tiene dos palabras o más y
+     * algún evento la lleva en el nombre, se enseña ese evento y no se interpreta.
+     * Lo destapó probarlo: «Noche de Bandas Emergentes» se leía como «Música» y salían
+     * los diecinueve conciertos en vez del que se buscaba. Un nombre exacto pesa más
+     * que cualquier adivinanza. Con una sola palabra no se aplica: quien escribe
+     * «teatro» pide un tipo de panorama, no el evento que se llama así.
+     */
+    const plano = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    if (consulta.split(/\s+/).length >= 2) {
+      const literales = await handleSearch(consulta, '', ventanaDias)
+      const porNombre = (literales ?? []).filter((e) => plano(e.name).includes(plano(consulta)))
+      if (porNombre.length > 0) {
+        setInterpretacion(null)
+        setSelectedCategory('')
+        setEvents(porNombre)
+        return
+      }
+    }
+
+    let interp = null
+    try {
+      const { data } = await axios.get(`${API_BASE}/search/interpretar`, { params: { q: consulta } })
+      interp = data
+    } catch (error) {
+      // Sin interpretación se busca el texto: el buscador de siempre no depende de
+      // que el modelo esté cargado ni de que la ruta conteste.
+      console.error('❌ No se pudo interpretar la búsqueda:', error)
+    }
+    const reconocio =
+      interp &&
+      (interp.categoria ||
+        interp.comuna ||
+        interp.cuando ||
+        interp.gratis ||
+        interp.precio_max ||
+        palabrasQueFiltran(interp).length > 0)
+    if (reconocio) {
+      setInterpretacion(interp)
+      setSelectedCategory(interp.categoria?.id ?? '')
+      await buscarInterpretado(interp)
+      return
+    }
+    setInterpretacion(null)
+    const encontrados = await handleSearch(consulta, selectedCategory, ventanaDias)
+    if (encontrados && encontrados.length === 0) {
+      setAvisoSinResultados({
+        titulo: `No encontramos eventos para «${consulta}»`,
+        ayuda: 'Prueba con otras palabras o con otra ventana de fechas.',
+      })
+    }
+  }
+
+  // Quitar un chip es rehacer la búsqueda sin esa parte de la interpretación.
+  const quitarDeLaInterpretacion = (parte) => {
+    const sin = { ...interpretacion }
+    if (parte === 'categoria') {
+      sin.categoria = null
+      setSelectedCategory('')
+    }
+    if (parte === 'comuna') sin.comuna = null
+    if (parte === 'gratis') sin.gratis = false
+    if (parte === 'terminos') sin.sinPalabras = true
+    if (parte === 'precio') sin.precio_max = null
+    if (parte === 'cuando') {
+      sin.cuando = null
+      sin.desde = null
+      sin.hasta = null
+    }
+    const queda =
+      sin.categoria ||
+      sin.comuna ||
+      sin.gratis ||
+      sin.precio_max ||
+      sin.cuando ||
+      palabrasQueFiltran(sin).length > 0
+    setInterpretacion(queda ? sin : null)
+    buscarInterpretado(sin)
   }
   // A qué evento enfocar el mapa cuando se pulsa «ver en el mapa» de la tira.
   const [enfoqueMapa, setEnfoqueMapa] = useState(null)
@@ -852,8 +1055,10 @@ function App() {
       setBuscando(true)
       const response = await axios.get(`${API_BASE}/events/?${params}`)
       setEvents(response.data)
+      return response.data
     } catch (error) {
       console.error('❌ Error en búsqueda:', error)
+      return null
     } finally {
       setBuscando(false)
     }
@@ -2090,14 +2295,26 @@ function App() {
         registrado={isAuthenticated}
         busqueda={searchQuery}
         onBusqueda={setSearchQuery}
-        onBuscar={() => handleSearch(searchQuery, selectedCategory, ventanaDias)}
+        onBuscar={buscar}
+        interpretacion={interpretacion}
+        onQuitarInterpretacion={quitarDeLaInterpretacion}
+        onLimpiarInterpretacion={() => {
+          setInterpretacion(null)
+          setSelectedCategory('')
+          handleSearch('', '', ventanaDias)
+        }}
         buscando={buscando}
         categorias={categories}
         categoria={nombreDeCategoria}
         onCategoria={filtrarPorNombre}
         ventanas={VENTANAS}
-        ventanaDias={ventanaDias}
-        onVentana={cambiarVentana}
+        /* Si la búsqueda trae sus propias fechas, ningún chip de ventana está
+           mandando, y marcar «Dos semanas» diría lo contrario de lo que se ve. */
+        ventanaDias={interpretacion?.desde ? null : ventanaDias}
+        onVentana={(dias) => {
+          setInterpretacion(null)
+          cambiarVentana(dias)
+        }}
         onAbrirMenu={() => openOverlay('sideMenu')}
         preferenciaTema={preferenciaTema}
         onTema={cambiarTema}
@@ -2266,6 +2483,16 @@ function App() {
         dos manejadores de selección y dos caminos por los que puede romperse algo
         — y uno de los dos ya no se mira nunca.
       */}
+      {/* Sin resultados: en el centro del mapa, que es donde se mira esperando
+          eventos, y se va solo. Un mapa vacío sin explicación parece un fallo. */}
+      {avisoSinResultados && (
+        <div className="va__sin-resultados" role="status" aria-live="polite">
+          <i className="bi bi-search" aria-hidden="true" />
+          <p className="va__sin-resultados-titulo">{avisoSinResultados.titulo}</p>
+          <p className="va__sin-resultados-ayuda">{avisoSinResultados.ayuda}</p>
+        </div>
+      )}
+
       <div className="va__mapa">
         <MapaPortado
           eventos={eventosParaMapa}
