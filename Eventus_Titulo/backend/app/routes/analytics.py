@@ -41,7 +41,9 @@ aquí, porque es lo que hace que esta ruta no necesite ver datos ajenos:
 compararlo con alguien de cinco mil seguidores no le informa de nada y solo le
 dice que es pequeño, que ya lo sabe.
 """
+import json
 from datetime import date
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -50,7 +52,8 @@ from app.core.database import get_db
 from app.models.event import Event
 from app.models.user import User
 from app.routes.users import get_current_user
-from app.ml.modelo import obtener_modelo
+from app.ml.caracteristicas import PLACEBOS
+from app.ml.modelo import CARPETA, obtener_modelo
 from app.services import spots_service
 from app.services.analytics_service import AnalyticsService
 
@@ -312,8 +315,68 @@ async def ficha_del_modelo(current_user: User = Depends(get_current_user)):
         "generado": metadatos.get("generado"),
         "resultado": metadatos.get("anidada", {}),
         "importancias": (metadatos.get("importancias") or [])[:10],
+        "importancias_por_grupo": _importancias_por_grupo(metadatos.get("importancias") or []),
         "intervalos": metadatos.get("intervalos"),
+        # La tabla contra la que se compara. El comentario de arriba decía que se
+        # servía y no se servía: solo estaba en `baselines.json`, y sin ella «le
+        # gana a B3» no se puede poner en contexto delante de nadie.
+        "baselines": _baselines(),
+        "dataset": _leer_json(_MANIFEST),
     }
+
+
+_MANIFEST = Path(__file__).resolve().parents[1] / "ml" / "datos" / "manifest.json"
+
+
+
+def _leer_json(ruta: Path) -> dict | None:
+    try:
+        return json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _baselines() -> dict | None:
+    """La evaluación de los siete baselines y el oráculo, sin el desglose por tramo."""
+    datos = _leer_json(CARPETA / "baselines.json")
+    if not datos:
+        return None
+    return {
+        "eventos": datos.get("eventos"),
+        "cortes": len(datos.get("cortes") or []),
+        "prueba": datos.get("prueba"),
+        "mae_oraculo": datos.get("mae_oraculo"),
+        "margen_disponible": datos.get("margen_disponible"),
+        "tabla": [
+            {k: fila.get(k) for k in ("baseline", "mae", "rmse", "spearman", "contra_b3")}
+            for fila in datos.get("tabla") or []
+        ],
+    }
+
+
+def _importancias_por_grupo(importancias: list[dict]) -> list[dict]:
+    """
+    La importancia por permutación, sumada por familia de variable.
+
+    El modelo ve una columna por celda, por mes y por categoría —«celda=-4651:-8199»,
+    «mes=9»—, y una lista de las diez primeras así no se puede leer delante de
+    nadie: la mitad son celdas sueltas con números negativos. Agrupadas dicen lo
+    que hay que decir: cuánto pesa *dónde*, *cuándo* y *qué*.
+
+    Es la suma de lo que aporta cada columna del grupo permutada por separado, no
+    la de permutar el grupo entero, y se dice así en la pantalla.
+    """
+    grupos: dict[str, dict] = {}
+    for fila in importancias:
+        columna = fila.get("columna", "")
+        grupo = columna.split("=", 1)[0]
+        g = grupos.setdefault(grupo, {"grupo": grupo, "importancia": 0.0, "columnas": 0})
+        g["importancia"] += fila.get("importancia") or 0.0
+        g["columnas"] += 1
+    for g in grupos.values():
+        # Los placebos de `caracteristicas.py`: la vara de «esto no dice nada».
+        g["placebo"] = g["grupo"] in PLACEBOS
+    return sorted(grupos.values(), key=lambda g: g["importancia"], reverse=True)
 
 
 @router.get("/zona/resenas")
