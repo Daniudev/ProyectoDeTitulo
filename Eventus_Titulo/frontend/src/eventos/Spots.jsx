@@ -193,10 +193,7 @@ const Hechos = ({ candidato, categoria, conFecha }) => {
   return (
     <ul className="ev-spots__hechos">
       {hechos.map((h) => (
-        <li
-          className={`ev-spots__hecho${h.flojo ? ' ev-spots__hecho--flojo' : ''}`}
-          key={h.texto}
-        >
+        <li className={`ev-spots__hecho${h.flojo ? ' ev-spots__hecho--flojo' : ''}`} key={h.texto}>
           <i className={`bi bi-${h.icono}`} aria-hidden="true" />
           <span>{h.texto}</span>
           {h.detalle && <span className="ev-spots__hecho-detalle">{h.detalle}</span>}
@@ -301,12 +298,7 @@ const Spots = ({
   onUsarEstePunto,
   onCerrar,
 }) => {
-  const {
-    candidatos = [],
-    sinEvidencia = 0,
-    estado,
-    advertencias = [],
-  } = resultado ?? {}
+  const { candidatos = [], sinEvidencia = 0, estado, advertencias = [] } = resultado ?? {}
   const nombreCategoria = categorias.find((c) => String(c.id) === String(categoriaId))?.name ?? null
   const faltaCategoria = estado === 'falta_categoria' || !categoriaId
   const sinHistoria = estado === 'sin_historia'
@@ -343,16 +335,17 @@ const Spots = ({
                   en la primera semana{fecha ? '' : ', en un mes cualquiera'}.
                 </>
               ) : (
-                <>Puesto {elegido.posicion} de {candidatos.length} por lo que ya pasó acá.</>
+                <>
+                  Puesto {elegido.posicion} de {candidatos.length} por lo que ya pasó acá.
+                </>
               )}
-              {elegido.entorno && ' No hay un recinto que se repita en esta zona, así que el punto es su centro.'}
+              {elegido.entorno &&
+                ' No hay un recinto que se repita en esta zona, así que el punto es su centro.'}
             </p>
           ) : (
             !faltaCategoria &&
             candidatos.length > 0 && (
-              <p className="ev-spots__ayuda">
-                Toca una zona para ver por qué está donde está.
-              </p>
+              <p className="ev-spots__ayuda">Toca una zona para ver por qué está donde está.</p>
             )
           )}
         </div>
@@ -479,7 +472,12 @@ const Spots = ({
                     un número donde hacía falta una dirección. Una flecha y la
                     palabra, que es lo que la gente busca cuando quiere salir de
                     un detalle. */}
-                <Button variant="outline" size="sm" icon="arrow-left" onClick={() => onElegir(null)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon="arrow-left"
+                  onClick={() => onElegir(null)}
+                >
                   Volver
                 </Button>
                 {/* Solo el icono: es una acción secundaria y el texto competía
@@ -525,7 +523,13 @@ const Spots = ({
               aria-label="Día del evento"
             />
           </div>
-          <Mando titulo="Público" opciones={ESCALAS} puesta={escala} onElegir={onEscala} obligatorio />
+          <Mando
+            titulo="Público"
+            opciones={ESCALAS}
+            puesta={escala}
+            onElegir={onEscala}
+            obligatorio
+          />
           <Mando titulo="Franja" opciones={FRANJAS} puesta={franja} onElegir={onFranja} />
         </div>
 
@@ -548,9 +552,9 @@ const Spots = ({
         */}
         {!faltaCategoria && (
           <p className="ev-spots__fuente">
-            <strong>Esto no garantiza que la gente asista.</strong> La recomendación se arma con
-            los eventos que ya se hicieron y se evaluaron dentro de Eventus: dice dónde ha
-            funcionado antes algo parecido a lo tuyo, no lo que va a pasar con lo tuyo.
+            <strong>Esto no garantiza que la gente asista.</strong> La recomendación se arma con los
+            eventos que ya se hicieron y se evaluaron dentro de Eventus: dice dónde ha funcionado
+            antes algo parecido a lo tuyo, no lo que va a pasar con lo tuyo.
           </p>
         )}
 
