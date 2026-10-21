@@ -1,0 +1,10 @@
+{
+  "Música": ["musica", "concierto", "tocata", "banda", "recital", "festival de musica", "rock", "jazz", "cumbia", "dj", "orquesta", "cantante", "en vivo", "reggaeton"],
+  "Arte y Cultura": ["teatro", "museo", "exposicion", "arte", "cine", "pelicula", "danza", "galeria", "libro", "cultura", "patrimonio", "obra", "stand up", "poesia"],
+  "Gastronomía": ["comida", "comer", "gastronom", "restaurant", "cerveza", "vino", "cata", "cena", "almuerzo", "brunch", "food truck", "degustacion", "cafe"],
+  "Deportes": ["deporte", "futbol", "partido", "corrida", "maraton", "running", "trekking", "bici", "yoga", "tenis", "estadio", "torneo", "carrera"],
+  "Tecnología": ["tecnologia", "tech", "programacion", "programar", "software", "videojuego", "gamer", "esports", "hackathon", "inteligencia artificial", "robotica", "ciencia"],
+  "Educación": ["taller", "curso", "clase", "seminario", "charla", "aprender", "capacitacion", "educacion", "workshop"],
+  "Negocios": ["negocio", "emprend", "networking", "pyme", "empresa", "startup", "marketing", "ventas", "inversion", "feria laboral"],
+  "Familiar": ["niño", "nino", "familia", "familiar", "infantil", "hijos", "kids", "guagua", "cabros chicos"]
+}
