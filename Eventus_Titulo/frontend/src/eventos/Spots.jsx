@@ -27,8 +27,9 @@ import { ESCALAS, FRANJAS, MINIMO_ANTECEDENTES } from './spots'
  * Lo que convence a un organizador son hechos comprobables sobre el sitio —
  * cuántos eventos como el suyo se hicieron ahí, cómo los calificaron, con qué se
  * va a cruzar esa semana— y un rango de gente en vez de un número. Las barras
- * siguen estando, debajo de «cómo se calcula esto», porque para defender el
- * trabajo hacen falta; pero dejan de ser lo primero que se lee.
+ * salieron de esta pantalla y no se perdieron: `GET /api/analytics/modelo` las
+ * sirve enteras, y su sitio es el panel del equipo, que es donde se defiende el
+ * trabajo.
  *
  * Y la categoría pasó de ser un filtro heredado del mapa a ser **la primera
  * pregunta**. Su objeción: *«si me dedico a la comida y me recomiendas el Teatro
@@ -57,44 +58,12 @@ const Mando = ({ titulo, opciones, puesta, onElegir, obligatorio = false }) => (
   </div>
 )
 
-/*
- * Cuánto aporta cada cosa, en personas. No es lo primero que se lee —va detrás
- * de «cómo se calcula esto»— pero sigue siendo lo que hace defendible la
- * función: un número solo no se puede discutir, y cinco barras con su cifra se
- * comprueban una a una contra el histórico.
- */
-const Desglose = ({ partes }) => {
-  const entradas = Object.entries(partes ?? {})
-  if (!entradas.length) return null
-  return (
-    <ul className="ev-spots__desglose">
-      {entradas.map(([clave, p]) => {
-        const resta = p.aporta < 0
-        return (
-          <li key={clave}>
-            <span className="ev-spots__desglose-titulo">
-              {p.titulo}
-              <span className="ev-spots__desglose-peso">
-                {resta ? '−' : '+'}
-                {Math.abs(p.aporta).toFixed(1)}
-              </span>
-            </span>
-            <span className="ev-spots__barra">
-              <span
-                className={`ev-spots__barra-relleno${resta ? ' ev-spots__barra-relleno--resta' : ''}`}
-                style={{ width: `${Math.round((p.fraccion ?? 0) * 100)}%` }}
-              />
-            </span>
-            <span className="ev-spots__desglose-dice">
-              {resta ? 'le resta' : 'le suma'} {Math.abs(p.aporta).toFixed(1)} personas frente a una
-              zona cualquiera de la ciudad
-            </span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
+/** Una nota con su decimal y con coma, como en el resto de Eventus: «3,0 de 5». */
+const unaNota = (n) =>
+  n.toLocaleString('es-CL', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
 
 /** Un mes y un año, como se dice en Chile: «dic 2024». */
 const mesYAno = (iso) => {
@@ -139,7 +108,7 @@ const Hechos = ({ candidato, categoria, conFecha }) => {
   if (candidato.nota) {
     hechos.push({
       icono: candidato.nota >= 4 ? 'star-fill' : 'star-half',
-      texto: `quienes fueron los calificaron con ${candidato.nota} de 5`,
+      texto: `quienes fueron le pusieron un ${unaNota(candidato.nota)} de 5`,
       detalle: sostiene.con_nota
         ? `${sostiene.con_nota} de los ${candidato.antecedentes} tienen calificación`
         : null,
@@ -304,6 +273,28 @@ const Spots = ({
   const sinHistoria = estado === 'sin_historia'
   const avisos = elegido?.porque?.filter((r) => r.startsWith('ojo:')) ?? []
 
+  /*
+   * El día. Es un mando como los otros aunque no sea de tres pasos: la
+   * estacionalidad entra en la predicción —una feria en diciembre no es la
+   * misma que en septiembre— y sin fecha no se puede decir con quién
+   * competirías. Sin poner nada se contesta igual, avisando de que la cifra es
+   * la de un mes cualquiera.
+   */
+  const mandoDelDia = (
+    <div className="ev-spots__mando">
+      <span className="ev-spots__mando-titulo">¿Qué día?</span>
+      <input
+        type="date"
+        id="ev-spots-fecha"
+        className={`ev-spots__fecha${fecha ? '' : ' ev-spots__fecha--vacia'}`}
+        value={fecha ?? ''}
+        min={new Date().toISOString().slice(0, 10)}
+        onChange={(e) => onFecha?.(e.target.value || null)}
+        aria-label="Día del evento"
+      />
+    </div>
+  )
+
   return (
     <>
       <div className="ev-spots__cabecera">
@@ -371,19 +362,65 @@ const Spots = ({
       </div>
 
       <div className="ev-spots__cuerpo">
-        {/*
-          La categoría, primero y siempre a la vista. Es la pregunta que hace que
-          la respuesta signifique algo: lo que funciona en una zona depende de
-          qué se hace ahí, y promediando todas las categorías lo único que queda
-          es dónde hay más gente.
-        */}
-        <Mando
-          titulo="¿De qué es tu evento?"
-          opciones={categorias.map((c) => ({ clave: String(c.id), titulo: c.name }))}
-          puesta={categoriaId ? String(categoriaId) : null}
-          onElegir={(v) => onCategoria(v)}
-          obligatorio
-        />
+        {elegido ? (
+          /*
+            En el detalle las preguntas ya están contestadas: se resumen en una
+            línea y «Volver» lleva a cambiarlas. Puestas enteras empujaban los
+            hechos de la zona por debajo del pie y en móvil no se veía ninguno.
+            Queda solo el día, porque es lo que el propio detalle pide elegir
+            para decir con quién competirías.
+          */
+          <div className="ev-spots__resumen">
+            <span>
+              {[
+                nombreCategoria,
+                `público ${ESCALAS.find((e) => e.clave === escala)?.titulo.toLowerCase() ?? ''}`,
+                FRANJAS.find((f) => f.clave === franja)?.titulo.toLowerCase(),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            {mandoDelDia}
+          </div>
+        ) : (
+          <>
+            {/*
+              La categoría, primero. Es la pregunta que hace que la respuesta
+              signifique algo: lo que funciona en una zona depende de qué se hace
+              ahí, y promediando todas las categorías lo único que queda es dónde
+              hay más gente.
+            */}
+            <Mando
+              titulo="¿De qué es tu evento?"
+              opciones={categorias.map((c) => ({
+                clave: String(c.id),
+                titulo: c.name,
+              }))}
+              puesta={categoriaId ? String(categoriaId) : null}
+              onElegir={(v) => onCategoria(v)}
+              obligatorio
+            />
+
+            {/*
+              Las otras tres preguntas, pegadas a la primera. Antes iban al
+              final, debajo de la respuesta, y al abrir una zona el formulario
+              quedaba partido en dos con el detalle en medio.
+            */}
+            <div className="ev-spots__mandos">
+              {/* Cuándo, y luego cuánta gente. En ese orden caben en dos filas
+                  en un teléfono; con el público en medio eran tres. */}
+              {mandoDelDia}
+              <Mando titulo="Franja" opciones={FRANJAS} puesta={franja} onElegir={onFranja} />
+              <Mando
+                titulo="Público"
+                opciones={ESCALAS}
+                puesta={escala}
+                onElegir={onEscala}
+                obligatorio
+              />
+            </div>
+          </>
+        )}
 
         {error ? (
           <p className="ev-spots__nada">
@@ -430,12 +467,21 @@ const Spots = ({
                     <span className="ev-spots__candidato-nombre">{c.nombre}</span>
                     <span className="ev-spots__candidato-meta">
                       {c.antecedentes} antes
-                      {c.nota ? ` · ${c.nota} de 5` : ' · sin reseñas'}
+                      {c.nota ? ` · ${unaNota(c.nota)} de 5` : ' · sin reseñas'}
                       {c.competencia > 0 ? ` · ${c.competencia} esa semana` : ''}
                     </span>
                   </span>
+                  {/* Con su unidad: «10-48» a secas, en azul, se leía como un
+                      código y no como gente. */}
                   <span className="ev-spots__puntos">
-                    {c.intervalo ? `${c.intervalo.desde}-${c.intervalo.hasta}` : c.puntos}
+                    {c.intervalo ? (
+                      <>
+                        {c.intervalo.desde}–{c.intervalo.hasta}
+                        <span className="ev-spots__puntos-unidad">personas</span>
+                      </>
+                    ) : (
+                      c.puntos
+                    )}
                   </span>
                 </button>
               </li>
@@ -465,13 +511,36 @@ const Spots = ({
                 <QueDijoLaGente resenas={resenasDeLaZona} />
               )}
             </div>
+          </div>
+        )}
 
+        {advertencias
+          .filter((a) => !a.startsWith(String(sinEvidencia)) && !a.startsWith('Elige de qué'))
+          .map((a) => (
+            <p className="ev-spots__ayuda" key={a}>
+              {a}
+            </p>
+          ))}
+      </div>
+
+      {/*
+        El pie, fuera de lo que se desplaza.
+
+        Lo que estaba al final del cuerpo no se veía: la tarjeta tiene alto
+        máximo, la barra de desplazamiento está oculta y nada avisaba de que
+        hubiera más. Así se perdían justo las dos cosas que no pueden perderse
+        —el botón que cierra el círculo y la frase que impide leer esto como una
+        promesa— y en móvil «Crear evento acá» quedaba fuera de la pantalla.
+      */}
+      {!faltaCategoria && (
+        <div className="ev-spots__pie">
+          {elegido && (
             <div className="ev-spots__acciones">
               <div className="ev-spots__acciones-izquierda">
                 {/* «Ver las 5» no se entendía como volver, y con razón: enseñaba
-                    un número donde hacía falta una dirección. Una flecha y la
-                    palabra, que es lo que la gente busca cuando quiere salir de
-                    un detalle. */}
+                  un número donde hacía falta una dirección. Una flecha y la
+                  palabra, que es lo que la gente busca cuando quiere salir de
+                  un detalle. */}
                 <Button
                   variant="outline"
                   size="sm"
@@ -481,7 +550,7 @@ const Spots = ({
                   Volver
                 </Button>
                 {/* Solo el icono: es una acción secundaria y el texto competía
-                    con el botón que de verdad importa. */}
+                  con el botón que de verdad importa. */}
                 <Button
                   variant="outline"
                   size="sm"
@@ -500,40 +569,8 @@ const Spots = ({
                 Crear evento acá
               </Button>
             </div>
-          </div>
-        )}
-
-        <div className="ev-spots__mandos">
+          )}
           {/*
-            El día. Es un mando como los otros aunque no sea de tres pasos: la
-            estacionalidad entra en la predicción —una feria en diciembre no es
-            la misma que en septiembre— y sin fecha no se puede decir con quién
-            competirías. Sin poner nada se contesta igual, avisando de que la
-            cifra es la de un mes cualquiera.
-          */}
-          <div className="ev-spots__mando">
-            <span className="ev-spots__mando-titulo">¿Qué día?</span>
-            <input
-              type="date"
-              id="ev-spots-fecha"
-              className={`ev-spots__fecha${fecha ? '' : ' ev-spots__fecha--vacia'}`}
-              value={fecha ?? ''}
-              min={new Date().toISOString().slice(0, 10)}
-              onChange={(e) => onFecha?.(e.target.value || null)}
-              aria-label="Día del evento"
-            />
-          </div>
-          <Mando
-            titulo="Público"
-            opciones={ESCALAS}
-            puesta={escala}
-            onElegir={onEscala}
-            obligatorio
-          />
-          <Mando titulo="Franja" opciones={FRANJAS} puesta={franja} onElegir={onFranja} />
-        </div>
-
-        {/*
           Lo que hay que decir, y solo eso.
           ------------------------------------------------------------------
           Antes acá iba con cuántos eventos está alimentado, cuánto se equivoca
@@ -550,22 +587,13 @@ const Spots = ({
           Lo que sí queda son las dos frases que evitan que alguien lea esto como
           una promesa.
         */}
-        {!faltaCategoria && (
           <p className="ev-spots__fuente">
             <strong>Esto no garantiza que la gente asista.</strong> La recomendación se arma con los
             eventos que ya se hicieron y se evaluaron dentro de Eventus: dice dónde ha funcionado
             antes algo parecido a lo tuyo, no lo que va a pasar con lo tuyo.
           </p>
-        )}
-
-        {advertencias
-          .filter((a) => !a.startsWith(String(sinEvidencia)) && !a.startsWith('Elige de qué'))
-          .map((a) => (
-            <p className="ev-spots__ayuda" key={a}>
-              {a}
-            </p>
-          ))}
-      </div>
+        </div>
+      )}
     </>
   )
 }

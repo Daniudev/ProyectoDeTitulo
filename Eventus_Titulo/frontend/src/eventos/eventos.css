@@ -2021,9 +2021,14 @@
   flex-direction: column;
   gap: var(--ev-space-3);
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding: var(--ev-space-3);
+  padding: var(--ev-space-3) var(--ev-space-3) var(--ev-space-5);
   scrollbar-width: none;
+  /* La barra está oculta, así que el borde de abajo se difumina: es lo que
+     avisa de que hay más. Sin esto, en un teléfono la lista entera quedaba
+     debajo de las preguntas y nada decía que estaba ahí. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ev-space-5)), transparent);
 }
 
 .ev-spots__cuerpo::-webkit-scrollbar {
@@ -2047,11 +2052,21 @@
 }
 
 .ev-spots__puntos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   margin-left: auto;
-  font-size: var(--ev-text-lg);
+  font-size: var(--ev-text-base);
   font-weight: var(--ev-weight-semibold);
   font-variant-numeric: tabular-nums;
-  color: var(--ev-brand);
+  line-height: 1.2;
+  color: var(--ev-text);
+}
+
+.ev-spots__puntos-unidad {
+  font-size: var(--ev-text-xs);
+  font-weight: normal;
+  color: var(--ev-text-muted);
 }
 
 .ev-spots__lista {
@@ -2105,86 +2120,21 @@
   gap: var(--ev-space-3);
 }
 
-/* El desglose. Cada término con su peso escrito: sin el peso, las barras
-   parecerían comparables entre sí y no lo son. */
-.ev-spots__desglose {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ev-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ev-spots__desglose li {
-  display: grid;
-  grid-template-columns: 8.5rem 1fr;
-  grid-template-areas: 'titulo barra' 'titulo dice';
-  gap: 2px var(--ev-space-3);
-  align-items: center;
-}
-
-@media (max-width: 520px) {
-  .ev-spots__desglose li {
-    grid-template-columns: 1fr;
-    grid-template-areas: 'titulo' 'barra' 'dice';
-  }
-}
-
-.ev-spots__desglose-titulo {
-  grid-area: titulo;
-  display: flex;
-  align-items: baseline;
-  gap: var(--ev-space-1);
-  font-size: var(--ev-text-xs);
-  font-weight: var(--ev-weight-semibold);
-  color: var(--ev-text);
-}
-
-.ev-spots__desglose-peso {
-  font-weight: normal;
-  color: var(--ev-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.ev-spots__desglose-dice {
-  grid-area: dice;
-  font-size: var(--ev-text-xs);
-  color: var(--ev-text-muted);
-}
-
-.ev-spots__barra {
-  grid-area: barra;
-  display: block;
-  height: 6px;
-  border-radius: var(--ev-radius-pill);
-  background: var(--ev-surface-sunken);
-  overflow: hidden;
-}
-
-.ev-spots__barra-relleno {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ev-brand);
-  transition: width var(--ev-dur) var(--ev-ease);
-}
-
-/* Lo que resta va en el color de aviso y no en el de marca: una barra que
-   descuenta pintada igual que las que suman se lee como si sumara. */
-.ev-spots__barra-relleno--resta {
-  background: var(--ev-warning);
-}
-
+/* La ayuda es texto corrido —lleva <strong> en medio de la frase— y no puede
+   ser flex: cada trozo se volvía una columna y en móvil la cifra quedaba
+   partida en tres. El contrapeso sí lleva icono delante, y ese sí lo es. */
 .ev-spots__contrapeso,
 .ev-spots__ayuda {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ev-space-2);
   margin: 0;
   font-size: var(--ev-text-xs);
   line-height: 1.5;
   color: var(--ev-text-muted);
+}
+
+.ev-spots__contrapeso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
 }
 
 .ev-spots__nada {
@@ -2224,13 +2174,23 @@
   gap: var(--ev-space-2);
 }
 
-/* Los mandos. Tres pasos cada uno, nunca un deslizador. */
+/* Los mandos. Tres pasos cada uno, nunca un deslizador. Van justo debajo de
+   la categoría y sin raya entre medio: son la misma pregunta en cuatro partes. */
 .ev-spots__mandos {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ev-space-3);
-  padding-top: var(--ev-space-3);
-  border-top: 1px solid var(--ev-border);
+}
+
+/* Las preguntas ya contestadas, en una línea, con el día al lado. */
+.ev-spots__resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--ev-space-2) var(--ev-space-3);
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
 }
 
 .ev-spots__mando {
@@ -2247,8 +2207,12 @@
   color: var(--ev-text-muted);
 }
 
+/* Las ocho categorías no caben en una línea del panel: bajan a la siguiente.
+   Sin esto la fila empujaba el cuerpo entero hacia el lado y, al elegir una,
+   el navegador lo desplazaba en horizontal y cortaba todo lo demás. */
 .ev-spots__mando-pasos {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 2px;
   border-radius: var(--ev-radius-sm);
@@ -2274,16 +2238,21 @@
   box-shadow: var(--ev-shadow-sm);
 }
 
-/* Con qué está alimentado. Siempre visible: si hay que buscarlo, no cuenta como
-   haberlo dicho. */
-.ev-spots__fuente {
+/* El pie: fuera del cuerpo que se desplaza, así que siempre está. Lleva el
+   botón que cierra el círculo y la frase que impide leer esto como promesa. */
+.ev-spots__pie {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: var(--ev-space-2);
-  margin: 0;
-  padding-top: var(--ev-space-3);
+  flex: 0 0 auto;
+  padding: var(--ev-space-2) var(--ev-space-3) var(--ev-space-3);
   border-top: 1px solid var(--ev-border);
+}
+
+/* Texto corrido con un <strong> dentro, así que no es flex: la misma trampa
+   que tenía la ayuda. */
+.ev-spots__fuente {
+  margin: 0;
   font-size: var(--ev-text-xs);
   line-height: 1.5;
   color: var(--ev-text-muted);
