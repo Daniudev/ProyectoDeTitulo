@@ -1,35 +1,35 @@
 {
-  "eventos": 1499,
-  "eventos_antes": 1479,
+  "eventos": 1500,
+  "eventos_antes": 1480,
   "eventos_nuevos": 20,
-  "celdas_ocupadas": 54,
+  "celdas_ocupadas": 55,
   "rejilla": {
     "reclasificados": 0.0,
     "sin_zona": 0.0,
-    "zonas": 54
+    "zonas": 55
   },
   "kmeans": {
-    "reclasificados": 0.20554428668018931,
-    "rand_ajustado": 0.7540604734518964,
+    "reclasificados": 0.1459459459459459,
+    "rand_ajustado": 0.7978891628546906,
     "sin_zona": 0.0,
-    "zonas": 54
+    "zonas": 55
   },
   "dbscan": {
-    "sin_zona": 0.03110209601081812,
-    "zonas": 12,
+    "sin_zona": 0.031081081081081083,
+    "zonas": 15,
     "mayor": {
-      "eventos": 268,
-      "ancho_km": 0.48214917614869773,
-      "alto_km": 0.35310704000014814
+      "eventos": 144,
+      "ancho_km": 0.12817681816406548,
+      "alto_km": 0.14905747999995947
     },
     "mas_extenso": {
-      "eventos": 247,
-      "ancho_km": 2.3239014423526823,
-      "alto_km": 1.0579852799996734
+      "eventos": 112,
+      "ancho_km": 0.8437378378221765,
+      "alto_km": 0.333737359999679
     },
-    "de_un_solo_recinto": 9,
+    "de_un_solo_recinto": 12,
     "radio_m": 800,
     "minimo_vecinos": 3
   },
-  "celda_mas_llena": 153
+  "celda_mas_llena": 144
 }
