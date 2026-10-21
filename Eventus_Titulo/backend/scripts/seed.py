@@ -250,27 +250,36 @@ CATEGORIAS = [
     ("Familiar", "Eventos para toda la familia", "people"),
 ]
 
-# Recintos reales de Santiago, con sus coordenadas.
+def _recinto(nombre: str) -> tuple[str, float, float]:
+    """El recinto del catálogo con ese nombre, con su coordenada."""
+    for lugar in (*LUGARES_HISTORICOS, *SUELTOS):
+        if lugar["n"] == nombre:
+            return lugar["n"], lugar["lat"], lugar["lng"]
+    raise KeyError(f"{nombre!r} no está en el catálogo de scripts/generador.py")
+
+
+# Dónde va cada uno de los 12 eventos del perfil mínimo, en el mismo orden que
+# `EVENTOS`.
 #
-# Vienen del generador del prototipo (`prototipo/datos.js`), donde la lista es
-# la pieza sobre la que se siembra la señal espacial que el modelo tiene que
-# recuperar: la música funciona en el eje centro-Ñuñoa y la gastronomía en las
-# plazas de la periferia. En el perfil `minimo` esa señal todavía no se usa —
-# aquí solo hacen falta puntos creíbles y bien repartidos por el mapa— pero se
-# usan los mismos recintos para que `historico` no tenga que mover nada.
+# Sale del catálogo del generador —recintos reales, con la coordenada de
+# OpenStreetMap— y no de una lista propia: dos listas de recintos se
+# desincronizan sin dar ningún error. Y va **elegido evento a evento**, no por
+# posición: antes el recinto se asignaba con el índice y así salía una tocata en
+# una plaza o una carrera en un teatro. Lo que se hace en cada sitio tiene que
+# poder creerse.
 RECINTOS = [
-    ("Parque O'Higgins, Santiago", -33.4649, -70.6612),
-    ("Parque Bustamante, Providencia", -33.4396, -70.6338),
-    ("Plaza Ñuñoa, Ñuñoa", -33.4560, -70.5966),
-    ("Movistar Arena, Santiago", -33.4667, -70.6650),
-    ("Parque Forestal, Santiago", -33.4351, -70.6423),
-    ("Estadio Nacional, Ñuñoa", -33.4644, -70.6103),
-    ("Plaza de Maipú, Maipú", -33.5107, -70.7580),
-    ("Plaza de La Florida, La Florida", -33.5292, -70.5990),
-    ("Plaza de Puente Alto, Puente Alto", -33.6113, -70.5762),
-    ("Teatro Municipal, Santiago", -33.4394, -70.6503),
-    ("Centro Cívico de Peñalolén, Peñalolén", -33.4884, -70.5432),
-    ("Gimnasio de San Miguel, San Miguel", -33.4974, -70.6512),
+    _recinto("Parque Bicentenario de Cerrillos, Cerrillos"),       # festival de verano
+    _recinto("Plaza Mayor de Maipú, Maipú"),                       # feria de cocina
+    _recinto("Parque Padre Hurtado, La Reina"),                    # corrida familiar
+    _recinto("Centro Cultural Gabriela Mistral, Santiago"),        # fotografía
+    _recinto("Teatro Caupolicán, Santiago"),                       # bandas emergentes
+    _recinto("Centro Cultural Estación Mapocho, Santiago"),        # festival del sándwich
+    _recinto("Espacio Riesco, Huechuraba"),                        # encuentro de Python
+    _recinto("Parque Quinta Normal, Santiago"),                    # juegos en familia
+    _recinto("Centro Cultural de San Joaquín, San Joaquín"),       # taller de robótica
+    _recinto("Matucana 100, Estación Central"),                    # teatro independiente
+    _recinto("Gimnasio Municipal San Miguel, San Miguel"),         # básquetbol barrial
+    _recinto("Centro Cultural de Quilicura, Quilicura"),           # rueda de negocios
 ]
 
 # Los 4 usuarios del perfil mínimo: uno por cada estado que el sistema distingue.
@@ -573,19 +582,21 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
     hoy = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
 
     casos = [
-        (EN_REVISION, "Feria de Emprendedoras de Ñuñoa", "Gastronomía", 30, None),
-        (RECHAZADO, "Tocata en la Plaza sin Permiso", "Música", 40,
+        (EN_REVISION, "Feria de Emprendedoras de Maipú", "Gastronomía", 30, None,
+         "Plaza Mayor de Maipú, Maipú"),
+        (RECHAZADO, "Tocata de Bandas sin Permiso", "Música", 40,
          "El documento adjunto es un contrato de arriendo de otro recinto: dice "
-         "Parque Bustamante y el evento está en Plaza Ñuñoa. Adjunta el permiso "
-         "del lugar donde se va a hacer y lo revisamos de nuevo."),
+         "Teatro Oriente y el evento está en el Teatro UC. Adjunta el permiso "
+         "del lugar donde se va a hacer y lo revisamos de nuevo.",
+         "Teatro UC, Ñuñoa"),
     ]
 
     ya_estan = {e.name for e in db.query(Event).all()}
     creados = 0
-    for indice, (estado, nombre, categoria, dias, motivo) in enumerate(casos):
+    for indice, (estado, nombre, categoria, dias, motivo, donde) in enumerate(casos):
         if nombre in ya_estan:
             continue
-        recinto, lat, lng = RECINTOS[(indice + 3) % len(RECINTOS)]
+        recinto, lat, lng = _recinto(donde)
         dia_local = (hoy + timedelta(days=dias)).astimezone(ZONA_LOCAL)
         entregado = utcnow() - timedelta(days=6) if estado == EN_REVISION else None
         evento = Event(
@@ -833,7 +844,7 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
             location=lugar["n"],
             latitude=lugar["lat"],
             longitude=lugar["lng"],
-            max_attendees=azar.uno(AFOROS),
+            max_attendees=azar.uno(lugar.get("aforos") or AFOROS),
             category_id=categoria.id,
             organizer_id=organizador.id,
             # Ver la nota del otro constructor. `i` es el índice dentro del recinto,
@@ -880,8 +891,9 @@ def sembrar_eventos_del_generador(db, categorias, organizadores, azar, futuros: 
             db, lugar, cuantos, categorias, organizadores, azar, hoy, futuros, cupos, ahora)
     for suelto in SUELTOS:
         # La cola larga no tiene afinidad con nada: un sitio donde se hizo algo
-        # una vez no ha demostrado que sirva para eso.
-        lugar = {**suelto, "cats": [1, 2, 3, 4, 5], "afines": [],
+        # una vez no ha demostrado que sirva para eso. Sus categorías sí vienen
+        # del catálogo: lo que se hace en la Vega Central es comida.
+        lugar = {**suelto, "afines": [],
                  "calidad": azar.entre(30, 46) / 10}
         sembrados += _sembrar_en_recinto(
             db, lugar, azar.entre(1, 3), categorias, organizadores, azar, hoy, futuros, cupos, ahora)
@@ -1122,8 +1134,8 @@ def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool, perfiles
 
     **La calidad del recinto por categoría es lo que gobierna cuánta gente se
     interesa**, y ahí está la señal que el modelo tiene que recuperar: un evento
-    de música en el Parque Bustamante (calidad 4,6) recibe mucho más interés que
-    el mismo evento en el Gimnasio de San Miguel (calidad 2,4).
+    de música en el Teatro Oriente (calidad 4,6) recibe mucho más interés que
+    el mismo evento en el Gimnasio Municipal San Miguel (calidad 2,4).
 
     ------------------------------------------------------------------
     Las fechas de las interacciones no son «ahora», y eso es lo crítico
