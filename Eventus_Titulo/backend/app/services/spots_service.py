@@ -255,6 +255,11 @@ def _nota(acumulador) -> float:
     return acumulador[2] / acumulador[3]
 
 
+def _coma(nota: float) -> str:
+    """Una nota como se escribe en Chile: «3,0», no «3.0». Va en frases para leer."""
+    return f"{nota:.1f}".replace(".", ",")
+
+
 def _aforo_de_la_zona(acumulador) -> float:
     """El aforo medio de lo que ya se hizo ahí. Cero = nadie lo declaró."""
     if not acumulador or acumulador[5] == 0:
@@ -819,7 +824,7 @@ def _porque(fila, paquete, estado) -> list[str]:
         f"{int(fila['antecedentes'])} eventos anteriores acá",
     ]
     if fila["nota"]:
-        razones.append(f"nota media de {fila['nota']:.1f} en los que se reseñaron")
+        razones.append(f"nota media de {_coma(fila['nota'])} en los que se reseñaron")
         # El aviso que evita una recomendación que suena mejor de lo que es.
         #
         # Pasa de verdad y está medido: para una feria de comida, el centro sale
@@ -834,7 +839,7 @@ def _porque(fila, paquete, estado) -> list[str]:
         # derecho a elegir cuál quiere.
         if fila["nota"] < NOTA_QUE_PREOCUPA:
             razones.append(
-                f"ojo: de los que fueron, la valoración es baja ({fila['nota']:.1f} de 5). "
+                f"ojo: de los que fueron, la valoración es baja ({_coma(fila['nota'])} de 5). "
                 "Acá llega más gente, no necesariamente lo pasa mejor"
             )
     if fila["competencia"]:
