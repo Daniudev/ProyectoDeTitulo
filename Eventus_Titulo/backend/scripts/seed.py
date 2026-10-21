@@ -207,6 +207,101 @@ RESENAS_MIXTAS = [
     "Espacio cómodo, aunque empezó tarde.",
 ]
 
+# Y las propias de cada categoría, con el mismo léxico.
+#
+# Con solo las de arriba, una feria de comida y un concierto decían lo mismo
+# —«el sonido excelente»— y «lo que dijo la gente» no distinguía un sitio de
+# otro. Cada categoría tiene sus quejas típicas: en una feria es la fila para
+# comer y dónde sentarse, en un partido la inscripción y las graderías, en una
+# sala si se escuchaba desde atrás. Se suman a las generales, no las reemplazan.
+RESENAS_POR_CATEGORIA = {
+    "Gastronomía": {
+        "positivas": [
+            "Los puestos bien organizados y la fila para comer avanzaba rápida.",
+            "Harto espacio para sentarse a comer, muy cómodo.",
+            "Buena señalética, encontré todos los puestos al tiro.",
+            "Abrió puntual y la entrada fue rápida.",
+        ],
+        "negativas": [
+            "La fila para comer demasiado larga, más de media hora.",
+            "Muy apretado entre los puestos, no había dónde sentarse.",
+            "Faltó señalización, no sabía dónde estaba cada puesto.",
+            "Abrió tarde y la mitad de los puestos no estaban listos.",
+        ],
+        "mixtas": [
+            "La comida buena, pero la fila para pagar larga.",
+            "Bien organizado aunque muy apretado al almuerzo.",
+        ],
+    },
+    "Música": {
+        "positivas": [
+            "El sonido excelente, se escuchaba bien desde todas partes.",
+            "Empezó a la hora y la entrada fue rápida.",
+            "Muy bien organizado el acceso, sin empujones.",
+            "Buena acústica y harto espacio en cancha.",
+        ],
+        "negativas": [
+            "El sonido bajo, desde atrás no se escuchaba nada.",
+            "La banda salió con retraso de una hora.",
+            "Demasiado lleno, muy apretado adelante.",
+            "La fila de la entrada larga y mal organizada.",
+        ],
+        "mixtas": [
+            "Buen sonido, aunque empezó tarde.",
+            "Bien organizado, pero el acceso demasiado lento.",
+        ],
+    },
+    "Deportes": {
+        "positivas": [
+            "La inscripción fue rápida y todo muy bien organizado.",
+            "Partió puntual y la ruta bien señalizada.",
+            "Harto espacio en las graderías, cómodo para ver.",
+        ],
+        "negativas": [
+            "Mala organización en la inscripción, nadie sabía nada.",
+            "Faltó señalización en la ruta, no sabía para dónde ir.",
+            "Partió tarde y con poca información.",
+            "La entrada al recinto lenta, fila larga.",
+        ],
+        "mixtas": [
+            "Bien organizado, aunque la fila de inscripción larga.",
+            "Buen ambiente, pero faltó señalización en la ruta.",
+        ],
+    },
+    "Arte y Cultura": {
+        "positivas": [
+            "La sala cómoda y se escuchaba bien desde atrás.",
+            "Empezó puntual, muy bien organizada la función.",
+            "Buena señalética dentro del centro cultural.",
+        ],
+        "negativas": [
+            "No se escuchaba bien desde las últimas butacas.",
+            "Empezó tarde y no se avisó nada.",
+            "Faltó indicación para llegar a la sala.",
+        ],
+        "mixtas": [
+            "La muestra buena, aunque el espacio apretado.",
+            "Bien organizado, pero el acceso demasiado lento.",
+        ],
+    },
+    "Tecnología": {
+        "positivas": [
+            "Las charlas a la hora y muy bien organizadas.",
+            "La inscripción rápida y el espacio cómodo para trabajar.",
+            "El audio de las charlas claro, se escuchaba bien.",
+        ],
+        "negativas": [
+            "Las charlas con retraso, el programa no se cumplió.",
+            "Mal audio, no se escuchaba a los expositores.",
+            "Muy apretado, faltó espacio para tanta gente.",
+        ],
+        "mixtas": [
+            "Buenas charlas, aunque empezaron tarde.",
+            "Bien organizado, pero el espacio apretado.",
+        ],
+    },
+}
+
 
 def rut_con_digito_verificador(cuerpo: int) -> str:
     """
@@ -994,9 +1089,9 @@ def _quienes_se_interesan(asistentes, perfiles, category_id, cuantos, azar):
     return puntuados[:cuantos]
 
 
-def _texto_de_resena(nota: int, azar) -> str | None:
+def _texto_de_resena(nota: int, azar, categoria: str | None = None) -> str | None:
     """
-    La frase de una reseña, coherente con su nota.
+    La frase de una reseña, coherente con su nota y con lo que era el evento.
 
     Una reseña de 5 estrellas que dice «faltó señalización» es ruido, no matiz: el
     extractor contaría una queja donde la persona estaba contenta, y el bloque de
@@ -1006,14 +1101,19 @@ def _texto_de_resena(nota: int, azar) -> str | None:
     la fila larga» es exactamente una experiencia de tres estrellas, y además es el
     caso que ejercita los marcadores de contraste del extractor — sin ninguna, esa
     parte del código no se probaría nunca.
+
+    Un 70 % lleva texto. Era el 55 %, y al cortar por zona **y** categoría quedaban
+    tan pocas que «lo que dijo la gente» casi nunca llegaba al mínimo de cinco
+    para resumir. Sigue habiendo reseñas mudas, que es lo que pasa de verdad.
     """
-    if azar.siguiente() > 0.55:
+    if azar.siguiente() > 0.70:
         return None
+    propias = RESENAS_POR_CATEGORIA.get(categoria, {})
     if nota >= 4:
-        return azar.uno(RESENAS_POSITIVAS)
+        return azar.uno(RESENAS_POSITIVAS + propias.get("positivas", []))
     if nota <= 2:
-        return azar.uno(RESENAS_NEGATIVAS)
-    return azar.uno(RESENAS_MIXTAS)
+        return azar.uno(RESENAS_NEGATIVAS + propias.get("negativas", []))
+    return azar.uno(RESENAS_MIXTAS + propias.get("mixtas", []))
 
 
 def sembrar_comentarios(db, sembrados, asistentes, azar) -> int:
@@ -1172,6 +1272,7 @@ def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool, perfiles
         return min(publicado + desfase, ahora)
 
     n_likes = n_guardados = n_rsvp = n_resenas = 0
+    nombre_de_categoria = {c.id: c.name for c in db.query(Category).all()}
     for ev, calidad, publicado in sembrados:
         # La calidad (1 a 5) se traduce a fuerza del interés (0 a 1) sobre el
         # rango completo de la escala, y **no restando el suelo de 1,8**.
@@ -1211,13 +1312,14 @@ def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool, perfiles
                 puntos = max(1, min(5, nota))
                 db.add(Review(user_id=a.id, event_id=ev.id,
                               rating=puntos,
-                              # ~55% con texto. El resto se quedan en estrellas, y
+                              # ~70% con texto. El resto se quedan en estrellas, y
                               # no es pereza del generador: la propia pantalla dice
                               # que «el texto ayuda a que la reseña sirva de algo,
                               # pero no es obligatorio», así que una base donde
                               # todas lo tienen no se parece a la realidad — y de
                               # paso nunca se probaría el caso de la reseña muda.
-                              texto=_texto_de_resena(puntos, azar),
+                              texto=_texto_de_resena(
+                                  puntos, azar, nombre_de_categoria.get(ev.category_id)),
                               created_at=min(as_aware(ev.date) + timedelta(days=azar.entre(1, 14)), ahora)))
                 n_resenas += 1
     db.commit()
