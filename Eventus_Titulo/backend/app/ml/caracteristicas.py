@@ -201,7 +201,7 @@ class Historia:
         Por qué hizo falta, y se descubrió en pantalla
         ------------------------------------------------------------------
         Sin esta columna, el recomendador contestaba **«haz tu feria de comida
-        para 200 personas en el Movistar Arena»**, con una nota de 2,8 de fondo,
+        para 200 personas en el Santander Arena»**, con una nota de 2,8 de fondo,
         por encima de la Plaza de Maipú que tiene 4,5. No era un error de código:
         el modelo recibía el aforo del evento que se está planeando, pero no
         tenía forma de saber que el promedio alto de esa celda venía de eventos

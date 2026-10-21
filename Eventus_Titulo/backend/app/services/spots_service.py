@@ -272,7 +272,7 @@ def _ancla(antecedentes: list[Antecedente], celda: str) -> dict:
     Dónde se planta el candidato: en el recinto con más eventos de la celda.
 
     En el centro geométrico solo si no hay ninguno recurrente. Es lo que hace que
-    la recomendación tenga nombre: «Movistar Arena» se puede buscar en el mapa y
+    la recomendación tenga nombre: «Santander Arena» se puede buscar en el mapa y
     se puede vender; «celda 47» es una coordenada, no una recomendación.
     """
     dentro = [a for a in antecedentes if a.celda == celda]
@@ -375,7 +375,7 @@ def recomendar(
     # recomendación sirva
     # ------------------------------------------------------------------
     # Sin filtrar, el recomendador contestaba **«haz tu feria de comida para 200
-    # personas en el Movistar Arena»** —nota 2,8— por encima de la Plaza de Maipú
+    # personas en el Santander Arena»** —nota 2,8— por encima de la Plaza de Maipú
     # —nota 4,5—. El promedio de esa celda era alto porque ahí se hacen conciertos
     # de tres mil personas, y comparar eso con una feria de barrio no compara
     # nada.

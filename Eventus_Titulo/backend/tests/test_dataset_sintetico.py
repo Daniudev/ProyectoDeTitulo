@@ -82,7 +82,7 @@ def test_el_confusor_pone_al_centro_arriba_sin_que_el_centro_sea_mejor(dataset):
     sus recintos son malos: la afinidad de la gastronomía está sembrada en las
     plazas de la periferia y en ninguna otra parte.
 
-    Así que un baseline que promedia por celda recomienda el Movistar Arena o el
+    Así que un baseline que promedia por celda recomienda el Santander Arena o el
     Parque O'Higgins para una feria de comida, y el catálogo dice Maipú.
     """
     eventos, _ = dataset

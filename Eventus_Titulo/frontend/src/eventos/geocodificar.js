@@ -72,7 +72,7 @@ const RAIZ = 'https://nominatim.openstreetmap.org/search'
  * El nombre corto de un resultado.
  *
  * `display_name` de Nominatim es la dirección completa con país y código postal
- * —«Movistar Arena, 1000, Avenida Beaucheff, Santiago, Provincia de Santiago,
+ * —«Santander Arena, 1000, Avenida Beaucheff, Santiago, Provincia de Santiago,
  * Región Metropolitana de Santiago, 8320000, Chile»— y eso no es un nombre de
  * lugar: es un párrafo. La unidad de Eventus es el recinto, así que se prefiere
  * su nombre propio y, si no lo tiene, calle + comuna.

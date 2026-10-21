@@ -48,7 +48,7 @@ export const FRANJAS = [
  * para cinco mil.
  *
  * No es cosmético. Sin este filtro el recomendador contestaba «haz tu feria de
- * comida para 200 personas en el Movistar Arena», porque el promedio de esa zona
+ * comida para 200 personas en el Santander Arena», porque el promedio de esa zona
  * es alto gracias a conciertos de tres mil.
  */
 export const ESCALAS = [

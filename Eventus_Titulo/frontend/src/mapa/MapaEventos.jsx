@@ -840,7 +840,7 @@ const MapaEventos = ({
             anchor="bottom"
             /*
              * Por encima de los marcadores de evento, y hace falta: al elegir un
-             * lugar que ya tiene eventos —el Movistar Arena tiene siete— el pin
+             * lugar que ya tiene eventos —el Santander Arena tiene siete— el pin
              * propuesto cae **exactamente** bajo su pila y solo se veía el borde
              * punteado asomando por detrás. MapLibre coloca cada marcador como
              * hermano absoluto, así que un `z-index` en el hijo no reordena nada:
