@@ -24,7 +24,7 @@ from app.models import (  # Importar para que SQLAlchemy lo reconozca
 from app.routes import (
     users, categories, events, comments, likes, saved_events, support_tickets,
     attendance as rutas_attendance, reviews as rutas_reviews,
-    analytics as rutas_analytics,
+    analytics as rutas_analytics, search as rutas_search,
 )
 
 
@@ -93,6 +93,7 @@ app.include_router(support_tickets.router)
 app.include_router(rutas_attendance.router)
 app.include_router(rutas_reviews.router)
 app.include_router(rutas_analytics.router)
+app.include_router(rutas_search.router)
 
 
 # Endpoint de prueba - Tu primer endpoint! 🎉
