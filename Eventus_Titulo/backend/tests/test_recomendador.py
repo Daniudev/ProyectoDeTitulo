@@ -21,6 +21,7 @@ from app.models import (  # noqa: F401  (para que SQLAlchemy resuelva las relaci
 )
 from app.models.category import Category
 from app.services import spots_service
+from scripts.generador import LUGARES_HISTORICOS
 
 
 @pytest.fixture()
@@ -126,7 +127,7 @@ def test_para_un_evento_pequeno_no_recomienda_un_estadio(db):
 
     Este test existe por un fallo que se vio en pantalla: sin filtrar la historia
     por tramo de público, el recomendador contestaba **«haz tu feria de comida
-    para 200 personas en el Movistar Arena»**. El promedio de esa celda es alto
+    para 200 personas en el Santander Arena»**. El promedio de esa celda es alto
     porque ahí se hacen conciertos de tres mil personas, y comparar eso con una
     feria de barrio no compara nada.
 
@@ -139,9 +140,18 @@ def test_para_un_evento_pequeno_no_recomienda_un_estadio(db):
     chica = spots_service.recomendar(db, category_id=gastronomia, escala="pequeno", limite=5)
     nombres = [c["ancla"]["nombre"] for c in chica["candidatos"]]
 
+    # Los recintos de miles de personas, según el aforo que declara el catálogo y
+    # no según el nombre: buscar «Arena» o «Estadio» se rompe en cuanto un
+    # recinto real se llama distinto de lo que es, y el Caupolicán es un teatro
+    # de cuatro mil personas.
+    de_miles = {
+        l["n"] for l in LUGARES_HISTORICOS
+        if min(a for a in l["aforos"] if a is not None) >= 1500
+    }
+    assert de_miles, "el catálogo no tiene ningún recinto grande: el test no comprueba nada"
     assert nombres, "no hay candidatos para un evento pequeño"
-    assert not any("Arena" in n or "Estadio" in n for n in nombres), (
-        f"para un evento pequeño recomendó {nombres}: son recintos de miles de personas"
+    assert not de_miles & set(nombres), (
+        f"para un evento pequeño recomendó {nombres}: {de_miles & set(nombres)} son de miles de personas"
     )
 
 

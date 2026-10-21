@@ -52,7 +52,7 @@ Las trampas sembradas a propósito
    los recintos del centro son más grandes. Así que el centro sale mejor en
    bruto **para todo**, incluida la gastronomía — que es la única categoría cuya
    afinidad está sembrada íntegramente fuera del centro. Un baseline que
-   promedia por celda acaba recomendando el Movistar Arena para una feria de
+   promedia por celda acaba recomendando el Santander Arena para una feria de
    comida.
 
    **Medido, y no salió como estaba escrito.** La versión original de esta nota
@@ -179,15 +179,27 @@ def _comuna(nombre_del_lugar: str) -> str:
 # de Maipú, y la trampa no llegaba a formarse.
 #
 # Por qué no es un truco para forzar el resultado: en Santiago el centro está
-# lleno de ferias de comida —Lastarria, el Parque Forestal, Bustamante— y que
+# lleno de ferias de comida —la Estación Mapocho las tiene todo el año— y que
 # los recintos del centro no hicieran gastronomía era la simplificación del
 # prototipo, no la realidad. Lo que el dataset necesita y la ciudad tiene
 # coinciden aquí; cuando no coincidan, manda la ciudad.
 #
+# Y por eso **solo a los recintos que hacen ferias** (`ferias` en el catálogo):
+# la Estación Mapocho y el GAM. Hasta el 21 de octubre se añadía a todos los del
+# centro, y con parques genéricos pasaba; con recintos reales habría puesto
+# ferias de comida en el Teatro Oriente. Tampoco al Estadio Nacional, por
+# decisión de Daniel: «un estadio no tiene sentido que tenga eventos de
+# gastronomía».
+#
+# Son dos recintos en vez de seis, así que cada uno recibe más (10) y el GAM
+# hace 20 eventos al año. Con menos, el centro se quedaba en 16 ferias de comida
+# en el último trimestre y `test_el_ultimo_trimestre_no_se_parece_al_resto` pide
+# 20 para que el cambio de régimen le pase a alguien. Queda justo en el borde.
+#
 # Y lo que **no** cambia: la afinidad. El centro sigue siendo malo para la
 # gastronomía (`AJENO` se le aplica igual), y por eso la respuesta correcta
 # sigue siendo Maipú. Lo único que se añade es la oportunidad de equivocarse.
-GASTRONOMIA_EN_EL_CENTRO = 3
+GASTRONOMIA_EN_EL_CENTRO = 10
 
 # Y el catálogo del seed no se toca. Este ajuste vive aquí porque es del
 # dataset de ML: `scripts/generador.py` siembra la base de la aplicación y su
@@ -213,32 +225,23 @@ def aforo_tipico(lugar: dict, azar: Azar) -> int | None:
     el Estadio. Se midió y la diferencia entre centro y periferia se volvió
     negativa, o sea que no había nada que confundir.
 
-    Que un parque del centro reciba más gente que una plaza de La Florida no es
-    un artificio: el Parque O'Higgins recibe a toda la ciudad y la Plaza de
-    Puente Alto recibe a Puente Alto.
+    Que un recinto del centro reciba más gente que una feria de La Florida no es
+    un artificio: el Caupolicán recibe a toda la ciudad y la plaza de Puente
+    Alto recibe a Puente Alto.
 
     `None` es aforo ilimitado y tiene que existir: es lo que declara una plaza
     abierta, y son alrededor del 15 % de los casos.
     """
-    nombre = lugar["n"]
-    if "Arena" in nombre or "Estadio" in nombre:
-        return azar.uno([1500, 3000, 3000])
-    if "Teatro" in nombre:
-        return azar.uno([150, 400, 400])
-    if "Gimnasio" in nombre or "Centro Cívico" in nombre:
-        return azar.uno([400, 800])
-    if "Parque" in nombre or "Plaza" in nombre:
-        if es_del_centro(lugar):
-            # Los parques del centro reciben a la ciudad entera.
-            return azar.uno([300, None, 800, 800, 1500, 1500, 3000])
-        # Y las plazas de barrio, a su barrio. Los dos primeros valores entraron
-        # después de mirar la pantalla: sin ellos el dataset tenía 16 eventos de
-        # menos de 300 personas en 1.499, y al preguntarle al recomendador por
-        # una feria de barrio no había con qué contestarle. Era irreal además de
-        # incómodo — una fiesta de la junta de vecinos en la plaza es el evento
-        # más común que hay.
-        return azar.uno([150, 300, 300, None, 400, 400, 800])
-    return azar.uno([None, 80, 150, 300, 400, 800])
+    # Cada recinto declara su bolsa en el catálogo. Antes se adivinaba por el
+    # nombre —«Arena», «Teatro», «Parque»— y con nombres reales no aguanta: el
+    # Caupolicán es un teatro de cuatro mil personas y la Estación Mapocho no se
+    # llama parque aunque reciba ferias de la ciudad entera.
+    return azar.uno(lugar.get("aforos") or AFORO_DE_UNA_SEDE_VECINAL)
+
+
+# Lo que cabe en una sede de junta de vecinos, que es lo que son los puntos sin
+# recinto de la cola larga.
+AFORO_DE_UNA_SEDE_VECINAL = [80, 150, 150, 300]
 
 
 # Cuánto multiplica el aforo la probabilidad de que alguien se entere.
@@ -249,7 +252,7 @@ def aforo_tipico(lugar: dict, azar: Azar) -> int | None:
 # es justo lo que el centro **no** hace bien.
 #
 # Un baseline que promedia por celda no tiene forma de deshacer eso y va a
-# recomendar el Movistar Arena para una feria de comida. Un modelo que recibe el
+# recomendar el Santander Arena para una feria de comida. Un modelo que recibe el
 # aforo como columna sí puede, y ahí está la diferencia que se mide.
 #
 # Hubo un intento de acotarlo —de 0,85 a 1,29— porque «el Arena arriba» parecía
@@ -468,6 +471,10 @@ class EventoGenerado:
 #: inventar una geografía nueva.
 CUANTOS_PUNTOS_SUELTOS = 10
 
+# Talleres, una once comunitaria, una tocata o un campeonato de barrio. No un
+# hackatón.
+CATEGORIAS_DE_UNA_SEDE_VECINAL = [3, 4, 2, 1]
+
 
 def _puntos_sin_recinto(azar: Azar, cuantos: int) -> list[dict]:
     """Sitios de una sola vez, repartidos por la región y sin nombre propio."""
@@ -512,7 +519,7 @@ def _catalogo_para_el_dataset(config: Configuracion, azar: Azar) -> list[dict]:
         pobre = lugar["por_ano"] <= UMBRAL_DE_SOPORTE_POBRE
         cuantos = lugar["por_ano"] * anios * (1.0 if pobre else factor)
         cats = list(lugar["cats"])
-        if es_del_centro(lugar) and 4 not in lugar["afines"]:
+        if es_del_centro(lugar) and lugar.get("ferias") and 4 not in lugar["afines"]:
             cats += [4] * GASTRONOMIA_EN_EL_CENTRO
         catalogo.append(
             {**lugar, "cats": cats, "cuantos": max(1, round(cuantos)), "recurrente": True}
@@ -522,8 +529,10 @@ def _catalogo_para_el_dataset(config: Configuracion, azar: Azar) -> list[dict]:
             {
                 **lugar,
                 # La cola larga no tiene afinidad con nada: un sitio donde se
-                # hizo algo una vez no ha demostrado que sirva para eso.
-                "cats": [1, 2, 3, 4, 5],
+                # hizo algo una vez no ha demostrado que sirva para eso. Pero sí
+                # tiene lo que se hace ahí; la sede vecinal, lo de una junta de
+                # vecinos.
+                "cats": lugar.get("cats", CATEGORIAS_DE_UNA_SEDE_VECINAL),
                 "afines": [],
                 "calidad": 3.8,
                 "cuantos": 2,

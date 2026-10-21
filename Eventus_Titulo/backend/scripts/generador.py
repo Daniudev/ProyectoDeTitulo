@@ -12,7 +12,7 @@ La afirmación que el recomendador tiene que ser capaz de descubrir por su cuent
 sin que nadie se la diga, es esta:
 
     la música funciona en el eje centro-Ñuñoa
-    la gastronomía funciona en las plazas de la periferia
+    la gastronomía funciona en las ferias de la periferia
 
 Está sembrada en `LUGARES_HISTORICOS` a través de dos campos: `afines`, que dice
 para qué categorías es bueno cada recinto, y `calidad`, que es la nota media que
@@ -141,59 +141,94 @@ CATEGORIA_DEL_PROTOTIPO = {
 # ---------------------------------------------------------------------------
 # Recintos
 # ---------------------------------------------------------------------------
+#
+# Recintos que existen, con la coordenada de OpenStreetMap (comprobadas una a
+# una el 21 de octubre de 2026). Hasta entonces el catálogo era el del
+# prototipo, con parques y plazas genéricos, y no se creía: un concierto en la
+# Plaza Ñuñoa o una feria de comida en el Parque Bustamante. El criterio, de
+# Daniel: «las direcciones deben ser reales, de locales o lugares municipales o
+# privados. No plazas, a menos que sea para ferias». Por eso las plazas
+# que quedan solo hacen ferias.
+#
+# **Los nombres son reales; las afinidades y las notas las sembramos nosotros.**
+# Que el Teatro Caupolicán sea bueno para la música es la señal que el modelo
+# tiene que recuperar, no un dato sobre el Caupolicán. Un recinto real no vuelve
+# verdadera una preferencia inventada, y eso va dicho en el informe.
+#
+# Al cambiarlos se conservó lo que hace funcionar el dataset: **la comuna** de
+# cada uno —el centro es Santiago, Providencia y Ñuñoa, y ahí vive el confusor—
+# y **su papel**, con las mismas `afines`, `por_ano` y `calidad`.
+#
+# Los campos:
+#   `cats`    bolsa **con repetición** de la que sale la categoría de cada evento;
+#             repetir un id es subirle el peso. Va con lo que de verdad se hace
+#             ahí: un teatro no hace ferias de comida y una plaza no hace charlas
+#             de tecnología.
+#   `afines`  para qué categorías es bueno de verdad. Latente.
+#   `por_ano` cuántos eventos hace al año.
+#   `calidad` la nota media que tendrán sus reseñas. Latente.
+#   `aforos`  bolsa de aforos. `None` es sin límite, lo que declara una feria al
+#             aire libre. Antes el aforo se adivinaba por el nombre —«Teatro»,
+#             «Parque»— y con nombres reales eso no aguanta: el Caupolicán es un
+#             teatro de cuatro mil personas.
+#   `ferias`  si hace ferias de comida aunque la gastronomía no sea lo suyo. Lo
+#             usa el dataset de ML para el confusor, ver `GASTRONOMIA_EN_EL_CENTRO`.
+_AFORO_ARENA = [1500, 3000, 3000]
+_AFORO_FERIA_DE_BARRIO = [150, 300, 300, None, 400, 400, 800]
+_AFORO_SALA_CHICA = [150, 400, 400]
 
-# `cats` es una bolsa **con repetición**: la categoría de cada evento se saca de
-# ahí, así que repetir un id es subirle el peso. `afines` dice para qué categorías
-# el recinto es bueno de verdad. `por_ano` es cuántos eventos hace al año.
-# `calidad` es la nota media que tendrán sus reseñas.
 LUGARES_HISTORICOS = [
     # Eje centro-Ñuñoa: aquí la música funciona. Señal sembrada.
-    {"n": "Parque O'Higgins, Santiago",        "lat": -33.4649, "lng": -70.6612, "cats": [1, 1, 1, 1, 3, 4], "afines": [1],    "por_ano": 27, "calidad": 4.5},
-    {"n": "Parque Bustamante, Providencia",    "lat": -33.4396, "lng": -70.6338, "cats": [1, 1, 1, 3],       "afines": [1],    "por_ano": 24, "calidad": 4.6},
-    {"n": "Plaza Ñuñoa, Ñuñoa",                "lat": -33.4560, "lng": -70.5966, "cats": [1, 1, 1, 3, 6],    "afines": [1],    "por_ano": 22, "calidad": 4.4},
-    {"n": "Movistar Arena, Santiago",          "lat": -33.4667, "lng": -70.6650, "cats": [1, 1, 1, 2, 5],    "afines": [1],    "por_ano": 20, "calidad": 4.3},
-    {"n": "Parque Forestal, Santiago",         "lat": -33.4351, "lng": -70.6423, "cats": [1, 1, 3, 3],       "afines": [1, 3], "por_ano": 18, "calidad": 4.3},
-    {"n": "Estadio Nacional, Ñuñoa",           "lat": -33.4644, "lng": -70.6103, "cats": [2, 2, 2, 1],       "afines": [2],    "por_ano": 16, "calidad": 4.2},
+    {"n": "Teatro Caupolicán, Santiago",                 "lat": -33.4562, "lng": -70.6492, "cats": [1, 1, 1, 1, 3],    "afines": [1],    "por_ano": 27, "calidad": 4.5, "aforos": [800, 1500, 1500, 3000, 3000]},
+    {"n": "Teatro Oriente, Providencia",                 "lat": -33.4226, "lng": -70.6130, "cats": [1, 1, 1, 3],       "afines": [1],    "por_ano": 24, "calidad": 4.6, "aforos": [400, 800, 800, 1500]},
+    {"n": "Teatro UC, Ñuñoa",                            "lat": -33.4548, "lng": -70.5944, "cats": [1, 1, 1, 3, 6],    "afines": [1],    "por_ano": 22, "calidad": 4.4, "aforos": [300, 400, 800, 800]},
+    {"n": "Santander Arena, Santiago",                    "lat": -33.4627, "lng": -70.6619, "cats": [1, 1, 1, 2, 5],    "afines": [1],    "por_ano": 20, "calidad": 4.3, "aforos": _AFORO_ARENA},
+    {"n": "Centro Cultural Estación Mapocho, Santiago",  "lat": -33.4322, "lng": -70.6546, "cats": [1, 1, 3, 3],       "afines": [1, 3], "por_ano": 18, "calidad": 4.3, "aforos": [300, None, 800, 1500, 1500, 3000], "ferias": True},
+    {"n": "Estadio Nacional, Ñuñoa",                     "lat": -33.4644, "lng": -70.6106, "cats": [2, 2, 2, 1],       "afines": [2],    "por_ano": 16, "calidad": 4.2, "aforos": _AFORO_ARENA},
+    {"n": "Centro Cultural Gabriela Mistral, Santiago",  "lat": -33.4393, "lng": -70.6399, "cats": [3, 3, 1, 6],       "afines": [3],    "por_ano": 20, "calidad": 4.4, "aforos": [150, 400, 400, 800, None], "ferias": True},
 
-    # Plazas de la periferia: aquí funciona la gastronomía. La otra señal.
-    {"n": "Plaza de Maipú, Maipú",             "lat": -33.5107, "lng": -70.7580, "cats": [4, 4, 4, 4, 3],    "afines": [4],    "por_ano": 23, "calidad": 4.5},
-    {"n": "Plaza de La Florida, La Florida",   "lat": -33.5292, "lng": -70.5990, "cats": [4, 4, 4, 2],       "afines": [4],    "por_ano": 21, "calidad": 4.4},
-    {"n": "Plaza de Puente Alto, Puente Alto", "lat": -33.6113, "lng": -70.5762, "cats": [4, 4, 4, 1],       "afines": [4],    "por_ano": 19, "calidad": 4.3},
-    {"n": "Plaza de San Bernardo, San Bernardo","lat": -33.5923,"lng": -70.7003, "cats": [4, 4, 4, 2],       "afines": [4],    "por_ano": 15, "calidad": 4.2},
+    # Gastronomía de la periferia: tres ferias en plaza y un restaurante de comida
+    # chilena con peñas. Aquí funciona la gastronomía. La otra señal.
+    {"n": "Plaza Mayor de Maipú, Maipú",                 "lat": -33.5098, "lng": -70.7564, "cats": [4, 4, 4, 4, 3],    "afines": [4],    "por_ano": 23, "calidad": 4.5, "aforos": _AFORO_FERIA_DE_BARRIO},
+    {"n": "Chilenazo, La Florida",                       "lat": -33.5367, "lng": -70.5931, "cats": [4, 4, 4, 1],       "afines": [4],    "por_ano": 21, "calidad": 4.4, "aforos": [80, 150, 150, 300, 400]},
+    {"n": "Plaza Manuel Rodríguez, Puente Alto",         "lat": -33.6095, "lng": -70.5755, "cats": [4, 4, 4, 1],       "afines": [4],    "por_ano": 19, "calidad": 4.3, "aforos": _AFORO_FERIA_DE_BARRIO},
+    {"n": "Plaza de Armas de San Bernardo, San Bernardo","lat": -33.5923, "lng": -70.7045, "cats": [4, 4, 4, 3],       "afines": [4],    "por_ano": 15, "calidad": 4.2, "aforos": _AFORO_FERIA_DE_BARRIO},
 
     # Soporte pobre a propósito: cuatro eventos al año entre los dos. Es el caso
     # que hace falta para poder enseñar «no hay historia suficiente aquí».
-    {"n": "Teatro Municipal, Santiago",        "lat": -33.4394, "lng": -70.6503, "cats": [6],                "afines": [6],    "por_ano": 3,  "calidad": 4.6},
-    {"n": "Teatro Municipal de Macul, Macul",  "lat": -33.4893, "lng": -70.5978, "cats": [6],                "afines": [6],    "por_ano": 1,  "calidad": 4.0},
+    {"n": "Teatro Municipal de Santiago, Santiago",      "lat": -33.4412, "lng": -70.6476, "cats": [6],                "afines": [6],    "por_ano": 3,  "calidad": 4.6, "aforos": _AFORO_SALA_CHICA},
+    {"n": "Teatro Gimnasio Municipal de Macul, Macul",   "lat": -33.4846, "lng": -70.5977, "cats": [6],                "afines": [6],    "por_ano": 1,  "calidad": 4.0, "aforos": _AFORO_SALA_CHICA},
 
     # Zonas fallidas: mucha actividad y malas reseñas. Aquí no hay nada afín, y
     # son la razón de que el recomendador no pueda limitarse a premiar densidad.
-    {"n": "Parque Empresarial de Quilicura, Quilicura", "lat": -33.3671, "lng": -70.7288, "cats": [5, 5, 1, 2], "afines": [], "por_ano": 17, "calidad": 2.3},
-    {"n": "Gimnasio de San Miguel, San Miguel",        "lat": -33.4974, "lng": -70.6512, "cats": [1, 2, 2],    "afines": [], "por_ano": 14, "calidad": 2.4},
-    {"n": "Centro Cívico de Peñalolén, Peñalolén",     "lat": -33.4884, "lng": -70.5432, "cats": [3, 3, 4],    "afines": [], "por_ano": 13, "calidad": 2.6},
+    {"n": "Centro Cultural de Quilicura, Quilicura",     "lat": -33.3665, "lng": -70.7310, "cats": [5, 5, 1, 3],       "afines": [],     "por_ano": 17, "calidad": 2.3, "aforos": [80, 150, 150, 300, 400]},
+    {"n": "Gimnasio Municipal San Miguel, San Miguel",   "lat": -33.4897, "lng": -70.6604, "cats": [1, 2, 2],          "afines": [],     "por_ano": 14, "calidad": 2.4, "aforos": [400, 800]},
+    {"n": "Centro Cultural Chimkowe, Peñalolén",         "lat": -33.4771, "lng": -70.5412, "cats": [3, 3, 4],          "afines": [],     "por_ano": 13, "calidad": 2.6, "aforos": [400, 800]},
 ]
 
 # La cola larga: sitios donde se hizo algo una vez y no volvió a pasar.
 #
 # Sin ella, cada celda de la rejilla tendría un recinto recurrente y el caso «no
 # hay ningún sitio con nombre por aquí» no aparecería nunca. No tienen afinidad
-# con nada: un sitio donde se hizo algo una vez no ha demostrado que sirva.
+# con nada —un sitio donde se hizo algo una vez no ha demostrado que sirva—, pero
+# sí tienen **lo que se hace ahí**: antes cualquiera podía recibir cualquier
+# categoría, y así salía un concierto en la Vega Central.
 SUELTOS = [
-    {"n": "Cerro Renca, Renca",                  "lat": -33.4062, "lng": -70.7291},
-    {"n": "Quinta Normal, Santiago",             "lat": -33.4321, "lng": -70.6981},
-    {"n": "Parque Araucano, Las Condes",         "lat": -33.4103, "lng": -70.5680},
-    {"n": "Parque Bicentenario, Vitacura",       "lat": -33.3900, "lng": -70.6000},
-    {"n": "Estación Central, Santiago",          "lat": -33.4593, "lng": -70.6812},
-    {"n": "Vega Central, Recoleta",              "lat": -33.4272, "lng": -70.6449},
-    {"n": "Parque Cerrillos, Cerrillos",         "lat": -33.4972, "lng": -70.7132},
-    {"n": "Plaza de La Cisterna, La Cisterna",   "lat": -33.5324, "lng": -70.6641},
-    {"n": "Ciudad Empresarial, Huechuraba",      "lat": -33.3667, "lng": -70.6392},
-    {"n": "Medialuna de Colina, Colina",         "lat": -33.2018, "lng": -70.6742},
-    {"n": "Plaza de Talagante, Talagante",       "lat": -33.6642, "lng": -70.9281},
-    {"n": "San José de Maipo",                   "lat": -33.6402, "lng": -70.3521},
-    {"n": "Barrio Franklin, Independencia",      "lat": -33.4163, "lng": -70.6644},
-    {"n": "Anfiteatro de La Reina, La Reina",    "lat": -33.4463, "lng": -70.5392},
-    {"n": "Barrio Universitario, San Joaquín",   "lat": -33.4951, "lng": -70.6284},
+    {"n": "Cerro Renca, Renca",                               "lat": -33.3906, "lng": -70.7110, "cats": [2],       "aforos": [None, 150, 300]},
+    {"n": "Parque Quinta Normal, Santiago",                   "lat": -33.4410, "lng": -70.6838, "cats": [3, 4],    "aforos": [None, 300, 800]},
+    {"n": "Parque Araucano, Las Condes",                      "lat": -33.4025, "lng": -70.5742, "cats": [2, 4],    "aforos": [None, 300, 800]},
+    {"n": "Parque Bicentenario, Vitacura",                    "lat": -33.4006, "lng": -70.6025, "cats": [4, 1],    "aforos": [None, 800, 1500]},
+    {"n": "Matucana 100, Estación Central",                   "lat": -33.4453, "lng": -70.6799, "cats": [3, 1],    "aforos": [150, 400]},
+    {"n": "Vega Central, Recoleta",                           "lat": -33.4292, "lng": -70.6493, "cats": [4],       "aforos": [None, 150, 300]},
+    {"n": "Parque Bicentenario de Cerrillos, Cerrillos",      "lat": -33.4940, "lng": -70.6998, "cats": [1, 2],    "aforos": [None, 1500, 3000]},
+    {"n": "Plaza de La Cisterna, La Cisterna",                "lat": -33.5349, "lng": -70.6645, "cats": [4, 3],    "aforos": _AFORO_FERIA_DE_BARRIO},
+    {"n": "Espacio Riesco, Huechuraba",                       "lat": -33.3840, "lng": -70.6216, "cats": [5, 4, 1], "aforos": [800, 1500, 3000]},
+    {"n": "Medialuna de Chacabuco, Colina",                   "lat": -33.0157, "lng": -70.6970, "cats": [2],       "aforos": [300, 800]},
+    {"n": "Plaza de Armas de Talagante, Talagante",           "lat": -33.6642, "lng": -70.9281, "cats": [4, 3],    "aforos": _AFORO_FERIA_DE_BARRIO},
+    {"n": "Plaza de Armas de San José de Maipo, San José de Maipo", "lat": -33.6404, "lng": -70.3529, "cats": [4, 2], "aforos": _AFORO_FERIA_DE_BARRIO},
+    {"n": "Hipódromo Chile, Independencia",                   "lat": -33.4042, "lng": -70.6665, "cats": [2, 4],    "aforos": [800, 1500]},
+    {"n": "Parque Padre Hurtado, La Reina",                   "lat": -33.4318, "lng": -70.5464, "cats": [2, 4, 1], "aforos": [None, 300, 800]},
+    {"n": "Centro Cultural de San Joaquín, San Joaquín",      "lat": -33.5107, "lng": -70.6241, "cats": [3, 5],    "aforos": [80, 150, 300]},
 ]
 
 # Penalización de una categoría ajena al recinto.
