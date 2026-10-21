@@ -78,6 +78,7 @@ from __future__ import annotations
 import argparse
 import random
 import sys
+import zlib
 from datetime import timedelta
 
 from app.core.auth import get_password_hash
@@ -353,6 +354,54 @@ def _recinto(nombre: str) -> tuple[str, float, float]:
     raise KeyError(f"{nombre!r} no está en el catálogo de scripts/generador.py")
 
 
+def precio_de(recinto: str, clave: str) -> dict:
+    """
+    Si el evento es gratis y, si no, cuánto cuesta. Según el tipo de recinto.
+
+    Hasta el 21 de octubre ningún evento sembrado tenía precio, y el buscador lo
+    destapó: «gratis» sale en una de cada siete consultas que escribió gente de
+    verdad, y un filtro sin datos no encuentra nada. Las ferias y lo que pasa al
+    aire libre son casi siempre gratis; las salas y los recintos grandes, casi nunca.
+
+    El azar es propio de cada evento —sale de `clave`— y no el del seed: así poner
+    precios no mueve nada de lo que ya estaba sembrado.
+    """
+    lugar = next((l for l in (*LUGARES_HISTORICOS, *SUELTOS) if l["n"] == recinto), {})
+    aforos = [a for a in (lugar.get("aforos") or []) if a is not None]
+    al_aire_libre = None in (lugar.get("aforos") or [])
+    grande = bool(aforos) and min(aforos) >= 800
+    azar_propio = random.Random(zlib.crc32(f"{recinto}|{clave}".encode()))
+    p_gratis = 0.75 if al_aire_libre else 0.1 if grande else 0.4
+    if azar_propio.random() < p_gratis:
+        return {"is_free": True, "price_min": None, "price_max": None}
+    tramo = [8000, 12000, 15000, 25000, 35000] if grande else [2000, 3000, 5000, 8000, 10000]
+    minimo = azar_propio.choice(tramo)
+    return {"is_free": False, "price_min": minimo, "price_max": minimo * azar_propio.choice([1, 1, 2])}
+
+
+def hacia_el_finde(dia, clave: str):
+    """
+    El día del evento, corrido al viernes, sábado o domingo siguiente en la mayoría
+    de los casos.
+
+    El reparto salía plano —y el sábado era el día con menos eventos—, cuando los
+    panoramas se concentran del viernes al domingo. Lo destapó el buscador: «carrete
+    este finde» se entendía bien y no encontraba nada, porque ese sábado no había
+    ningún evento sembrado. Un buscador que entiende y no encuentra es peor demo
+    que uno que no entiende.
+
+    Solo hacia adelante y como mucho seis días: un evento pasado sigue siendo
+    pasado. Y con azar propio, como `precio_de`, para no mover el resto de la siembra.
+    """
+    azar_propio = random.Random(zlib.crc32(f"finde|{clave}".encode()))
+    # 0,4: con el reparto natural (3 de cada 7 días ya son finde) queda en torno a
+    # dos tercios del viernes al domingo, sin vaciar la semana.
+    if azar_propio.random() >= 0.4:
+        return dia
+    objetivo = azar_propio.choices([4, 5, 6], weights=[3, 4, 3])[0]
+    return dia + timedelta(days=(objetivo - dia.weekday()) % 7)
+
+
 # Dónde va cada uno de los 12 eventos del perfil mínimo, en el mismo orden que
 # `EVENTOS`.
 #
@@ -574,6 +623,7 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
             latitude=lat,
             longitude=lng,
             max_attendees=aforo,
+            **precio_de(recinto, nombre),
             category_id=categorias[nombre_categoria].id,
             organizer_id=organizadora.id,
             # La portada de su categoría. Ver `scripts/portadas.py`: SVG generado
@@ -705,6 +755,7 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
             latitude=lat,
             longitude=lng,
             max_attendees=azar.choice([None, 120, 250]),
+            **precio_de(recinto, nombre),
             category_id=categorias[categoria].id,
             organizer_id=organizadora.id,
             image_url=portada_de(categorias[categoria].id, indice + 20),
@@ -914,6 +965,7 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
         # `timedelta` cruza los cambios de horario de verano y mueve el evento una
         # hora sin que nadie lo pida. Ver `app/core/time.py`.
         dia_local = (hoy + timedelta(days=dias)).astimezone(ZONA_LOCAL)
+        dia_local = hacia_el_finde(dia_local, f"{lugar['n']}|{i}|{futuros}")
         fecha = desde_local(dia_local.year, dia_local.month, dia_local.day, hora)
         publicado = publicado_de(fecha, len(salida) + cuantos, ahora)
         nombre = f"{azar.uno(NOMBRES[proto_cat])} · {dia_local.day} de {MESES[dia_local.month - 1]}"
@@ -940,6 +992,7 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
             latitude=lugar["lat"],
             longitude=lugar["lng"],
             max_attendees=azar.uno(lugar.get("aforos") or AFOROS),
+            **precio_de(lugar["n"], f"{i}|{futuros}|{nombre}"),
             category_id=categoria.id,
             organizer_id=organizador.id,
             # Ver la nota del otro constructor. `i` es el índice dentro del recinto,
