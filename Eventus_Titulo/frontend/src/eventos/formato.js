@@ -214,6 +214,19 @@ export function rango(evento) {
   return [inicio, fin && !Number.isNaN(fin.getTime()) ? fin : finDelDia]
 }
 
+/**
+ * Una nota de 1 a 5, con un decimal: «3,6».
+ *
+ * Se escribía con `toLocaleString('es-CL')` a secas, que deja hasta tres
+ * decimales: un promedio de 3,641 salía «3,641», y en Chile eso se lee como tres
+ * mil seiscientos cuarenta y uno. En otras pantallas salían dos decimales. Una
+ * nota es una cifra para comparar de un vistazo, y con un decimal basta.
+ */
+export function nota(valor) {
+  if (valor == null || Number.isNaN(Number(valor))) return null
+  return Number(valor).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+}
+
 /** ¿Ya pasó? Sirve para no ofrecer «Voy a ir» en algo terminado. */
 export function yaPaso(evento, ahora = new Date()) {
   const r = rango(evento)

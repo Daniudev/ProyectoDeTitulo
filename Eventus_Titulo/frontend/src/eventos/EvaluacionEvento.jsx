@@ -1,6 +1,6 @@
 import Badge from '../ui/Badge'
 import Estrellas from './Estrellas'
-import { cuando, haceCuanto, yaPaso } from './formato'
+import { cuando, haceCuanto, nota as formatoDeNota, yaPaso } from './formato'
 import { preguntasRepetidas } from './preguntas'
 import { completitud } from './publicacion'
 
@@ -40,7 +40,7 @@ import { completitud } from './publicacion'
  * 9 días» está bien: sin la ventana, un evento nuevo parece peor que uno viejo
  * y el organizador decide mal por culpa de la pantalla.
  */
-const Interes = ({ interes, poblacion, pasado }) => {
+const Interes = ({ interes, pasado }) => {
   if (!interes) return null
   const { guardados, dijeronQueVan, diasPublicado } = interes
   const nadie = guardados === 0 && dijeronQueVan === 0
@@ -48,14 +48,14 @@ const Interes = ({ interes, poblacion, pasado }) => {
   return (
     <section className="ev-eval__bloque">
       <p className="ev-perfil__bloque-titulo">
-        {pasado ? 'El interés que tuvo' : 'Interés registrado'}
+        {pasado ? 'Cuánto interés hubo' : 'Cuánto interés tiene'}
       </p>
       {nadie ? (
         // El cero se dice con palabras. Un «0» grande en una tarjeta se lee
         // como un fallo de la pantalla, no como información.
         <p className="ev-eval__vacio">
-          Todavía no lo ha guardado nadie
-          {pasado ? '.' : '. Lleva publicado ' + diasPublicado + ' días.'}
+          Nadie lo guardó
+          {pasado ? '.' : ` todavía. Lleva ${diasPublicado} días publicado.`}
         </p>
       ) : (
         <ul className="ev-eval__cifras">
@@ -71,11 +71,8 @@ const Interes = ({ interes, poblacion, pasado }) => {
           )}
         </ul>
       )}
-      {!nadie && (
-        <p className="ev-eval__ventana">
-          {pasado ? 'Contado hasta el día del evento' : 'Desde que lo publicaste'},{' '}
-          {haceCuanto(interes.publicado)}
-        </p>
+      {!nadie && !pasado && (
+        <p className="ev-eval__ventana">Desde que lo publicaste, {haceCuanto(interes.publicado)}</p>
       )}
       {/*
         La frase que evita el malentendido más caro de esta pantalla. Guardar no
@@ -85,9 +82,7 @@ const Interes = ({ interes, poblacion, pasado }) => {
         uno de tres millones.
       */}
       <p className="ev-eval__limite">
-        Guardar y «voy a ir» son las únicas señales que Eventus registra. No
-        dicen cuánta gente irá.
-        {poblacion > 0 && ` Sobre ${poblacion} cuentas con actividad en la base.`}
+        Es interés, no asistencia: guardar o decir «voy a ir» no asegura que alguien vaya.
       </p>
     </section>
   )
@@ -108,7 +103,7 @@ const Completitud = ({ evento }) => {
       {listo ? (
         <p className="ev-eval__listo">
           <i className="bi bi-check-circle-fill" aria-hidden="true" />
-          Está completa. No le falta nada de lo que Eventus sabe comprobar.
+          Está completa.
         </p>
       ) : (
         <ul className="ev-eval__revisiones">
@@ -132,7 +127,7 @@ const Completitud = ({ evento }) => {
  * interés en inflar este número, que es lo que la hace la cifra más fiable de
  * toda la pantalla.
  */
-const Preguntas = ({ comentarios, pasado, onIr }) => {
+const Preguntas = ({ comentarios, onIr }) => {
   if (comentarios.length === 0) return null
   const sinResponder = comentarios.filter((c) => !c.respuestaDelOrganizador)
   /*
@@ -151,19 +146,19 @@ const Preguntas = ({ comentarios, pasado, onIr }) => {
         <div className="ev-eval__repetidas">
           {repetidas.map((g) => (
             <div className="ev-eval__repetida" key={g.comunes.join('-')}>
-              <span className="ev-eval__repetida-titulo">
-                <strong>{g.cuantas}</strong> preguntaron por{' '}
-                <em>{g.comunes.join(', ')}</em>
-              </span>
-              {/* Las palabras compartidas y una cita literal: una agrupación que
-                  no se puede auditar no se puede corregir, y si el grupo está
-                  mal hecho hay que poder verlo. */}
+              {/* La pregunta de verdad, y cuántas se le parecen. Antes el título
+                  eran las palabras compartidas —«preguntaron por puede,
+                  ninos»—, que sirven para auditar el agrupado pero no se leen. */}
               <span className="ev-eval__repetida-cita">«{g.ejemplos[0].texto}»</span>
-              <span className="ev-eval__repetida-ayuda">
-                Si lo pones en la descripción, deja de preguntarse.
+              <span className="ev-eval__repetida-titulo">
+                <strong>{g.cuantas}</strong> personas preguntaron algo parecido
               </span>
             </div>
           ))}
+          <p className="ev-eval__repetida-ayuda">
+            <i className="bi bi-lightbulb" aria-hidden="true" /> Si respondes esto en la descripción,
+            deja de preguntarse.
+          </p>
         </div>
       )}
 
@@ -175,9 +170,9 @@ const Preguntas = ({ comentarios, pasado, onIr }) => {
       ) : (
         <>
           <p className="ev-eval__pendientes">
-            <strong>{sinResponder.length}</strong> de {comentarios.length}{' '}
-            {sinResponder.length === 1 ? 'sigue' : 'siguen'} sin respuesta
-            {pasado && ' y el evento ya pasó'}.
+            <strong>{sinResponder.length}</strong>{' '}
+            {sinResponder.length === 1 ? 'pregunta' : 'preguntas'} sin responder
+            {sinResponder.length < comentarios.length && ` de ${comentarios.length}`}.
           </p>
           <ul className="ev-eval__preguntas">
             {sinResponder.slice(0, 3).map((c) => (
@@ -209,8 +204,10 @@ const Aspectos = ({ temas, resenas }) => {
   return (
     <section className="ev-eval__bloque">
       <p className="ev-perfil__bloque-titulo">
-        Lo que más se repite
-        <span className="ev-perfil__temas-fuente">leído en {temas.leidas} reseñas</span>
+        Lo que dijeron
+        <span className="ev-perfil__temas-fuente">
+          en {temas.leidas} {temas.leidas === 1 ? 'reseña' : 'reseñas'}
+        </span>
       </p>
       {temas.suficientes ? (
         <>
@@ -224,8 +221,8 @@ const Aspectos = ({ temas, resenas }) => {
                 {a.aspecto}
                 <span className="ev-perfil__temas-veces">
                   {a.negativas > a.positivas
-                    ? `${a.negativas} de ${a.menciones} en contra`
-                    : `${a.positivas} de ${a.menciones} a favor`}
+                    ? `${a.negativas} de ${a.menciones} lo critican`
+                    : `${a.positivas} de ${a.menciones} lo destacan`}
                 </span>
               </Badge>
             ))}
@@ -235,21 +232,18 @@ const Aspectos = ({ temas, resenas }) => {
           {temas.aspectos[0]?.citas[0] && (
             <p className="ev-eval__cita">
               «{temas.aspectos[0].citas[0].texto}»
-              <span> — {temas.aspectos[0].citas[0].autor}</span>
+              {temas.aspectos[0].citas[0].autor && <span> — {temas.aspectos[0].citas[0].autor}</span>}
             </p>
           )}
         </>
       ) : (
         <>
           <p className="ev-eval__vacio">
-            {temas.leidas === 1
-              ? 'Con una sola reseña no hay patrón que sacar.'
-              : `Con ${temas.leidas} reseñas no hay patrón que sacar todavía.`}{' '}
-            Están aquí enteras.
+            Con tan pocas reseñas todavía no se ven tendencias. Aquí están completas.
           </p>
           {resenas.map((r) => (
             <p className="ev-eval__cita" key={r.id}>
-              «{r.texto}»<span> — {r.autor}</span>
+              «{r.texto}»{r.autor && <span> — {r.autor}</span>}
             </p>
           ))}
         </>
@@ -266,7 +260,6 @@ const EvaluacionEvento = ({
   interes,
   comentarios = [],
   compiten = [],
-  poblacion = 0,
   onVolver,
   onCerrar,
   onAbrirEvento,
@@ -278,7 +271,7 @@ const EvaluacionEvento = ({
   return (
     <>
       {onVolver && (
-        <button type="button" className="ev-perfil__volver" onClick={onVolver}>
+        <button type="button" className="va__ficha-volver" onClick={onVolver}>
           <i className="bi bi-chevron-left" aria-hidden="true" />
           Volver al panel
         </button>
@@ -288,7 +281,7 @@ const EvaluacionEvento = ({
         <div>
           <h2 className="va__ficha-titulo">{evento.name}</h2>
           <p className="va__ficha-lugar">
-            {pasado ? 'Qué dejó' : 'Cómo va'} · {cuando(evento)}
+            {pasado ? 'Resultados' : 'Cómo va'} · {cuando(evento)}
           </p>
         </div>
         <button
@@ -309,25 +302,28 @@ const EvaluacionEvento = ({
             {nota?.verificadas?.nota ? (
               <div className="ev-eval__nota">
                 <strong>
-                  {nota.verificadas.nota.toLocaleString('es-CL')}
+                  {formatoDeNota(nota.verificadas.nota)}
                   <Estrellas nota={nota.verificadas.nota} />
                 </strong>
+                {/* `nota.todas` es opcional: la app pasa hoy solo `verificadas`.
+                    Leído sin `?.` era un TypeError en pleno render y la app
+                    entera quedaba en blanco al abrir la evaluación de cualquier
+                    evento con reseñas. Es el mismo fallo que ya se había curado
+                    en `PerfilOrganizador`, con el mismo arreglo. */}
                 <span>
-                  {nota.verificadas.cuantas} de quienes asistieron
-                  {nota.todas.cuantas > nota.verificadas.cuantas &&
+                  Según {nota.verificadas.cuantas}{' '}
+                  {nota.verificadas.cuantas === 1 ? 'persona que fue' : 'personas que fueron'}
+                  {nota.todas?.cuantas > nota.verificadas.cuantas &&
                     ` · ${nota.todas.cuantas} reseñas en total`}
                 </span>
               </div>
             ) : (
-              <p className="ev-eval__vacio">
-                Nadie lo ha reseñado. Sin reseñas no hay nota, y no se inventa
-                una con lo que sí se sabe.
-              </p>
+              <p className="ev-eval__vacio">Todavía no tiene reseñas.</p>
             )}
 
             <Aspectos temas={temas} resenas={resenas} />
-            <Interes interes={interes} poblacion={poblacion} pasado />
-            <Preguntas comentarios={comentarios} pasado onIr={onIrAComentarios} />
+            <Interes interes={interes} pasado />
+            <Preguntas comentarios={comentarios} onIr={onIrAComentarios} />
           </>
         ) : (
           <>
@@ -336,7 +332,7 @@ const EvaluacionEvento = ({
               Ocurre {haceCuanto(evento.starts_at)}
             </p>
 
-            <Interes interes={interes} poblacion={poblacion} />
+            <Interes interes={interes} />
             <Completitud evento={evento} />
             <Preguntas comentarios={comentarios} onIr={onIrAComentarios} />
 
@@ -350,8 +346,8 @@ const EvaluacionEvento = ({
               <section className="ev-eval__bloque">
                 <p className="ev-perfil__bloque-titulo">Con qué compite</p>
                 <p className="ev-eval__pendientes">
-                  <strong>{compiten.length}</strong> de {evento.category?.name} el mismo
-                  día, cerca.
+                  <strong>{compiten.length}</strong> {compiten.length === 1 ? 'evento' : 'eventos'} de{' '}
+                  {evento.category?.name} el mismo día y cerca.
                 </p>
                 {compiten.slice(0, 4).map((e) => (
                   <button

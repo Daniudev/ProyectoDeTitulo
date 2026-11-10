@@ -2847,23 +2847,22 @@
   border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
 }
 
-.ev-eval__repetida-titulo {
+/* La pregunta va primero y en grande; cuántas se le parecen, debajo. Al revés
+   de antes, cuando el título eran las palabras compartidas del agrupado. */
+.ev-eval__repetida-cita {
   font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-medium);
   color: var(--ev-text);
 }
 
-.ev-eval__repetida-titulo em {
-  font-style: normal;
-  font-weight: var(--ev-weight-semibold);
-}
-
-.ev-eval__repetida-cita {
+.ev-eval__repetida-titulo {
   font-size: var(--ev-text-xs);
-  font-style: italic;
   color: var(--ev-text-muted);
 }
 
+/* Un solo consejo para todo el grupo, no repetido en cada pregunta. */
 .ev-eval__repetida-ayuda {
+  margin: 0;
   font-size: var(--ev-text-xs);
   color: var(--ev-brand);
 }

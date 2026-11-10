@@ -3478,13 +3478,6 @@ function App() {
               interes={evaluacionVisible.interes}
               comentarios={evaluacionVisible.comentarios ?? []}
               compiten={evaluacionVisible.compiten ?? []}
-              /*
-               * Las cuentas con actividad en la base. No es «la población de
-               * Santiago» y por eso la frase de la pantalla dice exactamente eso:
-               * sin la escala, «12 lo guardaron» no significa nada — uno de
-               * trescientos no es uno de tres millones.
-               */
-              poblacion={41}
               onVolver={() => setEvaluando(null)}
               onCerrar={() => { setEvaluando(null); closeOverlay() }}
               onAbrirEvento={(e) => { setEvaluando(null); closeOverlay(); abrirFicha(e) }}

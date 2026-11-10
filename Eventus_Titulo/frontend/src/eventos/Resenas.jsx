@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import Estrellas from './Estrellas'
-import { haceCuanto } from './formato'
+import { haceCuanto, nota as formatoDeNota } from './formato'
 import { puedeResenarse } from './resenar'
 
 /**
@@ -120,7 +120,7 @@ const Resenas = ({
       {nota?.todas?.nota != null && (
         <p className="ev-resenas__nota">
           <strong>
-            {(nota.verificadas.nota ?? nota.todas.nota).toLocaleString('es-CL')}
+            {formatoDeNota(nota.verificadas.nota ?? nota.todas.nota)}
             <Estrellas nota={nota.verificadas.nota ?? nota.todas.nota} />
           </strong>
           <span>

@@ -35,5 +35,5 @@ export { default as Compartir } from './Compartir'
 export { default as ComoLlegar } from './ComoLlegar'
 export {
   aforo, cuando, desglose, diaLargo, entrada, haEmpezado, haceCuanto, hora,
-  mismoDia, rango, yaPaso, aCamposDeFormulario,
+  mismoDia, nota as formatoDeNota, rango, yaPaso, aCamposDeFormulario,
 } from './formato'

@@ -42,31 +42,31 @@ const REVISIONES = [
     clave: 'imagenes',
     falta: (e) => (e.images?.length ?? 0) === 0,
     titulo: 'Añade una imagen',
-    ayuda: 'Sin imagen tu evento sale con un marcador de posición en la lista y en la ficha.',
+    ayuda: 'Sin imagen, tu evento se ve vacío en la lista.',
   },
   {
     clave: 'carrusel',
     falta: (e) => (e.images?.length ?? 0) === 1,
     titulo: 'Añade más imágenes',
-    ayuda: 'Con dos o más, la ficha las pasa en carrusel. Con una sola, no.',
+    ayuda: 'Con dos o más, se muestran en carrusel.',
   },
   {
     clave: 'termino',
     falta: (e) => !e.ends_at,
     titulo: 'Di a qué hora termina',
-    ayuda: 'Sin hora de término se cuenta que dura hasta el final del día, y quien mira no sabe cuánto reservar.',
+    ayuda: 'Así la gente sabe cuánto tiempo reservar.',
   },
   {
     clave: 'descripcion',
     falta: (e) => (e.description?.trim().length ?? 0) < DESCRIPCION_CORTA,
     titulo: 'Cuenta un poco más',
-    ayuda: 'La descripción es lo que decide si alguien va. Ahora es demasiado corta para eso.',
+    ayuda: 'Una descripción más completa ayuda a decidir si ir.',
   },
   {
     clave: 'coordenadas',
     falta: (e) => !tieneCoordenadas(e),
     titulo: 'Fija el punto en el mapa',
-    ayuda: 'Sin coordenada tu evento no sale en el mapa, y el mapa es por donde entra la gente.',
+    ayuda: 'Sin ubicación, tu evento no aparece en el mapa.',
   },
 ]
 
