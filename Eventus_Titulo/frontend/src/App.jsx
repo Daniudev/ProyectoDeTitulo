@@ -2039,15 +2039,14 @@ function App() {
    * ------------------------------------------------------------------------
    * Qué pasa si se cae a la mitad
    * ------------------------------------------------------------------------
-   * El evento se queda en `borrador`, que **no se publica y no sale en el mapa**,
-   * y el formulario dice qué falló sin cerrarse. Ese es ahora el único borrador
-   * que se llega a ver: no un sitio donde viven los eventos, sino lo que queda
-   * cuando algo se rompió a mitad de camino. Se termina desde «Mis eventos».
+   * **Se deshace.** No hay borradores —crear es entregar a revisión, decisión de
+   * Daniel del 9 de noviembre de 2026—, así que un evento que no llegó a la cola
+   * no puede quedarse esperando en «Mis eventos». Se da de baja la fila recién
+   * creada y el formulario sigue abierto, con lo escrito y el motivo: corregir y
+   * volver a pulsar es todo lo que hay que hacer.
    *
-   * Este era el argumento en contra de guardar los archivos en memoria —«el fallo
-   * de la segunda llamada dejaría un evento publicado sin sus imágenes»— y con la
-   * cola de revisión de por medio no se sostiene: nada se publica hasta que
-   * alguien lo aprueba.
+   * La baja es la lógica de siempre (`deleted_at`), no un borrado: lo mismo que
+   * pasa al eliminar un evento desde «Mis eventos».
    */
   const crearEventoEntero = async (cuerpo) => {
     const r = await authenticatedFetch(`${API_BASE}/events/`, {
@@ -2057,9 +2056,14 @@ function App() {
     const creado = await r.json().catch(() => ({}))
     if (!r.ok) return { error: textoDelFallo(creado, 'No se pudo crear el evento.') }
 
+    const deshacer = async (motivo) => {
+      await authenticatedFetch(`${API_BASE}/events/${creado.id}`, { method: 'DELETE' }).catch(() => {})
+      return { error: `No se pudo enviar a revisión: ${motivo} No se guardó nada; corrígelo y vuelve a intentarlo.` }
+    }
+
     for (const archivo of nuevasImagenes) {
       const fallo = await subirArchivo(creado.id, 'imagenes', { archivo })
-      if (fallo) return { error: `El evento quedó como borrador: ${fallo} Termínalo desde «Mis eventos».` }
+      if (fallo) return deshacer(fallo)
     }
 
     if (nuevoDocumento) {
@@ -2067,7 +2071,7 @@ function App() {
         archivo: nuevoDocumento.archivo,
         tipo: nuevoDocumento.tipo,
       })
-      if (fallo) return { error: `El evento quedó como borrador: ${fallo} Termínalo desde «Mis eventos».` }
+      if (fallo) return deshacer(fallo)
     }
 
     const entrega = await authenticatedFetch(
@@ -2076,9 +2080,7 @@ function App() {
     )
     if (!entrega.ok) {
       const d = await entrega.json().catch(() => ({}))
-      return {
-        error: `El evento quedó como borrador: ${textoDelFallo(d, 'no se pudo enviar a revisión.')}`,
-      }
+      return deshacer(textoDelFallo(d, 'el servidor no lo aceptó.'))
     }
     return { ok: true }
   }

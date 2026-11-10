@@ -946,10 +946,9 @@ const CrearEvento = ({
                 «Enviar a revisión», que hace las tres llamadas seguidas. El
                 argumento que había en contra —que el fallo de la segunda dejaría
                 un evento publicado sin sus imágenes— no se sostiene con la cola
-                de revisión de por medio: si algo se cae, el evento se queda en
-                `borrador`, que **no se publica**, y se dice qué falló. Un
-                borrador dejó de ser un sitio donde viven eventos y pasó a ser lo
-                que queda cuando algo se rompió a mitad.
+                de revisión de por medio. Y si algo se cae a mitad, el evento a
+                medio crear se deshace y el formulario se queda con lo escrito y
+                el motivo: no queda ningún borrador esperando en «Mis eventos».
 
                 Quien abandona el formulario no crea nada. Ese era el otro coste, y
                 así no existe.
@@ -1194,15 +1193,12 @@ const CrearEvento = ({
               Lo que va a pasar, **dicho antes de pulsar y no después**. Es lo que
               evita la pregunta «¿por qué no se ve mi evento?» al día siguiente.
 
-              Y dice lo que de verdad ocurre, que no es lo que decía el prototipo.
-              Allí crear entregaba a revisión directamente, porque allí el
-              documento se subía en el mismo formulario. Aquí el archivo se sube
-              contra un `id`, así que el evento se crea **como borrador** primero y
-              se entrega después, desde «Mis eventos».
-
-              Un paso más y es honesto: el evento existe primero, su permiso
-              después, y entregar es un acto propio y no un efecto secundario de
-              guardar.
+              No hay borradores, y es decisión de Daniel (9 de noviembre de 2026):
+              crear un evento **es** entregarlo a revisión. Lo que hay antes de
+              enviar es esta vista previa, que es la tarjeta de verdad. El texto
+              anterior prometía guardarlo como borrador y adjuntar el permiso
+              después, pero sin permiso el botón no se deja pulsar: prometía un
+              camino que la pantalla no ofrecía.
             */}
             <p className="ev-crear__plazo">
               <i className="bi bi-clock-history" aria-hidden="true" />
@@ -1216,9 +1212,10 @@ const CrearEvento = ({
                 </span>
               ) : (
                 <span>
-                  <strong>Se crea como borrador y no se publica todavía.</strong>{' '}
-                  Desde «Mis eventos» le adjuntas el permiso del lugar y lo envías a
-                  revisión; alguien lo mira y te responde si queda publicado o no.
+                  <strong>Al enviarlo pasa a revisión.</strong> El equipo de Eventus
+                  revisa el permiso del lugar y te responde entre 2 y 5 días hábiles.
+                  Mientras tanto lo verás en «Mis eventos» como «En revisión», y no
+                  sale en el mapa hasta que se apruebe.
                 </span>
               )}
             </p>
