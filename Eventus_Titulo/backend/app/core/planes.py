@@ -213,10 +213,14 @@ def tiene_recomendador(plan: str) -> bool:
     """
     Si el plan incluye el recomendador de zonas.
 
-    Todavía no lo usa nadie: el endpoint del recomendador es de la semana 11.
-    Está escrito ahora porque es la comprobación que va a necesitar, y porque el
-    argumento de la defensa se apoya en ella — el componente de Machine Learning
-    no es un requisito que se rellenó, es lo único del producto por lo que un
-    organizador pagaría.
+    Se escribió antes que el recomendador, porque era la comprobación que iba a
+    necesitar, y se quedó sin usar: hasta el 9 de noviembre de 2026 «dónde
+    publicar» le contestaba a cualquiera con sesión mientras la pantalla de
+    Planes lo vendía como de Productora. Desde entonces la usan las dos rutas
+    del recomendador en `routes/analytics.py`.
+
+    El argumento de la defensa se apoya en ella — el componente de Machine
+    Learning no es un requisito que se rellenó, es lo único del producto por lo
+    que un organizador pagaría.
     """
     return PLANES.get(plan, PLANES[GRATIS])["recomendador"]

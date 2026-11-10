@@ -1608,6 +1608,12 @@ svg.va__buscador-marca[role='status'] {
     width: 400px;
     max-height: none;
   }
+
+  /* Sin el plan Productora la tarjeta trae una línea y un botón, y a alto
+     completo era un panel vacío. Se ajusta a lo que tiene. */
+  .va__spots.va__spots--corta {
+    bottom: auto;
+  }
 }
 
 .va__spots.va__spots--saliendo {

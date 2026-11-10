@@ -729,6 +729,20 @@ function App() {
   const [cargandoSpots, setCargandoSpots] = useState(false)
   const [errorSpots, setErrorSpots] = useState(null)
   /*
+   * «Dónde publicar» es del plan Productora (decisión de Daniel del 9 de
+   * noviembre de 2026). Sin el plan, la tarjeta ofrece el plan en vez del
+   * formulario.
+   *
+   * Quien decide es el servidor, por dos vías: el catálogo dice qué trae cada
+   * plan —así la invitación sale al tiro, sin enseñar antes un formulario que va
+   * a contestar que no— y, si aun así el recomendador contesta 402, manda el
+   * 402. Ninguna de las dos escribe aquí el nombre de un plan.
+   */
+  const [spotsSinPlan, setSpotsSinPlan] = useState(false)
+  const sinRecomendador =
+    spotsSinPlan ||
+    planes.find((p) => p.clave === (user?.plan ?? 'gratis'))?.recomendador === false
+  /*
    * Cuánto mapa tapa la tarjeta de «dónde publicar», en píxeles y por qué lado.
    *
    * La tarjeta deja el mapa a la vista solo si el mapa sabe dónde está: sin
@@ -931,7 +945,7 @@ function App() {
    * ni un error en la consola.
    */
   useEffect(() => {
-    if (!spotsAbierto) return undefined
+    if (!spotsAbierto || sinRecomendador) return undefined
     const control = new AbortController()
     setCargandoSpots(true)
     setErrorSpots(null)
@@ -956,13 +970,14 @@ function App() {
       })
       .catch((e) => {
         if (e.name === 'AbortError') return
-        setErrorSpots(e.message)
+        if (e.sinPlan) setSpotsSinPlan(true)
+        else setErrorSpots(e.message)
       })
       .finally(() => {
         if (!control.signal.aborted) setCargandoSpots(false)
       })
     return () => control.abort()
-  }, [spotsAbierto, selectedCategory, fechaSpots, franjaSpots, escalaSpots, verElAnoSpots])
+  }, [spotsAbierto, sinRecomendador, selectedCategory, fechaSpots, franjaSpots, escalaSpots, verElAnoSpots])
 
   /*
    * Las reseñas de la zona elegida: la pregunta siguiente a «dónde publicar».
@@ -992,10 +1007,30 @@ function App() {
     return () => control.abort()
   }, [spotsAbierto, spotElegido, selectedCategory])
 
-  /** Entrar y salir del modo «dónde publicar». */
+  /*
+   * El catálogo de planes. Público: no pide sesión, porque el precio es lo
+   * primero que alguien quiere saber y pedirle cuenta para verlo es al revés.
+   */
+  const cargarPlanes = () => {
+    if (planes.length > 0) return
+    fetch(`${API_BASE}/users/planes`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setPlanes(d?.planes ?? []))
+      .catch(() => {})
+  }
+
+  /**
+   * Entrar y salir del modo «dónde publicar».
+   *
+   * Al entrar se olvida el 402 de la vez anterior: quien vio la invitación pudo
+   * contratar el plan entretanto. Y se pide el catálogo, que es lo que dice si
+   * el plan de la cuenta trae el recomendador.
+   */
   const abrirSpots = () => {
     closeOverlay()
     setListaAbierta(false)
+    setSpotsSinPlan(false)
+    cargarPlanes()
     setSpotsAbierto(true)
   }
   const cerrarSpots = () => {
@@ -1116,14 +1151,16 @@ function App() {
      * «Planes», así que una Productora que no había pasado antes por ahí veía
      * «0 de 1» en vez de «0 de 5» al crear su evento.
      *
-     * Público: no pide sesión, porque el precio es lo primero que alguien quiere
-     * saber y pedirle cuenta para verlo es al revés.
+     * Y al abrir el menú de un organizador: es lo que dice si «Dónde publicar»
+     * entra en su plan. Pedido recién al pulsarlo, llegaba después que la
+     * petición al recomendador, que contestaba 402 con el formulario ya pintado.
      */
-    if ((activeOverlay === 'planes' || activeOverlay === 'createEvent') && planes.length === 0) {
-      fetch(`${API_BASE}/users/planes`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => setPlanes(d?.planes ?? []))
-        .catch(() => {})
+    if (
+      activeOverlay === 'planes' ||
+      activeOverlay === 'createEvent' ||
+      (activeOverlay === 'sideMenu' && user?.is_organizer)
+    ) {
+      cargarPlanes()
     }
     if (activeOverlay === 'perfil') cargarLoMio()
     if (activeOverlay === 'perfilOrganizador') {
@@ -2566,7 +2603,7 @@ function App() {
       {spotsVisible && capaEnCima('spots') && (
         <section
           ref={medirSpots}
-          className={`va__spots${spotsSaliendo ? ' va__spots--saliendo' : ''}`}
+          className={`va__spots${sinRecomendador ? ' va__spots--corta' : ''}${spotsSaliendo ? ' va__spots--saliendo' : ''}`}
           aria-label="Dónde publicar"
         >
           <Spots
@@ -2582,6 +2619,11 @@ function App() {
             escala={escalaSpots}
             onFranja={setFranjaSpots}
             onEscala={(v) => setEscalaSpots(v ?? 'mediano')}
+            sinPlan={sinRecomendador}
+            onVerPlanes={() => {
+              cerrarSpots()
+              openOverlay('planes')
+            }}
             resultado={resultadoSpots}
             resenasDeLaZona={resenasDeLaZona}
             cargandoResenas={cargandoResenas}

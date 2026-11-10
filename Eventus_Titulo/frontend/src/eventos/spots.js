@@ -113,6 +113,20 @@ const comoRejilla = (celdas = []) => {
 }
 
 /**
+ * El 402: «dónde publicar» es del plan Productora y esta cuenta no lo tiene.
+ *
+ * No es una avería —es la respuesta a «¿esto entra en mi plan?»— así que va
+ * marcado con `sinPlan`, y la pantalla ofrece el plan en vez de enseñar «no se
+ * pudo consultar». El texto es el del servidor, que lleva el precio.
+ */
+async function errorSinPlan(respuesta) {
+  const { detail } = await respuesta.json().catch(() => ({}))
+  const error = new Error(detail ?? 'Dónde publicar es parte del plan Productora.')
+  error.sinPlan = true
+  return error
+}
+
+/**
  * Le pregunta al servidor dónde conviene publicar.
  *
  * `senal` es un `AbortSignal`: los mandos se pulsan más rápido de lo que tarda
@@ -147,6 +161,7 @@ export async function pedirSpots(
     `${API_BASE}/analytics/recomendaciones?${parametros}`,
     { signal: senal },
   )
+  if (respuesta.status === 402) throw await errorSinPlan(respuesta)
   if (!respuesta.ok) {
     throw new Error(`El recomendador contestó ${respuesta.status}`)
   }
@@ -185,6 +200,7 @@ export async function pedirResenasDeZona(
     `${API_BASE}/analytics/zona/resenas?${parametros}`,
     { signal: senal },
   )
+  if (respuesta.status === 402) throw await errorSinPlan(respuesta)
   if (!respuesta.ok) throw new Error(`Las reseñas de la zona contestaron ${respuesta.status}`)
   return respuesta.json()
 }

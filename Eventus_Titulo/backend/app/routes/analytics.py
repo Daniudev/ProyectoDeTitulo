@@ -48,6 +48,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core import planes
 from app.core.database import get_db
 from app.models.event import Event
 from app.models.user import User
@@ -58,6 +59,28 @@ from app.services import spots_service
 from app.services.analytics_service import AnalyticsService
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+
+
+def _exigir_el_recomendador(usuario: User) -> None:
+    """
+    «Dónde publicar» es del plan Productora: sin él, 402 con el precio.
+
+    El mismo código que promocionar sin pagar, y por lo mismo: no es un error
+    de quien pide, es la respuesta a «¿esto entra en mi plan?», y lleva dentro lo
+    que cuesta que entre. La pantalla lo lee y ofrece el plan en vez del
+    formulario.
+
+    Mira `usuario.plan` como el resto de las reglas de planes —el cupo, las
+    imágenes, la promoción—, que tampoco miran `plan_hasta`.
+    """
+    if not planes.tiene_recomendador(usuario.plan or planes.GRATIS):
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=(
+                "Dónde publicar es parte del plan Productora "
+                f"({planes.en_pesos(planes.PRECIO_PRODUCTORA_MENSUAL_CLP)} al mes)."
+            ),
+        )
 
 
 @router.get("/organizador/resumen")
@@ -264,10 +287,20 @@ async def recomendaciones_de_zona(
     `estado: "heuristica"` y la puntuación de tres términos. Quien pinta la
     pantalla mira `estado` y decide si enseñar el número o solo el orden.
 
-    Pide sesión pero **no acreditación**: elegir dónde hacer un evento es lo que
+    ------------------------------------------------------------------
+    Pide el plan Productora, y no la acreditación
+    ------------------------------------------------------------------
+    El plan es decisión de Daniel del 9 de noviembre de 2026. La pantalla de
+    Planes ya lo vendía como parte de Productora —«Te sugerimos las mejores
+    zonas para publicar»— mientras esta ruta le contestaba a cualquiera con
+    sesión, o sea que se prometía algo que nadie comprobaba. Y es lo que
+    sostiene el precio del plan: ver la nota de `PRECIO_PRODUCTORA_MENSUAL_CLP`.
+
+    La acreditación sigue sin pedirse: elegir dónde hacer un evento es lo que
     uno hace *antes* de tener papeles, y exigirlos aquí sería pedirle a alguien
     que se comprometa con un recinto antes de saber si vale la pena.
     """
+    _exigir_el_recomendador(current_user)
     if limite < 1 or limite > 20:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -397,5 +430,9 @@ async def resenas_de_una_zona(
     `aspectos.js` en el cliente, que cita literal en vez de redactar: un resumen
     generado podría poner en boca de alguien algo que no dijo, y esto es un
     producto sobre la reputación de terceros.
+
+    Del plan Productora, como las recomendaciones: es el detalle de una zona de
+    «dónde publicar», y una mitad de la pantalla no se cobra si la otra sí.
     """
+    _exigir_el_recomendador(current_user)
     return spots_service.resenas_de_la_zona(db, celda, category_id)

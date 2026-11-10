@@ -266,7 +266,55 @@ const Spots = ({
   onVerEnElMapa,
   onUsarEstePunto,
   onCerrar,
+  // Sin el plan Productora: la invitación en vez del formulario.
+  sinPlan = false,
+  onVerPlanes,
 }) => {
+  /*
+   * «Dónde publicar» es del plan Productora, decisión de Daniel del 9 de
+   * noviembre de 2026: el recomendador es lo que vende ese plan.
+   *
+   * Se queda en el menú de todos los organizadores —quitarlo escondería justo lo
+   * que el plan ofrece— y al abrirlo dice qué es y dónde se consigue, en una
+   * línea y con un botón. Sin formulario: rellenarlo para recibir un «no» al
+   * final es peor que saberlo de entrada.
+   */
+  if (sinPlan) {
+    return (
+      <>
+        <div className="ev-spots__cabecera">
+          <p className="ev-spots__titulo">Dónde publicar</p>
+          <div className="ev-spots__cabecera-acciones">
+            <button
+              type="button"
+              className="va__ficha-cerrar"
+              onClick={onCerrar}
+              aria-label="Salir de «dónde publicar»"
+            >
+              <i className="bi bi-x-lg" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <div className="ev-spots__cuerpo">
+          <div className="ev-spots__plan">
+            <p className="ev-resenas__aviso">
+              <i className="bi bi-stars" aria-hidden="true" />
+              <span>
+                <strong>Es parte del plan Productora.</strong> Te muestra en el mapa dónde le
+                fue mejor a eventos como el tuyo, antes de que arriendes el lugar.
+              </span>
+            </p>
+            {onVerPlanes && (
+              <Button variant="accent" icon="tags" block onClick={onVerPlanes}>
+                Ver el plan Productora
+              </Button>
+            )}
+          </div>
+        </div>
+      </>
+    )
+  }
+
   const { candidatos = [], sinEvidencia = 0, estado, advertencias = [] } = resultado ?? {}
   const nombreCategoria = categorias.find((c) => String(c.id) === String(categoriaId))?.name ?? null
   const faltaCategoria = estado === 'falta_categoria' || !categoriaId

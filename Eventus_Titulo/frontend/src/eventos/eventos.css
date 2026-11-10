@@ -2254,6 +2254,13 @@
   color: var(--ev-text-muted);
 }
 
+/* Sin el plan Productora: la invitación y su botón, como el cupo lleno al crear. */
+.ev-spots__plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
 .ev-spots__sostiene summary {
   font-size: var(--ev-text-xs);
   font-weight: var(--ev-weight-semibold);

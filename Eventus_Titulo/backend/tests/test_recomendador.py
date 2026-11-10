@@ -9,10 +9,13 @@ un archivo. Con estos, lo que pasa es que enseña la heurística y avisa.
 from datetime import date, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-from app.core.database import Base
+from app.core import planes
+from app.core.database import Base, get_db
 from app.core.time import utcnow
 from app.ml.modelo import obtener_modelo, olvidar_modelo
 from app.models import (  # noqa: F401  (para que SQLAlchemy resuelva las relaciones)
@@ -377,3 +380,92 @@ def test_los_hechos_hablan_del_recinto_entero(db):
             f"{candidato['ancla']['nombre']} dice {candidato['antecedentes']} eventos y sus "
             f"{sostiene['celdas']} celdas suman {sostiene['eventos']}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Quién lo puede usar: es del plan Productora
+# ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def cliente():
+    """
+    La API de verdad, con su propia base en memoria y una cuenta por plan.
+
+    `StaticPool` porque el cliente HTTP corre en otro hilo, y sin él ese hilo
+    abriría su propia base en memoria, vacía.
+    """
+    import main
+    from app.models.user import User
+    from app.routes.users import get_current_user
+
+    motor = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=motor)
+    sesion = sessionmaker(bind=motor)()
+    sesion.add(Category(name="Música", description=""))
+    cuentas = {
+        plan: User(
+            username=plan, email=f"{plan}@eventus.cl", first_name=plan, last_name="Prueba",
+            hashed_password="x", is_organizer=True, documents_verified=True, plan=plan,
+        )
+        for plan in (planes.GRATIS, planes.PRODUCTORA)
+    }
+    sesion.add_all(cuentas.values())
+    sesion.commit()
+
+    quien = {}
+    main.app.dependency_overrides[get_db] = lambda: sesion
+    main.app.dependency_overrides[get_current_user] = lambda: quien["cuenta"]
+
+    def como(plan):
+        quien["cuenta"] = cuentas[plan]
+        # Sin `with`: así no corre el arranque, que crearía tablas en la base de
+        # desarrollo.
+        return TestClient(main.app)
+
+    try:
+        yield como
+    finally:
+        main.app.dependency_overrides.clear()
+        sesion.close()
+
+
+def test_donde_publicar_es_del_plan_productora(cliente):
+    """
+    Sin el plan, 402 con el precio, igual que promocionar sin pagar.
+
+    La pantalla de Planes lo vendía como de Productora y la ruta le contestaba a
+    cualquiera con sesión. Lo decidió Daniel el 9 de noviembre de 2026.
+    """
+    respuesta = cliente(planes.GRATIS).get(
+        "/api/analytics/recomendaciones", params={"category_id": 1}
+    )
+    assert respuesta.status_code == 402
+    detalle = respuesta.json()["detail"]
+    assert "Productora" in detalle and "$39.990" in detalle
+
+
+def test_el_detalle_de_una_zona_tambien_es_del_plan(cliente):
+    respuesta = cliente(planes.GRATIS).get("/api/analytics/zona/resenas", params={"celda": "0:0"})
+    assert respuesta.status_code == 402
+
+
+def test_la_productora_si_lo_usa(cliente):
+    productora = cliente(planes.PRODUCTORA)
+    assert productora.get(
+        "/api/analytics/recomendaciones", params={"category_id": 1}
+    ).status_code == 200
+    assert productora.get(
+        "/api/analytics/zona/resenas", params={"celda": "0:0"}
+    ).status_code == 200
+
+
+def test_lo_que_la_gente_busca_sigue_abierto(cliente):
+    """
+    «Crecer» enseña a cualquier organizador qué categorías se buscan más.
+
+    Es información de mercado agregada, no el recomendador: restringir uno no
+    tiene que llevarse el otro por delante.
+    """
+    assert cliente(planes.GRATIS).get("/api/analytics/brecha").status_code == 200
