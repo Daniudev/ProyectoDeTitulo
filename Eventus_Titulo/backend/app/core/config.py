@@ -80,6 +80,22 @@ class Settings(BaseSettings):
     SERVE_FRONTEND: bool = False
     FRONTEND_DIST: Path = BASE_DIR.parent / "frontend" / "dist"
 
+    # --- Pasarela de pago (Webpay Plus) ---
+    # Eventus habla con Webpay Plus por su contrato de integración: crear la
+    # transacción, mandar al usuario a pagar y confirmarla a la vuelta. Con
+    # `WEBPAY_URL_BASE` vacío ese contrato lo atiende el **simulador propio**
+    # (`app/simulador_webpay/`), en el mismo proceso. Con una dirección, el mismo
+    # cliente habla por HTTP con quien esté ahí: el simulador expuesto en
+    # `/webpay-simulado`, o el ambiente de integración de Transbank
+    # (`https://webpay3gint.transbank.cl`). Pasar a producción es cambiar estas
+    # tres variables, no el código. Ver `app/core/webpay.py`.
+    #
+    # El código de comercio y la llave por defecto son los **de integración que
+    # publica Transbank** para pruebas, no un secreto: con ellos no se cobra nada.
+    WEBPAY_URL_BASE: str = ""
+    WEBPAY_CODIGO_COMERCIO: str = "597055555532"
+    WEBPAY_API_KEY: str = "579B532A7440BB0C9079DED94D31EA1615BACEB56610332264630D42D0A36B1C"
+
     # --- Documentación de la API ---
     # `/docs` y `/redoc` son un mapa completo de la API con su formato de
     # entrada. En desarrollo es la mejor herramienta que hay; en un servidor

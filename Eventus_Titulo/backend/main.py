@@ -19,13 +19,17 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core import almacen
 from app.models import (  # Importar para que SQLAlchemy lo reconozca
     user, category, event, comment, like, saved_event, support_ticket,
-    attendance, review, event_image, event_document,
+    attendance, review, event_image, event_document, pago,
 )
 from app.routes import (
     users, categories, events, comments, likes, saved_events, support_tickets,
     attendance as rutas_attendance, reviews as rutas_reviews,
-    analytics as rutas_analytics, search as rutas_search,
+    analytics as rutas_analytics, search as rutas_search, pagos as rutas_pagos,
 )
+# El simulador de Webpay: su tabla y sus rutas. Es «Transbank», no Eventus, y
+# por eso vive en su propio paquete. Ver `app/simulador_webpay/__init__.py`.
+from app.simulador_webpay import modelo as modelo_webpay  # noqa: F401
+from app.simulador_webpay import rutas as rutas_webpay
 
 
 @asynccontextmanager
@@ -94,6 +98,8 @@ app.include_router(rutas_attendance.router)
 app.include_router(rutas_reviews.router)
 app.include_router(rutas_analytics.router)
 app.include_router(rutas_search.router)
+app.include_router(rutas_pagos.router)
+app.include_router(rutas_webpay.router)
 
 
 # Endpoint de prueba - Tu primer endpoint! 🎉

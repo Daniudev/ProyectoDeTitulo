@@ -18,6 +18,7 @@ from app.models.event import (
 from app.models.event_document import EventDocument, TIPOS as TIPOS_DE_DOCUMENTO
 from app.models.event_image import EventImage
 from app.models.category import Category
+from app.models.pago import APROBADO as PAGO_APROBADO, Pago
 from app.models.user import User
 from app.schemas.event import EventCreate, EventUpdate, EventFilters
 
@@ -81,7 +82,9 @@ class EventService:
         Crear nuevo evento
         """
         organizador = db.query(User).filter(User.id == organizer_id).first()
-        EventService.comprobar_cupo(db, organizer_id, organizador)
+        # Si el cupo está lleno pero hay un evento adicional pagado, se deja pasar
+        # y el crédito se gasta en este evento más abajo.
+        credito = EventService.comprobar_cupo(db, organizer_id, organizador)
 
         # La categoría es obligatoria, así que la comprobación ya no es condicional
         category = db.query(Category).filter(Category.id == event_data.category_id).first()
@@ -123,6 +126,13 @@ class EventService:
         )
         
         db.add(db_event)
+        if credito is not None:
+            # El evento adicional comprado: sale destacado, que es lo que se pagó,
+            # y la orden queda apuntando a él.
+            db.flush()
+            db_event.destacado = True
+            credito.event_id = db_event.id
+            credito.usado_at = utcnow()
         db.commit()
         db.refresh(db_event)
         return db_event
@@ -136,15 +146,52 @@ class EventService:
         que ya pasó deja de contar, y eso es lo que hace que el plan gratuito sea
         usable de verdad: un vecino que hace un evento al mes no paga nunca. Lo
         que dispara el pago es necesitar dos cosas a la vez.
+
+        **Un evento pagado no cuenta.** El catálogo lo dice así: el evento suelto
+        «se publica además del gratuito». Si contara, quien paga su segundo
+        evento se quedaría sin el gratuito el día que el primero termine.
         """
+        pagados = db.query(Pago.event_id).filter(
+            Pago.concepto == planes.POR_EVENTO,
+            Pago.estado == PAGO_APROBADO,
+            Pago.event_id.isnot(None),
+        )
         return db.query(Event).filter(
             Event.organizer_id == organizer_id,
             Event.deleted_at.is_(None),
             Event.date > utcnow(),
+            Event.id.notin_(pagados),
         ).count()
 
     @staticmethod
-    def comprobar_cupo(db: Session, organizer_id: int, organizador: User = None) -> None:
+    def credito_disponible(db: Session, organizer_id: int) -> Optional[Pago]:
+        """Un evento adicional pagado que todavía no se gastó, si lo hay."""
+        return (
+            db.query(Pago)
+            .filter(
+                Pago.user_id == organizer_id,
+                Pago.concepto == planes.POR_EVENTO,
+                Pago.estado == PAGO_APROBADO,
+                Pago.event_id.is_(None),
+                Pago.usado_at.is_(None),
+            )
+            .order_by(Pago.created_at)
+            .first()
+        )
+
+    @staticmethod
+    def promocion_pagada(db: Session, event_id: int) -> bool:
+        """Si alguien ya pagó por destacar este evento."""
+        return db.query(Pago.id).filter(
+            Pago.event_id == event_id,
+            Pago.concepto == planes.POR_EVENTO,
+            Pago.estado == PAGO_APROBADO,
+        ).first() is not None
+
+    @staticmethod
+    def comprobar_cupo(
+        db: Session, organizer_id: int, organizador: User = None
+    ) -> Optional[Pago]:
         """
         Deja publicar, o explica por qué no y qué hacer.
 
@@ -152,27 +199,36 @@ class EventService:
         permiso, es que este cupo se compra. Un cliente que distingue los dos
         códigos puede llevar al usuario a la pantalla de planes en vez de a un
         mensaje de error genérico.
+
+        Con el cupo lleno y un evento adicional ya pagado, deja pasar y devuelve
+        esa orden, para que quien crea el evento la gaste. Si no hay ninguna,
+        devuelve `None`.
         """
         if organizador is None:
             organizador = db.query(User).filter(User.id == organizer_id).first()
         plan = organizador.plan if organizador else planes.GRATIS
         limite = planes.limite_de_eventos_activos(plan)
         if limite is None:
-            return
+            return None
 
         activos = EventService.contar_activos(db, organizer_id)
         if activos < limite:
-            return
+            return None
+
+        credito = EventService.credito_disponible(db, organizer_id)
+        if credito is not None:
+            return credito
 
         detalle = PLANES[plan]
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail=(
-                f"El plan «{detalle['nombre']}» permite {limite} evento(s) activo(s) a la vez "
-                f"y ya tienes {activos}. Puedes esperar a que termine, darlo de baja, "
-                f"publicar este evento por {planes.en_pesos(planes.PRECIO_POR_EVENTO_CLP)} "
-                f"o pasar al plan Productora por "
-                f"{planes.en_pesos(planes.PRECIO_PRODUCTORA_MENSUAL_CLP)} al mes."
+                f"Tu plan {detalle['nombre'].lower()} permite {limite} "
+                f"{'evento activo' if limite == 1 else 'eventos activos'} a la vez y ya "
+                f"{'tienes uno' if activos == 1 else f'tienes {activos}'}. Para publicar "
+                f"otro, paga {planes.en_pesos(planes.PRECIO_POR_EVENTO_CLP)} por un evento "
+                f"adicional o pasa al plan Productora "
+                f"({planes.en_pesos(planes.PRECIO_PRODUCTORA_MENSUAL_CLP)} al mes)."
             ),
         )
 
@@ -607,6 +663,20 @@ class EventService:
         """
         event = EventService._evento_propio(db, event_id, current_user_id)
 
+        # Un evento adicional pagado que se da de baja **sin haberse publicado
+        # nunca** devuelve su crédito: se pagó por publicar un evento, y este no
+        # llegó a verse. Pasa, por ejemplo, cuando el envío a revisión falla a
+        # mitad y la app deshace el evento recién creado. Uno que sí se publicó
+        # gastó lo que compró, aunque después se dé de baja.
+        if event.estado != PUBLICADO:
+            for credito in db.query(Pago).filter(
+                Pago.event_id == event.id,
+                Pago.estado == PAGO_APROBADO,
+                Pago.usado_at.isnot(None),
+            ):
+                credito.event_id = None
+                credito.usado_at = None
+
         # Baja lógica, no borrado. Antes esto hacía `db.delete(event)`, que
         # devolvía un 500 en cuanto el evento tenía un solo me gusta, comentario
         # o guardado: SQLAlchemy intentaba poner `event_id = NULL` en las filas
@@ -696,20 +766,27 @@ class EventService:
         Por eso no se «regala» el destacado al plan gratuito ni siquiera para
         poder demostrarlo: un botón que cobra y no cobra según el día no se puede
         enseñar en una defensa.
+
+        ------------------------------------------------------------------
+        Lo que ya se pagó no se vuelve a cobrar
+        ------------------------------------------------------------------
+        «Se puede quitar en cualquier momento», dice la pantalla. Si quien pagó
+        la quita y después la quiere de vuelta, la promoción **ya es suya**: se
+        enciende sin pasar otra vez por Webpay.
         """
         event = EventService._evento_propio(db, event_id, organizador.id)
+        EventService.comprobar_promocionable(event)
 
         plan = organizador.plan or planes.GRATIS
-        if not PLANES.get(plan, PLANES[planes.GRATIS])["destaca_eventos"]:
+        incluida = PLANES.get(plan, PLANES[planes.GRATIS])["destaca_eventos"]
+        if not incluida and not EventService.promocion_pagada(db, event.id):
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail=(
                     f"Promocionar «{event.name}» cuesta "
-                    f"{planes.en_pesos(planes.PRECIO_POR_EVENTO_CLP)}, o está incluido "
-                    f"en el plan Productora por "
-                    f"{planes.en_pesos(planes.PRECIO_PRODUCTORA_MENSUAL_CLP)} al mes. "
-                    f"El evento sigue publicado y visible en el mapa dentro de los "
-                    f"{planes.VENTANA_ESTANDAR_DIAS} días de siempre."
+                    f"{planes.en_pesos(planes.PRECIO_POR_EVENTO_CLP)}. Con el plan "
+                    f"Productora ({planes.en_pesos(planes.PRECIO_PRODUCTORA_MENSUAL_CLP)} "
+                    f"al mes) va incluido."
                 ),
             )
 
@@ -717,6 +794,37 @@ class EventService:
         db.commit()
         db.refresh(event)
         return event
+
+    @staticmethod
+    def comprobar_promocionable(event: Event) -> None:
+        """
+        **Solo se promociona lo que ya está publicado y todavía no ocurrió.**
+
+        Decisión de Daniel (9 de noviembre de 2026): la pantalla ofrecía
+        promocionar un evento rechazado y otro en revisión. Pagar por destacar
+        algo que nadie puede ver —o que quizá no se apruebe nunca— es cobrar por
+        nada. Y lo que ya pasó no gana nada con salir más arriba.
+
+        409 y no 402: no es que falte pagar, es que el evento no está en un estado
+        en el que la compra tenga sentido.
+        """
+        if event.estado != PUBLICADO:
+            como = {
+                EN_REVISION: "todavía está en revisión",
+                RECHAZADO: "no tiene el permiso aprobado",
+            }.get(event.estado, "todavía no se ha enviado a revisión")
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Solo se pueden promocionar eventos publicados, y «{event.name}» "
+                    f"{como}. Cuando quede publicado podrás promocionarlo."
+                ),
+            )
+        if as_aware(event.date) <= utcnow():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"«{event.name}» ya ocurrió: promocionarlo no serviría de nada.",
+            )
 
     @staticmethod
     def quitar_promocion(db: Session, event_id: int, organizador: User) -> Event:
