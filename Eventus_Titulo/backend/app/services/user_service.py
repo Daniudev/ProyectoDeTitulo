@@ -168,7 +168,21 @@ class UserService:
     @staticmethod
     def become_organizer(db: Session, user_id: int, organizer_data: BecomeOrganizer) -> User:
         """
-        Convertir usuario en organizador
+        Pedir ser organizador, o volver a pedirlo después de un rechazo.
+
+        ------------------------------------------------------------------
+        Quién puede mandar la solicitud
+        ------------------------------------------------------------------
+        La ruta decía que no a **cualquier** organizador («Ya eres
+        organizador»), y eso incluía a quien fue rechazado: un rechazo deja
+        `is_organizer` encendido —ver la nota del modelo—, así que «Corregir y
+        volver a enviarla», que es lo que el menú le ofrece a esa persona, no
+        podía funcionar nunca. Ahora hay tres casos y cada uno dice lo suyo:
+
+          - Acreditado → no hace falta pedirlo otra vez.
+          - Esperando, sin rechazo → ya está en la cola; mandarla de nuevo solo
+            la duplicaría.
+          - Rechazado, o todavía asistente → se acepta.
         """
         user = UserService.get_user_by_id(db, user_id)
         if not user:
@@ -176,7 +190,17 @@ class UserService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Usuario no encontrado"
             )
-        
+        if user.is_organizer and user.documents_verified:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Ya eres organizador acreditado: no hace falta volver a pedirlo.",
+            )
+        if user.is_organizer and user.acreditacion_rechazada_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tu solicitud ya está en revisión. Te respondemos entre 2 y 5 días hábiles.",
+            )
+
         # Actualizar campos de organizador
         user.is_organizer = True
         user.organization_name = organizer_data.organization_name

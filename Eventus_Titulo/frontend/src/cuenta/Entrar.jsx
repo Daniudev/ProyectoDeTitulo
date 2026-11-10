@@ -108,6 +108,21 @@ const Entrar = ({
    */
   error = null,
   enviando = false,
+  /*
+   * Solo el paso de la organización, para quien **ya tiene cuenta**.
+   *
+   * Es la puerta del menú —«¿Organizas eventos?» y, tras un rechazo, «Corregir y
+   * volver a enviarla»—. Antes abría otro formulario, el del prototipo, que no
+   * pedía ni el RUT ni el teléfono: el servidor los exige, así que la solicitud
+   * no salía nunca y el aviso pedía dos campos que no estaban en pantalla. Ahora
+   * es este mismo paso, con los seis campos: un solo formulario para el mismo
+   * dato, y no dos que validan distinto.
+   *
+   * `previa` trae lo que la cuenta ya tenía escrito, para que corregir una
+   * solicitud rechazada no obligue a escribirla entera otra vez.
+   */
+  soloOrganizacion = false,
+  previa = null,
 }) => {
   // Quién eres.
   const [nombre, setNombre] = useState('')
@@ -129,12 +144,12 @@ const Entrar = ({
   const [usuarioTocado, setUsuarioTocado] = useState(false)
 
   // Tu organización, si has marcado que quieres publicar.
-  const [orgNombre, setOrgNombre] = useState('')
-  const [orgTipo, setOrgTipo] = useState('')
-  const [rut, setRut] = useState('')
-  const [telefono, setTelefono] = useState('')
-  const [orgQue, setOrgQue] = useState('')
-  const [orgWeb, setOrgWeb] = useState('')
+  const [orgNombre, setOrgNombre] = useState(previa?.organization_name ?? '')
+  const [orgTipo, setOrgTipo] = useState(previa?.organization_type ?? '')
+  const [rut, setRut] = useState(previa?.rut ?? '')
+  const [telefono, setTelefono] = useState(previa?.phone ?? '')
+  const [orgQue, setOrgQue] = useState(previa?.organization_description ?? '')
+  const [orgWeb, setOrgWeb] = useState(previa?.organization_website ?? '')
 
   /*
    * Con qué se está entrando. En el prototipo era `correo` o la clave de un
@@ -321,7 +336,10 @@ const Entrar = ({
   const titulos = {
     entrar: ['Inicio de sesión', null],
     crear: ['Registrarse', quiereOrganizar ? 'Tus datos · paso 1 de 2' : null],
-    organizacion: ['Tu organización', 'Para poder publicar · paso 2 de 2'],
+    organizacion: [
+      'Tu organización',
+      soloOrganizacion ? 'Para poder publicar tus eventos' : 'Para poder publicar · paso 2 de 2',
+    ],
     // `recuperar` y `enviado` se fueron con el correo que no existe; ver la nota
     // de más abajo. «¿No puedes entrar?» pasa a ser el título de este paso, que
     // es a donde va ahora ese enlace.
@@ -952,13 +970,15 @@ const Entrar = ({
             {/* Volver es un enlace abajo y no una flecha en la cabecera, como en los
                 otros tres pasos de esta misma pantalla. Lo escrito no se pierde: la
                 capa es una sola y el componente no se desmonta al cambiar de paso. */}
-            <button
-              type="button"
-              className="ev-entrar__enlace"
-              onClick={() => irA('crear')}
-            >
-              Volver a tus datos
-            </button>
+            {!soloOrganizacion && (
+              <button
+                type="button"
+                className="ev-entrar__enlace"
+                onClick={() => irA('crear')}
+              >
+                Volver a tus datos
+              </button>
+            )}
           </>
         )}
 

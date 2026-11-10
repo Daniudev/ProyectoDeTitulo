@@ -71,7 +71,6 @@ import {
 import { registrarIconos } from './mapa/categorias'
 import SavedEvents from './components/SavedEvents'
 import MyEventsPage from './components/MyEventsPage'
-import OrganizerFormModal from './components/OrganizerFormModal'
 
 // Contexto
 import { useAuth } from './context/AuthContext'
@@ -1380,6 +1379,34 @@ function App() {
         return
       }
       closeOverlay()
+    } finally {
+      setEntrando(false)
+    }
+  }
+
+  /*
+   * Pedir ser organizador con la sesión ya iniciada: solo la última de las tres
+   * llamadas de `entrarOCrear`. Con los mismos seis campos que al registrarse,
+   * porque `BecomeOrganizer` no tiene campos opcionales.
+   *
+   * El usuario que devuelve el servidor ya viene con la solicitud en revisión, y
+   * `becomeOrganizer` lo guarda: el menú pasa a decir «Solicitud en revisión»
+   * sin recargar la página, que es lo que hacía el formulario de antes.
+   */
+  const enviarSolicitudDeOrganizador = async (_via, datos) => {
+    setErrorDeEntrar(null)
+    setEntrando(true)
+    try {
+      const r = await becomeOrganizer({
+        organization_name: datos.organization_name,
+        organization_type: datos.organization_type,
+        organization_description: datos.organization_description,
+        organization_website: datos.organization_website,
+        rut: datos.rut,
+        phone: datos.phone,
+      })
+      if (!r.success) { setErrorDeEntrar(r.error); return }
+      openOverlay('sideMenu')
     } finally {
       setEntrando(false)
     }
@@ -2951,10 +2978,19 @@ function App() {
         es un desvío.
       */}
       {capaVisible === 'quieroOrganizar' && (
-        <OrganizerFormModal
-          onClose={closeOverlay}
-          onSuccess={() => { closeOverlay(); window.location.reload() }}
-        />
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Pedir ser organizador">
+          <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
+          <Entrar
+            paso="organizacion"
+            soloOrganizacion
+            previa={user}
+            onPaso={() => {}}
+            onEntrar={enviarSolicitudDeOrganizador}
+            onCerrar={closeOverlay}
+            error={errorDeEntrar}
+            enviando={entrando}
+          />
+        </aside>
       )}
 
       {/*
@@ -3404,7 +3440,6 @@ function App() {
             volverA="al panel"
             onVolver={vengoDelMenu ? undefined : () => openOverlay('panelOrganizador')}
             onAbrirEvento={(e) => { closeOverlay(); abrirFicha(e) }}
-            onEditar={() => openOverlay('quieroOrganizar')}
             onCerrar={closeOverlay}
           />
         </aside>

@@ -163,9 +163,14 @@ const PerfilOrganizador = ({
             <i className="bi bi-eye" aria-hidden="true" />
             Así te ven
           </span>
-          <Button variant="outline" size="sm" icon="pencil" onClick={onEditar}>
-            Editar
-          </Button>
+          {/* Solo si hay adónde llevarlo. Llevaba a la solicitud de organizador,
+              que para una cuenta ya acreditada no puede hacer nada: editar los
+              datos de la organización no existe todavía en el servidor. */}
+          {onEditar && (
+            <Button variant="outline" size="sm" icon="pencil" onClick={onEditar}>
+              Editar
+            </Button>
+          )}
         </div>
       )}
 

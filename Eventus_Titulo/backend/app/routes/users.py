@@ -238,14 +238,10 @@ async def become_organizer(
     db: Session = Depends(get_db)
 ):
     """
-    Convertir usuario actual en organizador
+    Pedir ser organizador, o volver a pedirlo después de un rechazo.
+
+    Quién puede y quién no lo decide el servicio: ver `become_organizer`.
     """
-    if current_user.is_organizer:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Ya eres organizador"
-        )
-    
     return UserService.become_organizer(db, current_user.id, organizer_data)
 
 
