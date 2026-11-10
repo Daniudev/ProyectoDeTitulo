@@ -299,25 +299,11 @@ export async function cargarPulso(af, { enRevision, solicitudes }) {
       fuente: 'GET /api/support/stats/overview · total_tickets',
     },
     /*
-     * Las dos que el prototipo tenía y **nosotros no podemos contar**. Van con
-     * `valor: null` y se quedan en la pantalla a propósito, en vez de borrarlas: una
-     * caja que dice «no lo contamos» es una tarea pendiente a la vista, y una caja
-     * borrada es una carencia que nadie recuerda.
+     * Aquí iban dos cajas que el prototipo tenía y no se pueden contar
+     * («Organizadores» y «Eventos sin punto en el mapa»), con «—» y «sin contar».
+     * Se quitaron el 9 de noviembre de 2026: el panel no muestra lo que falta
+     * (Daniel). Faltan el listado de cuentas y un conteo por coordenada.
      */
-    {
-      clave: 'organizadores',
-      titulo: 'Organizadores',
-      valor: null,
-      de: 'No se cuenta: no hay listado de cuentas, solo la cola de pendientes',
-      fuente: 'no hay GET /api/users/',
-    },
-    {
-      clave: 'sinCoordenada',
-      titulo: 'Eventos sin punto en el mapa',
-      valor: null,
-      de: 'No se cuenta: habría que traer el catálogo entero',
-      fuente: 'sin endpoint de conteo por coordenada',
-    },
   ]
 }
 

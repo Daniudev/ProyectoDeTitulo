@@ -313,17 +313,15 @@ const Entrada = ({ onEntrar, error, entrando }) => {
 
 const Pulso = ({ pulso }) => (
   <>
-    <p className="ad-seccion__intro">
-      Lo que se puede contar hoy, y de dónde sale cada cifra.{' '}
-      <strong>No hay usuarios activos, ni sesiones, ni tiempos de respuesta</strong>:
-      eso necesita telemetría y Eventus no la registra. En un panel que existe para
-      saber qué pasa, una cifra inventada es peor que en cualquier otro sitio.
-    </p>
+    {/* Decía también qué no se puede contar (usuarios activos, sesiones). Daniel,
+        9 de noviembre de 2026: el panel no muestra lo que falta. */}
+    <p className="ad-seccion__intro">Las cifras de hoy, y de dónde sale cada una.</p>
 
     <div className="ad-pulso">
       {pulso.map((p) => {
-        // `null` es «no lo contamos», que no es lo mismo que cero. La caja lo
-        // distingue, y el aviso solo se enciende con una cifra de verdad.
+        // `null` es que la cifra no llegó —falló su petición—, que no es lo mismo
+        // que cero. La caja lo distingue, y el aviso solo se enciende con una
+        // cifra de verdad.
         const noContado = p.valor === null || p.valor === undefined
         const enciende = p.aviso && !noContado && p.valor > 0
         return (
@@ -339,7 +337,7 @@ const Pulso = ({ pulso }) => (
             {/* La procedencia pegada a la cifra. Aquí importa más que en ningún
                 otro sitio: sin ella nadie puede auditar el número el día que algo
                 vaya mal. */}
-            <span className="ad-pulso__de">{noContado ? `sin contar — ${p.de}` : p.de}</span>
+            <span className="ad-pulso__de">{noContado ? 'No se pudo cargar' : p.de}</span>
           </div>
         )
       })}
@@ -670,8 +668,7 @@ const Solicitudes = ({ cola, onAcreditar, onRechazar, ocupado }) => (
     <p className="ad__limite">
       <strong>Un rechazo se le dice a la persona.</strong> El motivo aparece en su
       menú, donde antes leía «Solicitud en revisión», y desde ahí puede corregir y
-      volver a enviarla: entonces reaparece en esta cola. Retirar una acreditación
-      que ya se dio es otra cosa y se hace con revocar.
+      volver a enviarla: entonces reaparece en esta cola.
     </p>
   </>
 )
@@ -1218,19 +1215,10 @@ const Admin = () => {
           )}
 
           {/*
-            Lo que este panel todavía no puede hacer. Va a la vista y no en un archivo
-            de pendientes, porque es la lista que hay que contestar cuando alguien
-            pregunta «¿y esto está terminado?».
+            Aquí iba «Lo que falta»: lo que el panel todavía no hacía. Daniel, 9 de
+            noviembre de 2026: no se muestran cosas que faltan; lo que no está
+            implementado no se menciona.
           */}
-          {/* Rechazar una solicitud dejó de faltar el 11 de septiembre de 2026, y
-              esta lista lo siguió diciendo hasta el 9 de noviembre. Lo que queda es
-              lo que sigue siendo cierto. */}
-          <p className="ad__limite">
-            <strong>Lo que falta.</strong> La nota con que se resuelve un ticket se
-            queda en este panel: la persona solo ve que se resolvió. La{' '}
-            <strong>gestión de categorías</strong> todavía no está aquí, solo en la API.
-            Tampoco hay segundo factor.
-          </p>
         </main>
       </div>
     </div>
