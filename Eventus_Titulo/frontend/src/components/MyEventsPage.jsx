@@ -5,56 +5,10 @@ import ConfirmModal from './ConfirmModal'
 import { useMountTransition } from '../hooks/useMountTransition'
 import { Cargando } from '../marca'
 import Badge from '../ui/Badge'
-import Button from '../ui/Button'
 import { diaLargo } from '../eventos/formato'
 import { cuando, yaPaso } from '../eventos'
+import { ESTADOS } from '../eventos/estados'
 import { paraElMapa } from '../mapa/adaptador'
-import Modal from '../ui/Modal'
-
-/**
- * Cómo se lee cada estado de la revisión.
- *
- * `publicado` **no está**, y es a propósito: es lo esperado, así que no lleva
- * distintivo. Un distintivo en las filas que están bien deja de significar nada;
- * el que importa es el que se sale de lo normal.
- */
-/*
- * El nombre que se lee, que no es el nombre del estado.
- *
- * ------------------------------------------------------------------------
- * «Rechazado» decía algo que a veces no era cierto
- * ------------------------------------------------------------------------
- * Desde el 11 de septiembre de 2026 un evento publicado cae a `rechazado` solo
- * con **editarlo**, si el cambio lo saca de lo que su permiso amparaba: otro
- * lugar, otro día, empezar antes o terminar más tarde. Es exacto —dejó de estar
- * autorizado— y suena a que alguien te dijo que no, cuando fue consecuencia de
- * tu propia edición. Lo señaló Daniel y decidió el rótulo.
- *
- * «Sin permiso vigente» sirve para los dos casos y no miente en ninguno: lo
- * rechazó una persona, o se salió de lo autorizado. **Por qué** lo dice el
- * motivo, que va justo al lado.
- *
- * `borrador` cambia por lo mismo. Dejó de ser un sitio donde viven eventos —el
- * formulario crea, sube y entrega de una vez— así que ver uno significa que algo
- * se rompió a mitad, y «Borrador» lo presenta como si fuera normal.
- */
-const ESTADOS = {
-  borrador: {
-    titulo: 'Sin terminar',
-    variante: 'neutral',
-    icono: 'file-earmark',
-  },
-  en_revision: {
-    titulo: 'En revisión',
-    variante: 'warning',
-    icono: 'hourglass-split',
-  },
-  rechazado: {
-    titulo: 'Sin permiso vigente',
-    variante: 'danger',
-    icono: 'x-circle',
-  },
-}
 
 const MyEventsPage = ({
   isOpen, onClose, categories, onEventsChanged, onEditar,
@@ -117,8 +71,9 @@ const MyEventsPage = ({
     }
   }
 
-  const handleDelete = (eventId) => {
+  const handleDelete = (eventId, nombre) => {
     setConfirmDelete({
+      nombre,
       onConfirm: async () => {
         setConfirmDelete(null)
         setDeletingId(eventId)
@@ -157,30 +112,32 @@ const MyEventsPage = ({
 
   return (
     <>
-    <Modal
-      title="Mis eventos"
-      subtitle={`${events.length} ${events.length === 1 ? 'evento' : 'eventos'}`}
-      size="xl"
-      onClose={onClose}
-      className={isOpen ? 'overlay-anim-enter' : 'overlay-anim-exit'}
-      footer={
-        <Button variant="ghost" onClick={onClose}>
-          Cerrar
-        </Button>
-      }
-    >
-      <div>
+    {/*
+      Un panel lateral, como el resto de las pantallas de organizador, y no el
+      modal centrado del prototipo (9 de noviembre de 2026). Con otro estilo de
+      botones y su propio pie, era la única pantalla del grupo que no se
+      parecía a las demás; y en el celular, sus filas apretaban el motivo de un
+      rechazo en una columna de tres palabras.
+    */}
+      <div className="va__ficha-cabecera">
+        <div>
+          <h2 className="va__ficha-titulo">Mis eventos</h2>
+          <p className="va__ficha-lugar">Revisa, corrige o elimina tus eventos.</p>
+        </div>
+        <button type="button" className="va__ficha-cerrar" onClick={onClose} aria-label="Cerrar">
+          <i className="bi bi-x-lg" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="va__ficha-cuerpo ev-perfil__cuerpo">
             {loading ? (
-              <div className="text-center py-5">
-                <Cargando size={40} etiqueta="Cargando tus eventos" />
-                <p className="mt-2 text-muted">Cargando tus eventos...</p>
-              </div>
+              <p className="ev-perfil__aviso">
+                <Cargando size={20} etiqueta="" /> Cargando tus eventos…
+              </p>
             ) : events.length === 0 ? (
-              <div className="text-center py-5">
-                <i className="bi bi-calendar-x text-muted" style={{ fontSize: 48 }}></i>
-                <h6 className="mt-3">Aún no has creado ningún evento</h6>
-                <p className="text-muted">Usa "Crear evento" para publicar tu primer evento.</p>
-              </div>
+              <p className="ev-perfil__aviso">
+                <i className="bi bi-calendar-plus" aria-hidden="true" />
+                Todavía no tienes eventos. Usa «Crear evento» para publicar el primero.
+              </p>
             ) : (
               /*
                 Las filas plegadas del prototipo, y no una rejilla de tarjetas.
@@ -216,7 +173,9 @@ const MyEventsPage = ({
                 )}
 
                 <section className="ev-perfil__bloque">
-                  <p className="ev-perfil__bloque-titulo">Publicados · próximos</p>
+                  {/* «Por delante» y no «Publicados»: aquí están también los que
+                      esperan revisión o hay que corregir, cada uno con su estado. */}
+                  <p className="ev-perfil__bloque-titulo">Por delante</p>
                   <div className="ev-perfil__plegado">
                     {proximos.length === 0 && (
                       <p className="ev-perfil__zona">Nada por delante ahora mismo.</p>
@@ -228,7 +187,8 @@ const MyEventsPage = ({
                       cuenta —el de dentro sale fuera— dejando la fila partida.
                     */}
                     {proximos.map((event) => (
-                      <div className="ev-panel__fila" key={event.id}>
+                      <div className="ev-misev" key={event.id}>
+                      <div className="ev-panel__fila">
                         <button
                           type="button"
                           className="ev-perfil__evento"
@@ -269,30 +229,6 @@ const MyEventsPage = ({
                             <span className="ev-perfil__evento-meta">
                               {cuando(event)} · {event.location}
                             </span>
-                            {/*
-                              El motivo del rechazo, en la fila y no detrás de un
-                              clic: es lo único que dice qué corregir, y esconderlo
-                              hace que se vuelva a entregar lo mismo.
-                            */}
-                            {event.estado === 'rechazado' && event.motivo_rechazo && (
-                              <span className="ev-perfil__evento-meta">
-                                <i className="bi bi-exclamation-circle" aria-hidden="true" />{' '}
-                                {event.motivo_rechazo}
-                                {/* Cuánto queda para corregirlo. Un «no» sin fecha
-                                    no dice si corre prisa, y son 15 días corridos
-                                    porque conseguir un permiso no se hace en dos.
-                                    Vencido se dice también: seguir enseñando una
-                                    fecha pasada como si fuera plazo sería peor. */}
-                                {event.plazo_para_corregir && (
-                                  <>
-                                    {' · '}
-                                    {event.plazo_vencido
-                                      ? 'se acabó el plazo para corregirlo'
-                                      : `tienes hasta el ${diaLargo(event.plazo_para_corregir)}`}
-                                  </>
-                                )}
-                              </span>
-                            )}
                           </span>
                           <i className="bi bi-chevron-right" aria-hidden="true" />
                         </button>
@@ -330,13 +266,38 @@ const MyEventsPage = ({
                         <button
                           type="button"
                           className="ev-panel__fila-accion"
-                          onClick={() => handleDelete(event.id)}
+                          onClick={() => handleDelete(event.id, event.name)}
                           disabled={deletingId === event.id}
                           aria-label={`Eliminar ${event.name}`}
                           title="Eliminar"
                         >
                           <i className="bi bi-trash" aria-hidden="true" />
                         </button>
+                      </div>
+                      {/*
+                        El motivo del rechazo, a la vista y no detrás de un clic:
+                        es lo único que dice qué corregir. Va **debajo de la fila**
+                        y a todo el ancho; dentro, al lado de tres íconos, en el
+                        celular quedaba en una columna de tres palabras.
+                      */}
+                      {event.estado === 'rechazado' && event.motivo_rechazo && (
+                        <p className="ev-misev__motivo">
+                          <i className="bi bi-exclamation-circle" aria-hidden="true" />
+                          <span>
+                            <strong>Qué corregir:</strong> {event.motivo_rechazo}
+                            {/* Cuánto queda para corregirlo: son 15 días corridos,
+                                porque conseguir un permiso no se hace en dos. */}
+                            {event.plazo_para_corregir && (
+                              <>
+                                {' · '}
+                                {event.plazo_vencido
+                                  ? 'se acabó el plazo para corregirlo'
+                                  : `tienes hasta el ${diaLargo(event.plazo_para_corregir)}`}
+                              </>
+                            )}
+                          </span>
+                        </p>
+                      )}
                       </div>
                     ))}
                   </div>
@@ -369,10 +330,9 @@ const MyEventsPage = ({
                 )}
               </>
             )}
-          </div>
-    </Modal>
+      </div>
 
-    {/* Fuera del Modal: un modal dentro de otro pelea por el foco. */}
+    {/* Fuera del panel: el diálogo de confirmar va por encima de todo. */}
     {confirmDelete && (
       <ConfirmModal
         /*
@@ -384,7 +344,8 @@ const MyEventsPage = ({
          * El texto dice las dos cosas que le importan a quien pulsa: que
          * desaparece para todo el mundo, y que desde aquí no vuelve.
          */
-        message="El evento dejará de aparecer para todo el mundo, y no podrás recuperarlo desde aquí."
+        title={`¿Eliminar «${confirmDelete.nombre}»?`}
+        message="Dejará de aparecer para todo el mundo, y no podrás recuperarlo desde aquí."
         confirmText="Eliminar"
         variant="danger"
         onConfirm={confirmDelete.onConfirm}

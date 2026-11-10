@@ -4522,3 +4522,39 @@
   color: var(--ev-text-muted);
   border-style: dashed;
 }
+
+/* --- Mis eventos ---------------------------------------------------------- */
+
+/* Una fila y, si hace falta, su motivo de rechazo debajo y a todo el ancho. */
+.ev-misev {
+  display: flex;
+  flex-direction: column;
+}
+
+.ev-misev__motivo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  margin: 0 0 var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  border-left: 2px solid var(--ev-danger);
+  border-radius: 0 var(--ev-radius-sm) var(--ev-radius-sm) 0;
+  background: var(--ev-danger-subtle);
+  font-size: var(--ev-text-xs);
+  line-height: 1.5;
+  color: var(--ev-text);
+}
+
+.ev-misev__motivo > .bi {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ev-danger);
+}
+
+/* El «¿Eliminar «…»?» del diálogo de confirmar. */
+.ev-confirmar__titulo {
+  margin: 0 0 var(--ev-space-2);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text);
+}
+

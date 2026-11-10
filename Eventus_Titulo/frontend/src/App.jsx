@@ -3151,8 +3151,11 @@ function App() {
         </aside>
       )}
 
+      {capaVisible === 'myEvents' && (
+      <aside className={claseDeFicha(overlaySaliendo)} aria-label="Mis eventos">
+      <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
       <MyEventsPage
-        isOpen={activeOverlay === 'myEvents'}
+        isOpen
         onClose={closeOverlay}
         /* Editar abre el mismo formulario que crear, no un editor aparte. Y
            entra directo en «Detalles»: el lugar ya está elegido, y hacer que se
@@ -3170,6 +3173,8 @@ function App() {
         categories={categories}
         onEventsChanged={loadInitialData}
       />
+      </aside>
+      )}
 
       {/*
         Promocionar un evento: la pantalla donde se compra visibilidad.

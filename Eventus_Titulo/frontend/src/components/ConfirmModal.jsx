@@ -18,7 +18,7 @@ import Button from '../ui/Button'
  * fácil de hacer sin querer, y aquí la respuesta por defecto tiene que ser
  * explícita.
  */
-const ConfirmModal = ({ message, onConfirm, onCancel, confirmText = 'Confirmar', variant = 'danger' }) => (
+const ConfirmModal = ({ title, message, onConfirm, onCancel, confirmText = 'Confirmar', variant = 'danger' }) => (
   <Modal
     size="sm"
     onClose={onCancel}
@@ -41,6 +41,9 @@ const ConfirmModal = ({ message, onConfirm, onCancel, confirmText = 'Confirmar',
         style={{ fontSize: '2.5rem', color: 'var(--ev-warning)' }}
         aria-hidden="true"
       />
+      {/* Qué se va a hacer y sobre qué. «¿Eliminar?» a secas no dice cuál, y en
+          una lista de cinco es justo lo que hay que confirmar. */}
+      {title && <p className="ev-confirmar__titulo">{title}</p>}
       <p className="mb-0">{message}</p>
     </div>
   </Modal>
