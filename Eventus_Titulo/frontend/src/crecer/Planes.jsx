@@ -76,6 +76,18 @@ const incluye = (p) => {
 const dia = (iso) =>
   new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso))
 
+/*
+ * Si el plan vigente ya se puede renovar. Es mensual y vence; en sus últimos
+ * días se paga el mes siguiente, que se suma al que queda. Cuántos días lo dice
+ * el catálogo (`renovable_dias_antes`), que lo lee de `app/core/planes.py`: el
+ * número no se repite aquí.
+ */
+const DIA_EN_MS = 24 * 60 * 60 * 1000
+const renovable = (p, hasta) =>
+  hasta != null &&
+  p.renovable_dias_antes != null &&
+  new Date(hasta) - Date.now() <= p.renovable_dias_antes * DIA_EN_MS
+
 const Planes = ({
   planes = [],
   planActual = 'gratis',
@@ -148,17 +160,36 @@ const Planes = ({
               adivinar a cuál de los tres se refiere un botón suelto al final. */}
           {p.periodo === 'mes' && (
             p.clave === planActual ? (
-              planHasta && <p className="ev-crear__ayuda">Vigente hasta el {dia(planHasta)}.</p>
+              <>
+                {planHasta && <p className="ev-crear__ayuda">Vigente hasta el {dia(planHasta)}.</p>}
+                {puedeContratar && renovable(p, planHasta) && (
+                  <Button
+                    variant="accent"
+                    icon="arrow-repeat"
+                    block
+                    loading={contratando}
+                    onClick={() => onSuscribirse?.(p.clave)}
+                  >
+                    Renovar un mes más por {pesos(p.precio_clp)}
+                  </Button>
+                )}
+              </>
             ) : puedeContratar ? (
-              <Button
-                variant="accent"
-                icon="credit-card"
-                block
-                loading={contratando}
-                onClick={() => onSuscribirse?.(p.clave)}
-              >
-                Contratar por {pesos(p.precio_clp)} al mes
-              </Button>
+              <>
+                {/* Venció: la cuenta volvió al gratuito y la fecha se quedó para
+                    decirlo. Sin esta línea, alguien que pagó el mes pasado vería
+                    «Contratar» sin saber qué pasó con su plan. */}
+                {planHasta && <p className="ev-crear__ayuda">Tu plan venció el {dia(planHasta)}.</p>}
+                <Button
+                  variant="accent"
+                  icon="credit-card"
+                  block
+                  loading={contratando}
+                  onClick={() => onSuscribirse?.(p.clave)}
+                >
+                  Contratar por {pesos(p.precio_clp)} al mes
+                </Button>
+              </>
             ) : (
               <p className="ev-crear__ayuda">
                 Para contratar un plan primero tienes que ser organizador acreditado.

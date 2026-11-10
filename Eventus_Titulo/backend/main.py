@@ -3,6 +3,8 @@ Eventus-NG v2.0 - FastAPI Backend
 Aplicación principal FastAPI para el sistema de gestión de eventos
 """
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -12,7 +14,7 @@ from sqlalchemy import text
 import uvicorn
 
 from app.core.config import settings
-from app.core.database import engine, Base
+from app.core.database import engine, Base, SessionLocal
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -30,6 +32,27 @@ from app.routes import (
 # por eso vive en su propio paquete. Ver `app/simulador_webpay/__init__.py`.
 from app.simulador_webpay import modelo as modelo_webpay  # noqa: F401
 from app.simulador_webpay import rutas as rutas_webpay
+from app.services.pago_service import PagoService
+
+# Cada cuánto se vence el plan Productora de quien no ha vuelto a entrar. A quien
+# entra se le vence al pedir (`get_current_user`); esto es por sus eventos, que
+# siguen saliendo destacados en el mapa aunque esa persona no entre.
+VENCER_PLANES_CADA_SEGUNDOS = 10 * 60
+
+
+async def vencer_planes_cada(segundos: int) -> None:
+    """El plan Productora es mensual: ver `PagoService.vencer_planes`."""
+    def una_vuelta():
+        with SessionLocal() as db:
+            PagoService.vencer_planes(db)
+
+    while True:
+        try:
+            await asyncio.to_thread(una_vuelta)
+        except Exception:
+            # Una vuelta fallida —la base caída un momento— no apaga las siguientes.
+            logging.getLogger("eventus").exception("No se pudieron vencer los planes")
+        await asyncio.sleep(segundos)
 
 
 @asynccontextmanager
@@ -39,9 +62,14 @@ async def lifespan(app: FastAPI):
 
     Las tablas se crean al arrancar, no al importar el módulo: así importar
     `main` (por ejemplo en los tests) no toca la base de datos.
+
+    Y queda corriendo el vencimiento de los planes: una vuelta al arrancar y
+    otra cada diez minutos.
     """
     Base.metadata.create_all(bind=engine)
+    vencimientos = asyncio.create_task(vencer_planes_cada(VENCER_PLANES_CADA_SEGUNDOS))
     yield
+    vencimientos.cancel()
 
 
 # Configuración de la aplicación

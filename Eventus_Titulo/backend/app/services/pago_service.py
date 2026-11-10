@@ -37,6 +37,7 @@ from typing import Optional
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import planes
@@ -197,8 +198,18 @@ class PagoService:
                 detail="El único plan que se contrata es Productora; el gratuito no se paga.",
             )
         hasta = as_aware(usuario.plan_hasta)
-        if usuario.plan == planes.PRODUCTORA and (hasta is None or hasta > utcnow()):
-            raise _conflicto("Ya tienes el plan Productora vigente.")
+        if usuario.plan == planes.PRODUCTORA:
+            # Vigente, se renueva solo en su última semana: el mes nuevo se suma
+            # al que queda (ver `_entregar`). Sin fecha no vence, así que no hay
+            # nada que renovar.
+            renovable = timedelta(days=planes.PLANES[planes.PRODUCTORA]["renovable_dias_antes"])
+            if hasta is None:
+                raise _conflicto("Ya tienes el plan Productora.")
+            if hasta - utcnow() > renovable:
+                raise _conflicto(
+                    f"Ya tienes el plan Productora vigente. Se puede renovar en los "
+                    f"últimos {renovable.days} días antes de que venza."
+                )
         return PagoService._iniciar(
             db, usuario, planes.PRODUCTORA, planes.PRECIO_PRODUCTORA_MENSUAL_CLP, None,
             url_retorno, url_de_pago,
@@ -304,6 +315,87 @@ class PagoService:
             )
         # El evento adicional (`por_evento` sin evento) no entrega nada todavía:
         # queda como crédito y se gasta al crear el evento.
+
+    @staticmethod
+    def vencer_planes(db: Session, usuario: Optional[User] = None) -> int:
+        """
+        El plan Productora es mensual: al vencer, la cuenta vuelve al gratuito.
+
+        ------------------------------------------------------------------------
+        Por qué existe
+        ------------------------------------------------------------------------
+        `plan_hasta` se escribía al pagar y nadie lo leía después. Todas las
+        reglas de planes —el cupo, las imágenes, la promoción, «dónde
+        publicar»— deciden con `usuario.plan`, así que un mes después de pagar
+        la cuenta seguía con todo. Daniel, el 9 de noviembre de 2026: «debería
+        ser mensual». Con esto, `usuario.plan` dice siempre el plan vigente y
+        ninguna de esas reglas tiene que mirar la fecha.
+
+        ------------------------------------------------------------------------
+        Qué se retira y qué no
+        ------------------------------------------------------------------------
+        Es lo inverso de `_entregar`: el plan destacó todos los eventos de la
+        cuenta, así que al vencer dejan de estarlo, **salvo los que se
+        promocionaron pagando aparte**, que se compraron sueltos y ya son de ese
+        evento (la misma regla que `promocion_pagada`). Lo publicado no se
+        despublica ni pierde fotos: el plan gratuito limita lo que se crea o se
+        agrega desde ahora.
+
+        `plan_hasta` se queda como está: es la fecha en que venció, y la
+        pantalla de Planes la dice. Un plan sin fecha (las cuentas sembradas,
+        una cortesía) no vence.
+
+        ------------------------------------------------------------------------
+        Cuándo corre
+        ------------------------------------------------------------------------
+        Con `usuario`, para esa cuenta: lo llama `get_current_user` en cada
+        petición, así que quien pide nunca ve un plan que ya venció. Sin
+        `usuario`, para todas: lo corre el servidor al arrancar y cada pocos
+        minutos (`main.py`), para que los eventos de quien no vuelve a entrar
+        también dejen de salir destacados.
+
+        Devuelve cuántas cuentas vencieron.
+        """
+        ahora = utcnow()
+
+        def vencida(cuenta: User) -> bool:
+            hasta = as_aware(cuenta.plan_hasta)
+            return cuenta.plan == planes.PRODUCTORA and hasta is not None and hasta <= ahora
+
+        if usuario is not None:
+            # El atajo de cada petición: casi nunca hay nada que hacer, y se sabe
+            # sin preguntarle a la base.
+            cuentas = [usuario] if vencida(usuario) else []
+        else:
+            cuentas = [
+                cuenta
+                for cuenta in db.query(User).filter(
+                    User.plan == planes.PRODUCTORA, User.plan_hasta.isnot(None)
+                )
+                if vencida(cuenta)
+            ]
+        if not cuentas:
+            return 0
+
+        # Sin nulos: un `NOT IN` con un nulo en la lista no deja pasar ninguna fila.
+        pagados = select(Pago.event_id).where(
+            Pago.concepto == planes.POR_EVENTO,
+            Pago.estado == APROBADO,
+            Pago.event_id.isnot(None),
+        )
+        for cuenta in cuentas:
+            cuenta.plan = planes.GRATIS
+            (
+                db.query(Event)
+                .filter(
+                    Event.organizer_id == cuenta.id,
+                    Event.destacado.is_(True),
+                    Event.id.not_in(pagados),
+                )
+                .update({Event.destacado: False}, synchronize_session=False)
+            )
+        db.commit()
+        return len(cuentas)
 
     @staticmethod
     def abandonar(db: Session, usuario: User, token: str = None, orden: str = None) -> dict:

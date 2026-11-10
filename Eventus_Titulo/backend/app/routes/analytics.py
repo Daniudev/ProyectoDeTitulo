@@ -71,7 +71,8 @@ def _exigir_el_recomendador(usuario: User) -> None:
     formulario.
 
     Mira `usuario.plan` como el resto de las reglas de planes —el cupo, las
-    imágenes, la promoción—, que tampoco miran `plan_hasta`.
+    imágenes, la promoción—, y basta: `get_current_user` ya le venció el plan
+    a quien se le acabó el mes (`PagoService.vencer_planes`).
     """
     if not planes.tiene_recomendador(usuario.plan or planes.GRATIS):
         raise HTTPException(

@@ -120,6 +120,7 @@ PLANES = {
         "recomendador": False,
         "asesoria": False,
         "imagenes": 1,
+        "renovable_dias_antes": None,
         # Una línea: lo que incluye lo dicen las filas de la pantalla de Planes.
         "descripcion": "Para quien organiza algo de vez en cuando.",
     },
@@ -135,6 +136,7 @@ PLANES = {
         "recomendador": False,
         "asesoria": False,
         "imagenes": 5,
+        "renovable_dias_antes": None,
         "descripcion": "Destaca un evento suelto, sin suscripción.",
     },
     PRODUCTORA: {
@@ -147,6 +149,12 @@ PLANES = {
         "recomendador": True,
         "asesoria": True,
         "imagenes": 5,
+        # Es mensual y vence (`PagoService.vencer_planes`). En su última semana
+        # se puede pagar el mes siguiente, que se suma al que queda: sin esto,
+        # renovar obligaba a dejarlo vencer y los eventos perdían el destacado
+        # hasta volver a pagar. Vive aquí para que la pantalla lo lea del
+        # catálogo en vez de repetir el número.
+        "renovable_dias_antes": 7,
         "descripcion": "Para quien organiza todos los meses.",
     },
 }

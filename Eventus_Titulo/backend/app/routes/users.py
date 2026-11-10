@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.auth import create_access_token, verify_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.core.time import as_aware
+from app.services.pago_service import PagoService
 from app.services.user_service import UserService
 from app.services.recomendacion_service import RecomendacionService
 from app.schemas.recomendacion import MisIntereses
@@ -67,6 +68,11 @@ async def get_current_user(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Tu contraseña cambió: vuelve a iniciar sesión"
             )
+
+    # El plan Productora es mensual: si a esta cuenta se le venció, vuelve al
+    # gratuito antes de que ninguna regla lo lea. Casi siempre no hace nada y no
+    # toca la base. Ver `PagoService.vencer_planes`.
+    PagoService.vencer_planes(db, user)
 
     return user
 
@@ -154,7 +160,11 @@ async def login_user(
             detail="Credenciales incorrectas",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
+    # El login devuelve la cuenta sin pasar por `get_current_user`: sin esto, la
+    # app guardaría un plan ya vencido hasta la siguiente petición.
+    PagoService.vencer_planes(db, user)
+
     # Crear token
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(

@@ -287,6 +287,73 @@ def test_pagar_el_plan_productora(mundo):
     assert error.value.status_code == 409
 
 
+# ------------------------------------------------------------------------------
+# El plan Productora es mensual
+# ------------------------------------------------------------------------------
+
+def _productora_hasta(db, nombre, dias):
+    """Una cuenta Productora a la que le quedan `dias` (negativos: ya venció)."""
+    persona = _organizador(db, nombre, plan=planes.PRODUCTORA)
+    persona.plan_hasta = utcnow() + timedelta(days=dias)
+    db.commit()
+    return persona
+
+
+def test_al_vencer_el_plan_la_cuenta_vuelve_al_gratuito(mundo):
+    db = mundo["db"]
+    persona = _organizador(db, "vence")
+    pagado = _evento(db, persona, "Promocionado aparte")
+    iniciado = PagoService.iniciar_promocion(db, persona, pagado.id, RETORNO, URL_DE_PAGO)
+    _pagar(db, iniciado["token"])
+    PagoService.confirmar(db, persona, iniciado["token"], URL_DE_PAGO)
+    # Después contrató Productora, que destacó el resto, y se le acabó el mes.
+    del_plan = _evento(db, persona, "Destacado por el plan", destacado=True)
+    persona.plan = planes.PRODUCTORA
+    persona.plan_hasta = utcnow() - timedelta(days=1)
+    db.commit()
+
+    assert PagoService.vencer_planes(db) == 1
+    for cosa in (persona, del_plan, pagado):
+        db.refresh(cosa)
+    assert persona.plan == planes.GRATIS
+    assert persona.plan_hasta is not None, "la fecha se queda: es cuándo venció"
+    assert del_plan.destacado is False
+    assert pagado.destacado is True, "lo que se pagó aparte es de ese evento"
+
+
+def test_un_plan_vigente_o_sin_fecha_no_vence(mundo):
+    db = mundo["db"]
+    vigente = _productora_hasta(db, "vigente", 5)
+    sin_fecha = mundo["productora"]   # sin `plan_hasta`: sembrada o de cortesía
+    evento = _evento(db, vigente, "Sigue destacado", destacado=True)
+
+    assert PagoService.vencer_planes(db) == 0
+    for cosa in (vigente, sin_fecha, evento):
+        db.refresh(cosa)
+    assert vigente.plan == sin_fecha.plan == planes.PRODUCTORA
+    assert evento.destacado is True
+
+
+def test_en_la_ultima_semana_se_renueva_y_el_mes_se_suma(mundo):
+    db = mundo["db"]
+    persona = _productora_hasta(db, "renueva", 3)
+    antes = persona.plan_hasta
+    iniciado = PagoService.iniciar_plan(db, persona, planes.PRODUCTORA, RETORNO, URL_DE_PAGO)
+    _pagar(db, iniciado["token"])
+    PagoService.confirmar(db, persona, iniciado["token"], URL_DE_PAGO)
+
+    db.refresh(persona)
+    sumados = persona.plan_hasta.replace(tzinfo=None) - antes.replace(tzinfo=None)
+    assert sumados.days == 30, "el mes nuevo empieza cuando termina el que queda"
+
+
+def test_con_mas_de_una_semana_por_delante_no_se_renueva(mundo):
+    persona = _productora_hasta(mundo["db"], "temprano", 20)
+    with pytest.raises(HTTPException) as error:
+        PagoService.iniciar_plan(mundo["db"], persona, planes.PRODUCTORA, RETORNO, URL_DE_PAGO)
+    assert error.value.status_code == 409
+
+
 def _evento_nuevo(categoria_id, nombre="Segunda tocata del mes"):
     return EventCreate(
         name=nombre, description="Una segunda tocata, la que se pagó aparte.",
@@ -412,3 +479,31 @@ def test_la_pantalla_de_pago_de_punta_a_punta(db, cliente):
     }, follow_redirects=False)
     assert vuelta.status_code == 303
     assert vuelta.headers["location"] == f"{RETORNO}?token_ws={token}"
+
+
+def test_quien_entra_con_el_plan_vencido_ya_es_gratuito(db, cliente):
+    """
+    `get_current_user` vence el plan al pedir: quien entra no espera a la vuelta
+    que el servidor da cada diez minutos.
+    """
+    from app.core.auth import create_access_token
+
+    persona = _productora_hasta(db, "entra", -1)
+    token = create_access_token({"sub": persona.username})
+    respuesta = cliente.get("/api/users/me", headers={"Authorization": f"Bearer {token}"})
+    assert respuesta.status_code == 200
+    assert respuesta.json()["plan"] == planes.GRATIS
+
+
+def test_el_login_tampoco_devuelve_un_plan_vencido(db, cliente):
+    """El login entrega la cuenta sin pasar por `get_current_user`."""
+    from app.core.auth import get_password_hash
+
+    persona = _productora_hasta(db, "inicia", -1)
+    persona.hashed_password = get_password_hash("Clave-de-prueba-1")
+    db.commit()
+    respuesta = cliente.post(
+        "/api/users/login", data={"username": persona.email, "password": "Clave-de-prueba-1"},
+    )
+    assert respuesta.status_code == 200
+    assert respuesta.json()["user"]["plan"] == planes.GRATIS
