@@ -662,6 +662,49 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
     return sembrados
 
 
+
+def pdf_de_prueba(lineas: list[str]) -> bytes:
+    """
+    Un PDF de verdad, de una página, con estas líneas escritas.
+
+    Lo que se sembraba antes empezaba como un PDF pero no tenía ninguna página,
+    así que el visor del navegador decía que el archivo estaba dañado: el permiso
+    de la cola del panel no se podía leer, que es justo lo que hay que hacer para
+    aprobarlo. Se arma a mano —sin bibliotecas— y con la tabla de posiciones
+    (`xref`) calculada, que es lo que un lector de PDF necesita para abrirlo.
+    """
+    def texto_pdf(t: str) -> str:
+        return t.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    flujo = ["BT", "/F1 14 Tf", "72 760 Td", "18 TL"]
+    for linea in lineas:
+        flujo.append(f"({texto_pdf(linea)}) Tj T*")
+    flujo.append("ET")
+    contenido = "\n".join(flujo).encode("cp1252", errors="replace")
+
+    objetos = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(contenido)).encode() + b" >>\nstream\n" + contenido + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]
+    salida = bytearray(b"%PDF-1.4\n")
+    posiciones = []
+    for numero, cuerpo in enumerate(objetos, start=1):
+        posiciones.append(len(salida))
+        salida += f"{numero} 0 obj\n".encode() + cuerpo + b"\nendobj\n"
+    inicio_xref = len(salida)
+    salida += f"xref\n0 {len(objetos) + 1}\n0000000000 65535 f \n".encode()
+    for posicion in posiciones:
+        salida += f"{posicion:010d} 00000 n \n".encode()
+    salida += (
+        f"trailer\n<< /Size {len(objetos) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{inicio_xref}\n%%EOF\n"
+    ).encode()
+    return bytes(salida)
+
 def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
     """
     Un evento en revisión y otro rechazado. **El borrador ya no se siembra.**
@@ -776,12 +819,17 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
         db.flush()  # para tener el id antes de colgarle el documento
 
         if estado in (EN_REVISION, RECHAZADO):
-            contenido = (
-                f"%PDF-1.4\n% Permiso sembrado para «{nombre}».\n"
-                f"% No es un documento real: es un archivo de prueba con forma de PDF.\n"
-                f"1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
-            ).encode("utf-8")
-            archivo, url = almacen.guardar(contenido, "pdf", almacen.DOCUMENTOS)
+            contenido = pdf_de_prueba([
+                "Permiso del recinto (documento de prueba)",
+                f"Evento: {nombre}",
+                f"Recinto: {recinto}",
+                "Sembrado por scripts/seed.py. No es un documento real.",
+            ])
+            # «.pdf» con punto: es la extensión entera, como la devuelve
+            # `almacen.extension_de` en una subida real. Sin el punto el archivo
+            # se llamaba «…f9aa7pdf», el servidor lo entregaba como binario
+            # genérico y el navegador lo descargaba en vez de abrirlo.
+            archivo, url = almacen.guardar(contenido, ".pdf", almacen.DOCUMENTOS)
             db.add(EventDocument(
                 event_id=evento.id,
                 tipo="arriendo",
