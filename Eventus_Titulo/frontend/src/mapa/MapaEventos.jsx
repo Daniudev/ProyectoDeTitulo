@@ -1,10 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Maplibre, { AttributionControl, Layer, Marker, NavigationControl, Source } from 'react-map-gl/maplibre'
+import urlDelWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './mapa.css'
 import Button from '../ui/Button'
 import { Cargando } from '../marca'
 import { colorDeCategoria, iconoDeCategoria } from './categorias'
+
+/*
+ * MapLibre con su worker empaquetado por Vite.
+ *
+ * MapLibre 6 viene en tres módulos —el principal, uno compartido y el worker— y
+ * busca el worker al lado de su archivo principal, con una ruta que arma en
+ * tiempo de ejecución. Vite no ve esa ruta, así que el build no copiaba el
+ * worker: el servidor contestaba la página HTML de respaldo, el mapa no
+ * terminaba de cargar nunca y la portada no se iba. En desarrollo no pasa
+ * porque Vite sirve `node_modules` tal cual. Lo cazó el ensayo de la imagen de
+ * producción del 10 de noviembre de 2026.
+ *
+ * `?worker&url` hace que Vite empaquete el worker con lo que importa y devuelva
+ * su dirección; `react-map-gl` acepta la librería como promesa en `mapLib`.
+ */
+const maplibreConWorker = import('maplibre-gl').then((maplibre) => {
+  maplibre.setWorkerUrl(urlDelWorker)
+  return maplibre
+})
 
 const ID_FUENTE = 'eventos'
 const ID_CELDAS = 'celdas-del-ano'
@@ -672,6 +692,7 @@ const MapaEventos = ({
     <div className={`mapa${atenuarPines ? ' mapa--atenuado' : ''}`}>
       <Maplibre
         ref={mapaRef}
+        mapLib={maplibreConWorker}
         initialViewState={VISTA_INICIAL}
         mapStyle={ESTILOS[tema] ?? ESTILOS.light}
         style={{ width: '100%', height: '100%' }}
