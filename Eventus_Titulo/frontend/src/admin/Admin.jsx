@@ -418,15 +418,13 @@ const EventosEnRevision = ({ cola, onPublicar, onRechazar, ocupado }) => {
 
   return (
     <>
+      {/* Una línea: qué hay que revisar y en cuánto plazo. El porqué —el plazo es
+          lo que se le prometió a quien publicó, y el RUT ya se revisó al acreditar—
+          se leía como documentación (Daniel, 9 de noviembre de 2026). */}
+      {/* Con espacios que no se parten: «2 a / 5 días» en dos líneas se leía mal. */}
       <p className="ad-seccion__intro">
-        Cada evento espera{' '}
-        <strong>
-          {PLAZO_MINIMO} a {PLAZO_MAXIMO} días hábiles
-        </strong>{' '}
-        por una respuesta: es lo que se le prometió a quien lo publicó. Lo que se revisa
-        es <strong>el permiso del lugar</strong> — que el documento corresponda a ese
-        recinto y a esa fecha. El RUT del organizador ya se comprobó al acreditarlo, y
-        son dos preguntas distintas.
+        Revisa que el permiso corresponda al lugar y a la fecha. Plazo:{' '}
+        <strong>{PLAZO_MINIMO}&nbsp;a&nbsp;{PLAZO_MAXIMO}&nbsp;días hábiles</strong>.
       </p>
 
       {cola.length === 0 ? (
@@ -625,13 +623,12 @@ const FilaDeSolicitud = ({ u, onAcreditar, onRechazar, ocupado }) => {
 
 const Solicitudes = ({ cola, onAcreditar, onRechazar, ocupado }) => (
   <>
+    {/* Una línea, como el resto del panel. Lo que explicaba —que ser organizador es
+        un permiso encima de la cuenta, y que el permiso de cada evento se revisa en
+        la otra cola— queda en este comentario y no en la pantalla. */}
     <p className="ad-seccion__intro">
-      Cuentas que pidieron ser organizador. Ser organizador es{' '}
-      <strong>un permiso encima</strong> de la cuenta de asistente, no otra cuenta:
-      quien organiza también asiste y conserva su perfil. Lo que se comprueba aquí es
-      que <strong>la persona o la empresa existe</strong> —RUT y antecedentes—, y se
-      comprueba <strong>una sola vez</strong>. Que pueda hacer un evento concreto en un
-      lugar concreto es la otra cola.
+      Cuentas que pidieron ser organizador. Comprueba que la persona o la empresa exista
+      (RUT y antecedentes).
     </p>
 
     {cola.length === 0 ? (
@@ -654,22 +651,12 @@ const Solicitudes = ({ cola, onAcreditar, onRechazar, ocupado }) => (
     )}
 
     {/*
-      Rechazar dejó de ser una promesa vacía el 11 de septiembre de 2026. Antes
-      aquí había una nota diciendo por qué no existía el botón: el servidor sabía
-      acreditar y revocar, no registrar un rechazo, así que un botón habría hecho
-      creer que la persona fue avisada sin avisarla.
-
-      Lo que faltaba no era el endpoint, era **dónde se entera**. La tarjeta del
-      menú resolvió eso, y con ella las dos preguntas de producto que esta nota
-      dejaba abiertas quedan contestadas: se le dice el motivo tal cual, y sí
-      puede volver a solicitarlo — al reenviar el formulario, la solicitud vuelve
-      a esta cola.
+      Un rechazo se le dice a la persona: el motivo aparece en su menú, donde
+      antes leía «Solicitud en revisión», y desde ahí puede corregir y volver a
+      enviarla, y entonces reaparece en esta cola. Lo decía una nota al pie, y se
+      quitó con el resto del texto que se leía como documentación (Daniel, 9 de
+      noviembre de 2026). Al rechazar, el formulario ya dice que lo lee tal cual.
     */}
-    <p className="ad__limite">
-      <strong>Un rechazo se le dice a la persona.</strong> El motivo aparece en su
-      menú, donde antes leía «Solicitud en revisión», y desde ahí puede corregir y
-      volver a enviarla: entonces reaparece en esta cola.
-    </p>
   </>
 )
 
@@ -698,10 +685,8 @@ const Pagos = ({ pagos }) => {
   return (
     <>
       <p className="ad-seccion__intro">
-        Las órdenes de compra de Eventus, pagadas con <strong>Webpay Plus</strong>{' '}
-        (simulado: no hay cobros reales). Una orden solo entrega lo comprado cuando
-        Webpay confirma el pago; las rechazadas, anuladas y vencidas quedan aquí con su
-        motivo y <strong>sin entregar nada</strong>.
+        Las órdenes de compra con Webpay Plus, también las rechazadas, anuladas o
+        vencidas.
       </p>
 
       {pagos.length === 0 ? (
@@ -937,10 +922,11 @@ const Bandeja = ({ tickets, eventos, onResolver, onReabrir, ocupado }) => {
 
   return (
     <>
+      {/* Por antigüedad dentro de cada prioridad, y no por novedad: una bandeja por
+          novedad deja el fondo sin tocar para siempre. Eso es el porqué y se queda
+          aquí; la pantalla dice el orden y nada más. */}
       <p className="ad-seccion__intro">
-        Ordenada por prioridad y, dentro de la misma, <strong>por antigüedad</strong>: lo
-        más viejo primero. Una bandeja ordenada por novedad deja el fondo sin tocar para
-        siempre, y quien lleva cinco días esperando es el que peor lo está pasando.
+        Los reportes, por prioridad y del más antiguo al más nuevo.
       </p>
 
       {abiertos.length === 0 && tickets.length > 0 && (
@@ -964,9 +950,7 @@ const Bandeja = ({ tickets, eventos, onResolver, onReabrir, ocupado }) => {
         <>
           <p className="ad-cola">
             No pueden entrar
-            <span className="ad-cola__nota">
-              sin cuenta — se contesta al correo, no hay perfil que abrir
-            </span>
+            <span className="ad-cola__nota">se contestan por correo</span>
           </p>
           <div className="ad-lista">{deAcceso.map(fila)}</div>
         </>
