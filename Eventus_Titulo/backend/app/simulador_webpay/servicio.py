@@ -221,9 +221,9 @@ def registrar_tarjeta(
 
     if tarjeta["tipo"] == "credito":
         if not re.fullmatch(r"(0[1-9]|1[0-2])/\d{2}", (vencimiento or "").strip()):
-            raise ErrorWebpay("El vencimiento va como MM/AA. Con las de prueba sirve cualquiera.", "tarjeta")
+            raise ErrorWebpay("El vencimiento va como MM/AA.", "tarjeta")
         if solo_digitos(cvv) != tarjeta["cvv"]:
-            raise ErrorWebpay(f"El CVV de la tarjeta de prueba {tarjeta['marca']} es {tarjeta['cvv']}.", "tarjeta")
+            raise ErrorWebpay("El CVV no corresponde a esta tarjeta.", "tarjeta")
         cuotas = max(1, min(int(cuotas or 1), 12))
         tipo_de_pago = "VC" if cuotas > 1 else "VN"
     else:
@@ -251,7 +251,7 @@ def autenticar_en_el_banco(db: Session, token: str, rut: str, clave: str, acepta
         raise ErrorWebpay("Falta elegir la tarjeta.", "tarjeta")
 
     if acepta and (solo_digitos(rut) != RUT_DE_PRUEBA or (clave or "").strip() != CLAVE_DE_PRUEBA):
-        raise ErrorWebpay("Para el banco de prueba, el RUT es 11.111.111-1 y la clave 123.", "banco")
+        raise ErrorWebpay("El RUT o la clave no son correctos.", "banco")
 
     aprobado = acepta and bool(transaccion.tarjeta_aprueba)
     transaccion.status = AUTORIZADA if aprobado else FALLIDA

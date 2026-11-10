@@ -13,6 +13,7 @@ salida a la pasarela y la vuelta con un token que todavía hay que confirmar.
 Parecida a la de Webpay en el orden de las cosas —monto, tarjeta, banco—, sin
 su logotipo ni su marca, y con el aviso de simulador siempre a la vista.
 """
+import json
 from html import escape
 
 from app.simulador_webpay.modelo import TransaccionWebpay
@@ -20,18 +21,8 @@ from app.simulador_webpay.servicio import TARJETAS, segundos_para_pagar
 
 PREFIJO = "/webpay-simulado"
 
-TIPOS = {"credito": "Crédito", "debito": "Débito", "prepago": "Prepago"}
-
-
 def _pesos(monto: int) -> str:
     return f"${monto:,}".replace(",", ".")
-
-
-def _numero_legible(numero: str) -> str:
-    """En grupos de cuatro, como se lee en la tarjeta. Amex va 4-6-5."""
-    if len(numero) == 15:
-        return f"{numero[:4]} {numero[4:10]} {numero[10:]}"
-    return " ".join(numero[i:i + 4] for i in range(0, len(numero), 4))
 
 
 ESTILOS = """
@@ -69,16 +60,6 @@ input:focus, select:focus { outline: 2px solid var(--acento); outline-offset: 1p
 .boton--secundario { background: transparent; color: var(--acento); border: 1px solid var(--borde); }
 .boton--secundario:hover { background: #fff; border-color: var(--acento); }
 h1 { margin: 0 0 4px; font-size: 18px; }
-details summary { cursor: pointer; font-weight: 700; font-size: 14px; }
-.pruebas p { font-size: 13px; color: var(--suave); line-height: 1.45; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-td, th { padding: 7px 4px; border-bottom: 1px solid var(--borde); text-align: left; }
-th { color: var(--suave); font-weight: 600; }
-td code { font-size: 12px; }
-.res-si { color: var(--ok); font-weight: 600; }
-.res-no { color: var(--error); font-weight: 600; }
-.usar { font: inherit; font-size: 12px; font-weight: 700; color: var(--acento); background: none;
-        border: 1px solid var(--borde); border-radius: 8px; padding: 4px 8px; cursor: pointer; }
 .pie { text-align: center; font-size: 12px; color: var(--suave); }
 """
 
@@ -152,23 +133,19 @@ def _formulario_anular(token: str) -> str:
 
 
 def pantalla_tarjeta(transaccion: TransaccionWebpay, error: str = None, numero: str = "") -> str:
-    """El primer paso: la tarjeta, con las de prueba a mano."""
-    aviso = f'<p class="aviso aviso--error" role="alert">{escape(error)}</p>' if error else ""
+    """
+    El primer paso: la tarjeta.
 
-    filas = []
-    for digitos, t in TARJETAS.items():
-        resultado = (
-            '<span class="res-si">Aprueba</span>' if t["aprueba"]
-            else '<span class="res-no">Rechaza</span>'
-        )
-        # Tres columnas y no cuatro: el resultado va bajo la marca, para que la
-        # tabla quepa en un celular sin desplazarse hacia el lado.
-        filas.append(
-            f"<tr><td>{escape(t['marca'])}<br><small>{TIPOS[t['tipo']]} · {resultado}</small></td>"
-            f"<td><code>{_numero_legible(digitos)}</code></td>"
-            f"<td><button type=\"button\" class=\"usar\" data-numero=\"{digitos}\" "
-            f"data-cvv=\"{t['cvv'] or ''}\" data-tipo=\"{t['tipo']}\">Usar</button></td></tr>"
-        )
+    Las tarjetas de prueba no se muestran (Daniel, 9 de noviembre de 2026): la
+    pantalla tiene que verse terminada, como la de Webpay, y quien hace la
+    demostración las tiene anotadas en `Documentacion/CREDENCIALES.md` y en el
+    manual. La página las conoce sin enseñarlas: con el número escrito sabe si
+    es de débito o de prepago, y entonces esconde el vencimiento, el CVV y las
+    cuotas, que esas no piden.
+    """
+    aviso = f'<p class="aviso aviso--error" role="alert">{escape(error)}</p>' if error else ""
+    # De cada tarjeta de prueba, solo su tipo: lo que el formulario necesita.
+    tipos = json.dumps({digitos: t["tipo"] for digitos, t in TARJETAS.items()})
 
     cuotas = "".join(
         f'<option value="{n}">{"Sin cuotas" if n == 1 else f"{n} cuotas"}</option>'
@@ -177,8 +154,8 @@ def pantalla_tarjeta(transaccion: TransaccionWebpay, error: str = None, numero: 
 
     cuerpo = f"""
 {_resumen(transaccion)}
-<p class="aviso">Esto es un <strong>simulador</strong>: solo acepta las tarjetas de prueba de
-Transbank que están más abajo. No escribas una tarjeta real.</p>
+<p class="aviso">Esto es un <strong>simulador</strong>: solo acepta tarjetas de prueba de
+Transbank. No escribas una tarjeta real.</p>
 {aviso}
 <section class="tarjeta">
   <h1>Paga con tu tarjeta</h1>
@@ -196,45 +173,33 @@ Transbank que están más abajo. No escribas una tarjeta real.</p>
     <button class="boton boton--pagar" type="submit">Continuar</button>
   </form>
 </section>
-{_formulario_anular(transaccion.token)}
-<section class="tarjeta pruebas">
-  <details open>
-    <summary>Tarjetas de prueba</summary>
-    <p>Son las del ambiente de integración de Transbank. Unas aprueban y otras rechazan,
-    para poder ver los dos finales. El vencimiento puede ser cualquiera.</p>
-    <table>
-      <thead><tr><th>Tarjeta</th><th>Número</th><th></th></tr></thead>
-      <tbody>{"".join(filas)}</tbody>
-    </table>
-    <p>Después el banco pide <strong>RUT 11.111.111-1</strong> y <strong>clave 123</strong>.</p>
-  </details>
-</section>"""
+{_formulario_anular(transaccion.token)}"""
 
     script = _reloj(transaccion) + """
 (function () {
+  var TIPOS = """ + tipos + """;
   var numero = document.getElementById('numero');
   var credito = document.getElementById('campos-credito');
   var cuotas = document.getElementById('campo-cuotas');
-  function mostrar(tipo) {
+  function mostrar() {
+    var tipo = TIPOS[numero.value.replace(/\\D/g, '')];
     var esCredito = tipo !== 'debito' && tipo !== 'prepago';
     credito.style.display = esCredito ? '' : 'none';
     cuotas.style.display = esCredito ? '' : 'none';
   }
-  document.querySelectorAll('.usar').forEach(function (b) {
-    b.addEventListener('click', function () {
-      numero.value = b.dataset.numero.replace(/(\\d{4})(?=\\d)/g, '$1 ');
-      document.getElementById('cvv').value = b.dataset.cvv;
-      document.getElementById('vencimiento').value = b.dataset.cvv ? '12/29' : '';
-      mostrar(b.dataset.tipo);
-      numero.focus();
-    });
-  });
+  numero.addEventListener('input', mostrar);
+  mostrar();
 })();"""
     return _pagina("Webpay Plus · simulador", cuerpo, script)
 
 
 def pantalla_banco(transaccion: TransaccionWebpay, tarjeta: dict, error: str = None) -> str:
-    """El segundo paso: el banco pide autorizar el pago."""
+    """
+    El segundo paso: el banco pide autorizar el pago.
+
+    Sin el RUT y la clave de prueba a la vista, por lo mismo que las tarjetas:
+    están anotados en `Documentacion/CREDENCIALES.md`.
+    """
     aviso = f'<p class="aviso aviso--error" role="alert">{escape(error)}</p>' if error else ""
     if tarjeta["tipo"] == "credito":
         cuotas = transaccion.installments_number
@@ -251,14 +216,13 @@ def pantalla_banco(transaccion: TransaccionWebpay, tarjeta: dict, error: str = N
   <strong>{escape(transaccion.card_number or '')}</strong> · {forma}</p>
   <form method="post" action="{PREFIJO}/pagar/banco" autocomplete="off">
     <input type="hidden" name="token_ws" value="{escape(transaccion.token)}">
-    <label>RUT <input name="rut" placeholder="11.111.111-1"></label>
-    <label>Clave <input name="clave" type="password" placeholder="123"></label>
+    <label>RUT <input name="rut" placeholder="12.345.678-9"></label>
+    <label>Clave <input name="clave" type="password"></label>
     <div class="fila">
       <button class="boton boton--secundario" type="submit" name="accion" value="rechazar">Rechazar</button>
       <button class="boton boton--pagar" type="submit" name="accion" value="aceptar">Aceptar</button>
     </div>
   </form>
-  <p class="dato">En el ambiente de pruebas el RUT es 11.111.111-1 y la clave 123.</p>
 </section>"""
     return _pagina("Webpay Plus · banco de prueba", cuerpo, _reloj(transaccion))
 
