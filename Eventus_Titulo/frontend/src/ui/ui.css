@@ -1111,3 +1111,90 @@ textarea.ev-field__control {
 .ev-card--promocionado .ev-medalla {
   border-color: var(--ev-promo);
 }
+
+/* ==========================================================================
+   ¿Cómo funciona?
+   --------------------------------------------------------------------------
+   La guía de una pantalla, plegada. Ver `ComoFunciona.jsx`: arriba va qué es
+   cada cosa en una línea; aquí, para quien lo busque, cómo funciona.
+   ========================================================================== */
+
+.ev-ayuda {
+  border: 1px solid var(--ev-border);
+  border-radius: var(--ev-radius-sm);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-ayuda__titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-2);
+  padding: var(--ev-space-2) var(--ev-space-3);
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  color: var(--ev-text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.ev-ayuda__titulo::-webkit-details-marker {
+  display: none;
+}
+
+.ev-ayuda__titulo:hover {
+  color: var(--ev-text);
+}
+
+.ev-ayuda__flecha {
+  margin-left: auto;
+  transition: transform var(--ev-dur-fast) var(--ev-ease);
+}
+
+.ev-ayuda[open] .ev-ayuda__flecha {
+  transform: rotate(180deg);
+}
+
+.ev-ayuda__cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  padding: 0 var(--ev-space-3) var(--ev-space-3);
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text-muted);
+}
+
+.ev-ayuda__cuerpo p {
+  margin: 0;
+}
+
+/* Una lista de puntos con su icono: la forma corta de explicar tres cosas. */
+.ev-puntos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev-puntos li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+  font-size: var(--ev-text-sm);
+  line-height: 1.45;
+  color: var(--ev-text-muted);
+}
+
+.ev-puntos li > .bi {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ev-brand);
+}
+
+.ev-puntos strong {
+  color: var(--ev-text);
+  font-weight: var(--ev-weight-semibold);
+}
+

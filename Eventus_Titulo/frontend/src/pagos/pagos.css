@@ -1,0 +1,100 @@
+/*
+ * El comprobante de pago. Lo justo encima de lo que ya hay: la cabecera y el
+ * cuerpo son los de cualquier tarjeta (`va__ficha-*`).
+ */
+
+.ev-pago {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-4);
+}
+
+.ev-pago__esperando {
+  display: flex;
+  align-items: center;
+  gap: var(--ev-space-3);
+  margin: 0;
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-sm);
+}
+
+.ev-pago__resultado {
+  display: flex;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-4);
+  border-radius: var(--ev-radius-lg);
+  border: 1px solid var(--ev-border);
+  background: var(--ev-surface-sunken);
+}
+
+.ev-pago__resultado > i {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.ev-pago__resultado p {
+  margin: var(--ev-space-1) 0 0;
+  font-size: var(--ev-text-sm);
+  line-height: 1.5;
+  color: var(--ev-text);
+}
+
+.ev-pago__resultado--ok {
+  border-color: var(--ev-success);
+}
+
+.ev-pago__resultado--ok > i {
+  color: var(--ev-success);
+}
+
+.ev-pago__resultado--mal > i {
+  color: var(--ev-danger);
+}
+
+.ev-pago__resultado--neutro > i {
+  color: var(--ev-text-muted);
+}
+
+.ev-pago__monto {
+  font-size: var(--ev-text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-pago__detalle {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.ev-pago__detalle > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ev-space-3);
+  padding: var(--ev-space-2) 0;
+  border-bottom: 1px solid var(--ev-border);
+  font-size: var(--ev-text-sm);
+}
+
+.ev-pago__detalle dt {
+  color: var(--ev-text-muted);
+}
+
+.ev-pago__detalle dd {
+  margin: 0;
+  font-weight: var(--ev-weight-semibold);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-pago__acciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+}
+
+.ev-pago__pie {
+  margin: 0;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-subtle);
+  text-align: center;
+}

@@ -347,6 +347,27 @@ export const AuthProvider = ({ children }) => {
   }
 
   /**
+   * Volver a preguntarle al servidor quién es esta persona.
+   *
+   * Hace falta al volver de pagar: el plan Productora se activa en el servidor
+   * al confirmar el pago, y la copia que tiene la app es de antes de salir a
+   * Webpay. Se guarda en los mismos dos sitios que el resto, por lo mismo que
+   * explica `actualizarMisDatos`.
+   */
+  const recargarUsuario = async () => {
+    if (!token) return
+    try {
+      const r = await fetch(`${API_BASE}/users/me`, { headers: { Authorization: `Bearer ${token}` } })
+      if (!r.ok) return
+      const fresco = await r.json()
+      setUser(fresco)
+      localStorage.setItem('user', JSON.stringify(fresco))
+    } catch {
+      // Sin red se sigue con lo que hay; la próxima carga lo corrige.
+    }
+  }
+
+  /**
    * Cambiar mis propios datos: nombre, apellido, teléfono y correo.
    *
    * ------------------------------------------------------------------------
@@ -400,6 +421,7 @@ export const AuthProvider = ({ children }) => {
     logout,
     becomeOrganizer,
     actualizarMisDatos,
+    recargarUsuario,
     authenticatedFetch,
     isAuthenticated: !!user
   }

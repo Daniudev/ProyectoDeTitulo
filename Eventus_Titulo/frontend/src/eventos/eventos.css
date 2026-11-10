@@ -3113,6 +3113,14 @@
   color: var(--ev-text);
 }
 
+/* El cupo lleno, al entrar a crear: el aviso y las dos salidas, apilados. */
+.ev-crear__cupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ev-space-2);
+  margin-bottom: var(--ev-space-2);
+}
+
 /* «Al guardar avisamos a 12 personas.» Del mismo palo que `--fallo` porque es la
    misma clase de mensaje —algo que hay que leer antes de pulsar—, pero en el color
    de marca y no en el de aviso: mandar la notificación es lo correcto, no un

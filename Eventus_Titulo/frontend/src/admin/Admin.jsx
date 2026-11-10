@@ -69,6 +69,7 @@ const SECCIONES = [
   { clave: 'eventos', titulo: 'Eventos', icono: 'calendar-check' },
   { clave: 'solicitudes', titulo: 'Solicitudes', icono: 'person-plus' },
   { clave: 'soporte', titulo: 'Soporte', icono: 'life-preserver' },
+  { clave: 'pagos', titulo: 'Pagos', icono: 'credit-card' },
 ]
 
 /**
@@ -675,6 +676,88 @@ const Solicitudes = ({ cola, onAcreditar, onRechazar, ocupado }) => (
   </>
 )
 
+/* -------------------------------------------------------------------- pagos */
+
+const ESTADOS_DE_PAGO = {
+  aprobado: { titulo: 'Aprobado', variante: 'success', icono: 'check-circle' },
+  rechazado: { titulo: 'Rechazado', variante: 'danger', icono: 'x-circle' },
+  anulado: { titulo: 'Anulado', variante: 'neutral', icono: 'slash-circle' },
+  vencido: { titulo: 'Vencido', variante: 'warning', icono: 'hourglass-bottom' },
+  iniciado: { titulo: 'En Webpay', variante: 'brand', icono: 'arrow-repeat' },
+}
+
+const pesos = (n) => `$${(n ?? 0).toLocaleString('es-CL')}`
+
+/**
+ * El libro de pagos: cada orden con cómo terminó.
+ *
+ * Están **todas**, no solo las cobradas. Es la diferencia entre un flujo de pago y
+ * una maqueta: la orden rechazada, la anulada y la vencida quedan con su motivo,
+ * y aquí se ve que no se entregó nada por ellas.
+ */
+const Pagos = ({ pagos }) => {
+  const aprobados = pagos.filter((p) => p.estado === 'aprobado')
+  const total = aprobados.reduce((suma, p) => suma + p.monto, 0)
+  return (
+    <>
+      <p className="ad-seccion__intro">
+        Las órdenes de compra de Eventus, pagadas con <strong>Webpay Plus</strong>{' '}
+        (simulado: no hay cobros reales). Una orden solo entrega lo comprado cuando
+        Webpay confirma el pago; las rechazadas, anuladas y vencidas quedan aquí con su
+        motivo y <strong>sin entregar nada</strong>.
+      </p>
+
+      {pagos.length === 0 ? (
+        <p className="ad-vacio">
+          <i className="bi bi-receipt" aria-hidden="true" />
+          Todavía no hay pagos.
+        </p>
+      ) : (
+        <>
+          <p className="ad-fila__meta">
+            {aprobados.length} aprobado{aprobados.length === 1 ? '' : 's'} por{' '}
+            <strong>{pesos(total)}</strong> · {pagos.length - aprobados.length} sin cobrar
+          </p>
+          <div className="ad-lista">
+            {pagos.map((p) => {
+              const estado = ESTADOS_DE_PAGO[p.estado] ?? ESTADOS_DE_PAGO.iniciado
+              return (
+                <article
+                  className={`ad-fila${p.estado === 'aprobado' ? '' : ' ad-fila--hecha'}`}
+                  key={p.orden_compra}
+                >
+                  <div className="ad-fila__cuerpo">
+                    <p className="ad-fila__titulo">
+                      {p.descripcion}
+                      <Badge variant={estado.variante} icon={estado.icono}>
+                        {estado.titulo}
+                      </Badge>
+                    </p>
+                    <p className="ad-fila__meta">
+                      {p.usuario} · orden {p.orden_compra} · {haceCuanto(enUtc(p.fecha))}
+                    </p>
+                    <p className="ad-fila__texto">
+                      <strong>{p.monto_texto}</strong>
+                      {p.tarjeta && ` · tarjeta •••• ${p.tarjeta}`}
+                      {p.tipo_pago && ` · ${p.tipo_pago}`}
+                      {p.cuotas > 1 && `, ${p.cuotas} cuotas`}
+                      {p.estado === 'aprobado' && p.codigo_autorizacion
+                        ? ` · autorización ${p.codigo_autorizacion}`
+                        : p.motivo
+                          ? ` · ${p.motivo}`
+                          : ''}
+                    </p>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
 /* ------------------------------------------------------------------ soporte */
 
 /** Una fila de la bandeja. Sirve para las dos colas, que se pintan igual. */
@@ -910,6 +993,7 @@ const Admin = () => {
   const [tickets, setTickets] = useState([])
   const [eventosDeTickets, setEventosDeTickets] = useState({})
   const [pulso, setPulso] = useState([])
+  const [pagos, setPagos] = useState([])
 
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(null)
@@ -924,14 +1008,16 @@ const Admin = () => {
     setCargando(true)
     setError(null)
     try {
-      const [revision, solis, bandeja] = await Promise.all([
+      const [revision, solis, bandeja, libro] = await Promise.all([
         api.cargarEnRevision(authenticatedFetch),
         api.cargarSolicitudes(authenticatedFetch),
         api.cargarTickets(authenticatedFetch),
+        api.cargarPagos(authenticatedFetch),
       ])
       setEnRevision(revision)
       setSolicitudes(solis)
       setTickets(bandeja.tickets)
+      setPagos(libro)
 
       // Estas dos dependen de lo anterior, así que van después y no en el grupo.
       const [eventos, cifras] = await Promise.all([
@@ -1108,6 +1194,7 @@ const Admin = () => {
                   }
                 />
               )}
+              {seccion === 'pagos' && <Pagos pagos={pagos} />}
               {seccion === 'soporte' && (
                 <Bandeja
                   tickets={tickets}

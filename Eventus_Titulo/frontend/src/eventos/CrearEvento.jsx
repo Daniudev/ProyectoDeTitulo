@@ -200,6 +200,19 @@ const CrearEvento = ({
   aviso = null,
   guardando = false,
   /*
+   * El cupo del plan, y cómo comprar un evento más si está lleno.
+   *
+   * `{ lleno, limite, activos, credito, precio_evento, precio_plan }`, de
+   * `GET /api/pagos/cupo`. Se dice **al entrar** y no al pulsar «Enviar a
+   * revisión»: enterarse del límite después de rellenar el formulario entero es
+   * enterarse tarde, y pagar en medio haría perder lo escrito, porque Webpay es
+   * otra página. Así se paga antes y el crédito se gasta al enviar.
+   */
+  cupo = null,
+  onPagarEventoAdicional,
+  onVerPlanes,
+  pagandoCupo = false,
+  /*
    * Las imágenes ya subidas, su cupo y lo que pasa al subir.
    *
    * Vienen de fuera y no se leen aquí porque el cupo depende del plan de la cuenta
@@ -507,6 +520,43 @@ const CrearEvento = ({
       </div>
 
       <div className="va__ficha-cuerpo ev-crear__cuerpo">
+        {/* -------------------------------------------- el cupo, al entrar */}
+        {!evento && paso === 'buscar' && cupo?.credito && (
+          <p className="ev-resenas__aviso ev-resenas__aviso--curso">
+            <i className="bi bi-patch-check" aria-hidden="true" />
+            <span>
+              Tienes un <strong>evento adicional pagado</strong>: este se publica además
+              del gratuito y sale destacado.
+            </span>
+          </p>
+        )}
+        {!evento && paso === 'buscar' && cupo?.lleno && !cupo.credito && (
+          <div className="ev-crear__cupo" role="alert">
+            <p className="ev-resenas__aviso">
+              <i className="bi bi-info-circle" aria-hidden="true" />
+              <span>
+                Tu plan gratuito permite {cupo.limite} evento activo a la vez y ya
+                tienes {cupo.activos}. Para publicar otro antes de que termine, paga
+                este evento aparte o pasa al plan Productora.
+              </span>
+            </p>
+            <Button
+              variant="accent"
+              icon="credit-card"
+              block
+              loading={pagandoCupo}
+              onClick={onPagarEventoAdicional}
+            >
+              Pagar ${cupo.precio_evento?.toLocaleString('es-CL')} por un evento adicional
+            </Button>
+            {onVerPlanes && (
+              <Button variant="outline" icon="tags" block onClick={onVerPlanes}>
+                Ver el plan Productora
+              </Button>
+            )}
+          </div>
+        )}
+
         {/* ------------------------------------------------------- 1. buscar */}
         {paso === 'buscar' && (
           <>

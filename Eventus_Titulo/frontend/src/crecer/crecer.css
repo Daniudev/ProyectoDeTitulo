@@ -60,3 +60,25 @@
  * ella. Cambiarla a cero pegaría el anuncio al borde y las dos cosas se leerían
  * como hermanas en vez de como una dentro de otra.
  */
+
+/* «Escribir un anuncio»: discreto, porque se repite en cada evento y es
+   opcional. Con el peso de un enlace de marca, cinco seguidos tapaban la lista. */
+.va__promo-enlace {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ev-space-1);
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ev-text-muted);
+  font: inherit;
+  font-size: var(--ev-text-xs);
+  cursor: pointer;
+}
+
+.va__promo-enlace:hover {
+  color: var(--ev-brand);
+  text-decoration: underline;
+}
+

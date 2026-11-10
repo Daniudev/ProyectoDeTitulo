@@ -320,3 +320,15 @@ export async function cargarPulso(af, { enRevision, solicitudes }) {
     },
   ]
 }
+
+
+/* -------------------------------------------------------------------- pagos */
+
+/**
+ * Todas las órdenes de compra, también las que no terminaron en pago.
+ *
+ * Un pago rechazado, uno anulado y uno vencido quedan con su estado y su motivo:
+ * es lo que el equipo contesta cuando alguien pregunta «¿me cobraron?».
+ */
+export const cargarPagos = (af) => json(af(`${API_BASE}/pagos/`), 'cargar los pagos')
+

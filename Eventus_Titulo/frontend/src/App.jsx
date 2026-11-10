@@ -62,6 +62,7 @@ import Soporte from './soporte/Soporte'
 import CambiarClave from './cuenta/CambiarClave'
 import EditarDatos from './cuenta/EditarDatos'
 import { CRECER_DE_PAGO, CRECER_GRATIS, Planes, Promocionar } from './crecer'
+import { Comprobante, irAWebpay, leerRetorno, limpiarRetorno, urlDeRetorno } from './pagos'
 import ConfirmModal from './components/ConfirmModal'
 import {
   comentariosParaElPrototipo, conOrigen, paraElMapa, resenasParaElPrototipo,
@@ -108,6 +109,7 @@ function App() {
   const {
     user, isAuthenticated, sesionCaducada, limpiarSesionCaducada, logout,
     authenticatedFetch, login, register, becomeOrganizer, actualizarMisDatos,
+    recargarUsuario,
   } = useAuth()
   // Contexto de tema
   /*
@@ -683,6 +685,20 @@ function App() {
   const [vengoDelMenu, setVengoDelMenu] = useState(false)
   const [estadosDePromo, setEstadosDePromo] = useState({})
   const [avisosDePromo, setAvisosDePromo] = useState({})
+  // Los eventos que recibieron el 402 al promocionar: ya se pueden pagar.
+  const [porPagar, setPorPagar] = useState({})
+  /*
+   * La pasarela. `comprobante` es lo que se enseña al volver de Webpay —`{
+   * cargando }` mientras se confirma, `{ error }` si no se pudo, o el comprobante
+   * del servidor—; `cupo` es lo que el plan deja publicar, para avisarlo al
+   * entrar a crear; los otros dos, lo que está en vuelo en Planes.
+   */
+  const [comprobante, setComprobante] = useState(null)
+  const [cupo, setCupo] = useState(null)
+  const [pagandoCupo, setPagandoCupo] = useState(false)
+  const [contratandoPlan, setContratandoPlan] = useState(false)
+  const [avisoDePlan, setAvisoDePlan] = useState(null)
+  const retornoAtendido = useRef(false)
 
   // Los tickets de quien mira, para la segunda mitad de la pantalla de soporte.
   const [misTickets, setMisTickets] = useState([])
@@ -1116,7 +1132,18 @@ function App() {
     if (activeOverlay === 'promocionar') {
       setEstadosDePromo({})
       setAvisosDePromo({})
+      setPorPagar({})
       cargarMisEventos()
+    }
+    if (activeOverlay === 'planes') {
+      setAvisoDePlan(null)
+      setContratandoPlan(false)
+    }
+    // El cupo se mira al entrar a crear, no al enviar: ver la nota de `cupo` en
+    // `CrearEvento`. Al editar no hace falta, el evento ya ocupa su sitio.
+    if (activeOverlay === 'createEvent' && !editando && user?.is_organizer) {
+      setPagandoCupo(false)
+      cargarCupo()
     }
   }, [activeOverlay, isAuthenticated, categories])
 
@@ -1749,6 +1776,8 @@ function App() {
           ...a,
           [evento.id]: d.detail || 'No se pudo completar la operación.',
         }))
+        // El 402 trae el precio: desde ahí se paga. Ver `pagarPromocion`.
+        if (r.status === 402) setPorPagar((p) => ({ ...p, [evento.id]: true }))
         return
       }
       setEstadosDePromo((s) => ({ ...s, [evento.id]: 'listo' }))
@@ -1764,6 +1793,120 @@ function App() {
       setEstadosDePromo((s) => ({ ...s, [evento.id]: s[evento.id] === 'guardando' ? null : s[evento.id] }))
     }
   }
+
+  /*
+   * ==========================================================================
+   * La pasarela de pago
+   * ==========================================================================
+   *
+   * Tres sitios piden dinero y los tres pasan por aquí: promocionar un evento
+   * (tras el 402 de promocionar), contratar el plan Productora y pagar un evento
+   * adicional cuando el cupo gratuito está lleno. Todos hacen lo mismo: pedir al
+   * servidor que cree la orden en Webpay y mandar al navegador a pagar. La vuelta
+   * la atiende el efecto de más abajo, que es el único que confirma.
+   */
+  const iniciarPago = async (ruta, extra = {}) => {
+    const r = await authenticatedFetch(`${API_BASE}/pagos/${ruta}`, {
+      method: 'POST',
+      body: JSON.stringify({ url_retorno: urlDeRetorno(), ...extra }),
+    })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) return { error: textoDelFallo(d, 'No se pudo iniciar el pago.') }
+    irAWebpay(d)
+    return { ok: true }
+  }
+
+  const pagarPromocion = async (evento) => {
+    setEstadosDePromo((s) => ({ ...s, [evento.id]: 'guardando' }))
+    const { error } = await iniciarPago(`promocion/${evento.id}`)
+    if (error) {
+      setEstadosDePromo((s) => ({ ...s, [evento.id]: null }))
+      setAvisosDePromo((a) => ({ ...a, [evento.id]: error }))
+    }
+  }
+
+  const contratarPlan = async (plan) => {
+    setContratandoPlan(true)
+    setAvisoDePlan(null)
+    const { error } = await iniciarPago('plan', { plan })
+    if (error) {
+      setContratandoPlan(false)
+      setAvisoDePlan(error)
+    }
+  }
+
+  const pagarEventoAdicional = async () => {
+    setPagandoCupo(true)
+    setAvisoDeCrear(null)
+    const { error } = await iniciarPago('evento-adicional')
+    if (error) {
+      setPagandoCupo(false)
+      setAvisoDeCrear(error)
+    }
+  }
+
+  const cargarCupo = async () => {
+    try {
+      const r = await authenticatedFetch(`${API_BASE}/pagos/cupo`)
+      setCupo(r.ok ? await r.json() : null)
+    } catch {
+      setCupo(null)
+    }
+  }
+
+  /*
+   * La vuelta de Webpay.
+   *
+   * Volver con `token_ws` **no es haber pagado**: se le pregunta al servidor, que
+   * confirma con Webpay y recién entonces entrega. Mientras tanto el comprobante
+   * dice que está confirmando. Con `TBK_TOKEN` (anulado) o solo la orden
+   * (vencido) se registra la vuelta sin pagar.
+   *
+   * Espera a que haya sesión: el token de la sesión sigue en `localStorage`
+   * después de salir a Webpay, así que normalmente ya está, y si caducó la
+   * vuelta se atiende en cuanto se entra. `retornoAtendido` evita confirmar dos
+   * veces si el efecto corre dos veces; y aunque pasara, confirmar es idempotente.
+   */
+  useEffect(() => {
+    const retorno = leerRetorno()
+    if (!retorno || !isAuthenticated || retornoAtendido.current) return
+    retornoAtendido.current = true
+    setComprobante({ cargando: true })
+    openOverlay('comprobante')
+    ;(async () => {
+      try {
+        const confirmar = retorno.tipo === 'confirmar'
+        const r = await authenticatedFetch(
+          `${API_BASE}/pagos/${confirmar ? 'confirmar' : 'abandonar'}`,
+          {
+            method: 'POST',
+            body: JSON.stringify(
+              confirmar
+                ? { token_ws: retorno.token }
+                : { token: retorno.token ?? null, orden_compra: retorno.orden ?? null },
+            ),
+          },
+        )
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) {
+          setComprobante({ error: textoDelFallo(d, 'No pudimos confirmar el pago.') })
+          return
+        }
+        setComprobante(d)
+        // Lo comprado ya está entregado en el servidor: el plan en la cuenta y
+        // el destacado en el evento. La app vuelve a pedir lo que cambió.
+        await recargarUsuario()
+        await cargarMisEventos()
+        await handleSearch(searchQuery, selectedCategory, ventanaDias)
+      } catch {
+        setComprobante({ error: 'No se pudo conectar para confirmar el pago.' })
+      } finally {
+        limpiarRetorno()
+      }
+    })()
+    // Solo depende de la sesión: es un efecto de llegada, no de cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated])
 
   /*
    * Los lugares que ya están en Eventus, con su coordenada y cuántos eventos
@@ -2903,6 +3046,10 @@ function App() {
             }}
             aviso={avisoDeCrear}
             guardando={guardandoEvento}
+            cupo={editando ? null : cupo}
+            onPagarEventoAdicional={pagarEventoAdicional}
+            onVerPlanes={() => openOverlay('planes')}
+            pagandoCupo={pagandoCupo}
             /*
              * Creando, los archivos esperan en memoria y estos manejadores solo
              * los apuntan. Editando, el evento ya existe y van al servidor en
@@ -2979,11 +3126,13 @@ function App() {
         <aside className={claseDeFicha(overlaySaliendo)} aria-label="Promocionar un evento">
           <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <Promocionar
-            // Solo los que están por delante: no se compra visibilidad para algo
-            // que ya ocurrió.
-            eventos={misEventos.filter((e) => !yaPaso(e))}
+            // Solo los publicados y por delante: no se compra visibilidad para
+            // algo que ya ocurrió, ni para algo que todavía no se aprueba.
+            eventos={misEventos.filter((e) => !yaPaso(e) && e.estado === 'publicado')}
             estados={estadosDePromo}
             avisos={avisosDePromo}
+            porPagar={porPagar}
+            onPagar={pagarPromocion}
             onPromocionar={(e) => accionDePromo(e, 'promocionar', { method: 'POST' })}
             onQuitar={(e) => accionDePromo(e, 'promocionar', { method: 'DELETE' })}
             onGuardarAnuncio={(e, gancho) =>
@@ -3115,6 +3264,19 @@ function App() {
         </aside>
       )}
 
+      {/* El comprobante, al volver de Webpay. Ver `pagos/Comprobante.jsx`. */}
+      {capaVisible === 'comprobante' && (
+        <aside className={claseDeFicha(overlaySaliendo)} aria-label="Comprobante de pago">
+          <Comprobante
+            comprobante={comprobante}
+            onCerrar={() => { closeOverlay(); setComprobante(null) }}
+            onIrAPromocionar={() => openOverlay('promocionar')}
+            onIrAPlanes={() => openOverlay('planes')}
+            onCrearEvento={() => openOverlay('createEvent')}
+          />
+        </aside>
+      )}
+
       {/* El catálogo de planes. */}
       {capaVisible === 'planes' && (
         <aside className={claseDeFicha(overlaySaliendo)} aria-label="Planes de Eventus">
@@ -3122,6 +3284,11 @@ function App() {
           <Planes
             planes={planes}
             planActual={user?.plan ?? 'gratis'}
+            planHasta={user?.plan_hasta ?? null}
+            puedeContratar={Boolean(user?.is_organizer && user?.documents_verified)}
+            onSuscribirse={contratarPlan}
+            contratando={contratandoPlan}
+            aviso={avisoDePlan}
             onPromocionar={
               user?.is_organizer ? () => openOverlay('promocionar') : undefined
             }

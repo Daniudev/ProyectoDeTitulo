@@ -34,23 +34,20 @@ export const CRECER_GRATIS = [
   {
     clave: 'completar',
     icono: 'check2-square',
-    titulo: 'Completa la publicación',
-    ayuda:
-      'Un evento con imagen, aforo y una descripción que diga qué va a pasar se lee mejor en la lista y en la ficha, y eso decide más que cualquier destacado.',
+    titulo: 'Completa tu evento',
+    ayuda: 'Una buena imagen y una descripción clara hacen que más gente se anime.',
   },
   {
     clave: 'compartir',
     icono: 'share',
     titulo: 'Comparte el enlace',
-    ayuda:
-      'Quien lo reciba puede ver la ficha sin registrarse. Es la única acción de Eventus que no pide cuenta.',
+    ayuda: 'Cualquiera puede abrirlo, aunque no tenga cuenta en Eventus.',
   },
   {
     clave: 'responder',
     icono: 'chat-dots',
     titulo: 'Responde las preguntas',
-    ayuda:
-      'Los comentarios de un evento son dudas de logística de quien está decidiendo si va. Contestarlas es gratis y es lo que convierte una duda en una asistencia.',
+    ayuda: 'Contestar las dudas de los comentarios ayuda a que la gente decida ir.',
   },
 ]
 
@@ -71,23 +68,20 @@ export const CRECER_DE_PAGO = [
   {
     clave: 'anticipada',
     icono: 'calendar-plus',
-    titulo: 'Entrada anticipada al mapa',
-    ayuda:
-      'El mapa muestra los próximos 14 días. Con esto tu evento entra a 60, así que aparece antes. No cambia el orden ni el aspecto de nadie.',
+    titulo: 'Aparece antes en el mapa',
+    ayuda: 'Se ve hasta 2 meses antes del evento, en vez de 2 semanas.',
   },
   {
     clave: 'lista',
     icono: 'list-stars',
-    titulo: 'Un sitio reservado en la lista',
-    ayuda:
-      'Rotulado, y solo si tu evento cumple el filtro y la cercanía que se están pidiendo. El dinero ordena entre los que coinciden; no mete a los que no.',
+    titulo: 'Más arriba en las listas',
+    ayuda: 'Con la etiqueta «Promocionado», cuando coincide con lo que la gente busca.',
   },
   {
     clave: 'apertura',
     icono: 'stars',
-    titulo: 'La tarjeta de la apertura',
-    ayuda:
-      'A quien tiene tu categoría entre sus intereses o está en tu radio, cuando abre la aplicación. Un evento a la vez, con tu texto y tu imagen.',
+    titulo: 'Tarjeta de bienvenida',
+    ayuda: 'Se muestra al abrir la app a quien le interesa tu categoría o está cerca.',
   },
 ]
 

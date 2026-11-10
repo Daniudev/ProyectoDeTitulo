@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
+import ComoFunciona from '../ui/ComoFunciona'
 import { cuando } from '../eventos'
 import { CRECER_DE_PAGO, CRECER_GRATIS } from './crecer'
 
@@ -20,13 +21,16 @@ const LARGO_DEL_GANCHO = 140
  * Allí esto era **un interruptor y no una compra**, y lo decía: «no hay pasarela
  * de pago en el prototipo. El interruptor sirve para ver el efecto».
  *
- * Aquí es una compra de verdad, o su negativa de verdad. `POST
- * /api/events/{id}/promocionar` comprueba de quién es el evento y qué plan tiene:
- * el plan Productora lo incluye y se enciende; el gratuito recibe un **402
- * Payment Required** con el precio. O sea que el botón hace lo que dice, y cuando
- * exista la pasarela el 402 deja de ser el final del camino y pasa a ser el
- * principio — no hay que cambiar esta pantalla, solo lo que ocurre después del
- * 402.
+ * Aquí es una compra de verdad. `POST /api/events/{id}/promocionar` comprueba de
+ * quién es el evento y qué plan tiene: el plan Productora lo incluye y se
+ * enciende; el gratuito recibe un **402 Payment Required** con el precio. Y desde
+ * que existe la pasarela (9 de noviembre de 2026) ese 402 ya no es el final del
+ * camino sino el principio: debajo del precio aparece «Pagar con Webpay», que
+ * lleva a pagar y vuelve con el comprobante.
+ *
+ * Solo salen los eventos **publicados** y por venir. Lo decidió Daniel: pagar
+ * por destacar algo que todavía está en revisión, o que fue rechazado, es cobrar
+ * por algo que nadie puede ver.
  *
  * ------------------------------------------------------------------------
  * Lo gratis va primero, y no es cortesía
@@ -57,7 +61,10 @@ const Promocionar = ({
   estados = {},
   // El 402 y cualquier otro rechazo, por evento.
   avisos = {},
+  // `{ [id]: true }` para los que recibieron el 402: se pueden pagar.
+  porPagar = {},
   onPromocionar,
+  onPagar,
   onQuitar,
   onGuardarAnuncio,
   onCerrar,
@@ -70,6 +77,12 @@ const Promocionar = ({
   const [ganchos, setGanchos] = useState(() =>
     Object.fromEntries(eventos.map((e) => [e.id, e.anuncio_gancho ?? ''])),
   )
+  /*
+   * El anuncio de qué evento está abierto. Plegado por defecto (9 de noviembre
+   * de 2026): antes cada fila traía su recuadro de texto y dos notas, cinco veces
+   * seguidas, y la lista de eventos —que es a lo que se viene— quedaba enterrada.
+   */
+  const [anuncioAbierto, setAnuncioAbierto] = useState(null)
 
   const escribir = (id, texto) => setGanchos((g) => ({ ...g, [id]: texto }))
 
@@ -78,7 +91,7 @@ const Promocionar = ({
       <div className="va__ficha-cabecera">
         <div>
           <h2 className="va__ficha-titulo">Promocionar un evento</h2>
-          <p className="va__ficha-lugar">Elige cuál. Se puede quitar en cualquier momento.</p>
+          <p className="va__ficha-lugar">Destaca un evento para que más gente lo vea.</p>
         </div>
         <button
           type="button"
@@ -91,54 +104,33 @@ const Promocionar = ({
       </div>
 
       <div className="va__ficha-cuerpo va__promo">
-        {/* ------------------------------------------------ lo que es gratis */}
+        {/* ------------------------------------------- lo que se gana pagando */}
         <section className="ev-perfil__bloque">
-          <p className="ev-perfil__bloque-titulo">Sin pagar nada</p>
-          <div className="ev-perfil__plegado">
-            {CRECER_GRATIS.map((g) => (
-              <div className="ev-panel__crecer" key={g.clave}>
-                <span className="ev-panel__crecer-titulo">
-                  <i className={`bi bi-${g.icono}`} aria-hidden="true" />
-                  {g.titulo}
-                </span>
-                <span className="ev-panel__crecer-ayuda">{g.ayuda}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ------------------------------------------------- lo que se compra */}
-        <section className="ev-perfil__bloque">
-          <p className="ev-perfil__bloque-titulo">Qué compras</p>
-          <div className="ev-perfil__plegado">
+          <p className="ev-perfil__bloque-titulo">Qué gana tu evento</p>
+          <ul className="ev-puntos">
             {CRECER_DE_PAGO.map((p) => (
-              <div className="ev-panel__crecer" key={p.clave}>
-                <span className="ev-panel__crecer-titulo">
-                  <i className={`bi bi-${p.icono}`} aria-hidden="true" />
-                  {p.titulo}
-                </span>
-                <span className="ev-panel__crecer-ayuda">{p.ayuda}</span>
-              </div>
+              <li key={p.clave}>
+                <i className={`bi bi-${p.icono}`} aria-hidden="true" />
+                <span><strong>{p.titulo}.</strong> {p.ayuda}</span>
+              </li>
             ))}
-          </div>
-          {/* Ver la nota de cabecera: esto va aquí y no en unas condiciones. */}
+          </ul>
+          {/* El límite, escrito donde se vende: ver la nota de cabecera. */}
           <p className="ev-eval__limite">
-            Nada de esto cambia lo que el mapa muestra o esconde. No se vende el
-            aspecto de un marcador, ni salirse de un grupo, ni la posición. Y todo
-            lo pagado va rotulado como «Promocionado».
+            Promocionar no esconde a nadie: los demás eventos siguen apareciendo igual.
           </p>
         </section>
 
         {/* ------------------------------------------------------ tus eventos */}
         <section className="ev-perfil__bloque">
-          <p className="ev-perfil__bloque-titulo">Tus eventos por delante</p>
+          <p className="ev-perfil__bloque-titulo">Tus eventos publicados</p>
 
           {eventos.length === 0 ? (
             <p className="ev-resenas__aviso">
               <i className="bi bi-calendar-plus" aria-hidden="true" />
               <span>
-                No tienes eventos por delante. Promocionar algo que ya pasó no
-                serviría de nada, así que aquí solo salen los que están por venir.
+                Todavía no tienes eventos publicados por delante. Los que están en
+                revisión se pueden promocionar en cuanto se aprueben.
               </span>
             </p>
           ) : (
@@ -146,6 +138,7 @@ const Promocionar = ({
               const puesto = Boolean(e.destacado)
               const gancho = ganchos[e.id] ?? ''
               const trabajando = estados[e.id] === 'guardando'
+              const abierto = anuncioAbierto === e.id
               return (
                 <div className="va__promo-bloque" key={e.id}>
                   <div className="va__promo-fila">
@@ -200,57 +193,78 @@ const Promocionar = ({
                     </p>
                   )}
 
-                  {/*
-                    El anuncio. Se puede escribir con la promoción apagada: ver la
-                    nota de cabecera. Lo que no se hace es enseñar los campos
-                    apagados, que sería poner controles que no responden.
-                  */}
-                  <div className="va__promo-anuncio">
-                    <label className="ev-punto__campo">
-                      <span>Tu gancho</span>
-                      <textarea
-                        rows={2}
-                        maxLength={LARGO_DEL_GANCHO}
-                        value={gancho}
-                        onChange={(ev) => escribir(e.id, ev.target.value)}
-                        placeholder={e.description?.slice(0, 70)}
-                      />
-                    </label>
-                    {/* El límite se dice antes de llegar a él, no cuando el campo
-                        deja de aceptar letras. */}
-                    <p className="va__promo-ayuda">
-                      {gancho.length}/{LARGO_DEL_GANCHO} · Si lo dejas vacío se usa la
-                      descripción del evento.
-                    </p>
+                  {/* El 402 ya no es el final: se paga aquí mismo. */}
+                  {porPagar[e.id] && !puesto && (
                     <Button
-                      variant="outline"
+                      variant="accent"
                       size="sm"
-                      icon="save"
+                      icon="credit-card"
                       loading={trabajando}
-                      disabled={gancho === (e.anuncio_gancho ?? '')}
-                      onClick={() => onGuardarAnuncio?.(e, gancho)}
+                      onClick={() => onPagar?.(e)}
                     >
-                      {estados[e.id] === 'listo' ? 'Guardado' : 'Guardar el gancho'}
+                      Pagar con Webpay
                     </Button>
+                  )}
 
-                    {/*
-                      La elección de imagen del prototipo no se porta: nuestro
-                      modelo tiene **una** imagen por evento (`image_url`), así
-                      que no hay entre qué elegir. Su propio texto ya contemplaba
-                      el caso —«este evento tiene una sola imagen, así que no hay
-                      entre qué elegir»—, y la columna `anuncio_imagen` está
-                      puesta para el día que un evento tenga varias.
-                    */}
-                    <p className="va__promo-ayuda">
-                      El anuncio usa la imagen del evento. Cuando un evento pueda
-                      tener varias, aquí se elegirá cuál.
-                    </p>
-                  </div>
+                  {/*
+                    El anuncio de la tarjeta de bienvenida. Se puede escribir con
+                    la promoción apagada —apagar y volver a encender no borra lo
+                    escrito—, pero va plegado: es opcional y no es a lo que se
+                    viene.
+                  */}
+                  {abierto ? (
+                    <div className="va__promo-anuncio">
+                      <label className="ev-punto__campo">
+                        <span>Texto del anuncio</span>
+                        <textarea
+                          rows={2}
+                          maxLength={LARGO_DEL_GANCHO}
+                          value={gancho}
+                          onChange={(ev) => escribir(e.id, ev.target.value)}
+                        />
+                      </label>
+                      <p className="va__promo-ayuda">
+                        {gancho.length}/{LARGO_DEL_GANCHO} · Opcional. Si lo dejas vacío,
+                        usamos la descripción del evento.
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon="save"
+                        loading={trabajando}
+                        disabled={gancho === (e.anuncio_gancho ?? '')}
+                        onClick={() => onGuardarAnuncio?.(e, gancho)}
+                      >
+                        {estados[e.id] === 'listo' ? 'Guardado' : 'Guardar el anuncio'}
+                      </Button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="va__promo-enlace"
+                      onClick={() => setAnuncioAbierto(e.id)}
+                    >
+                      <i className="bi bi-pencil" aria-hidden="true" />
+                      {e.anuncio_gancho ? 'Editar el anuncio' : 'Escribir un anuncio'}
+                    </button>
+                  )}
                 </div>
               )
             })
           )}
         </section>
+
+        {/* ------------------------------------------------ lo que es gratis */}
+        <ComoFunciona titulo="Ideas gratis para que te vaya mejor" icono="lightbulb">
+          <ul className="ev-puntos">
+            {CRECER_GRATIS.map((g) => (
+              <li key={g.clave}>
+                <i className={`bi bi-${g.icono}`} aria-hidden="true" />
+                <span><strong>{g.titulo}.</strong> {g.ayuda}</span>
+              </li>
+            ))}
+          </ul>
+        </ComoFunciona>
       </div>
     </>
   )

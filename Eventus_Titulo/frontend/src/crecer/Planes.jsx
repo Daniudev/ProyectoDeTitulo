@@ -15,15 +15,13 @@ import { Badge, Button } from '../ui'
  * el precio un castigo por haber hecho algo mal en vez de una oferta.
  *
  * ------------------------------------------------------------------------
- * Lo que esta pantalla NO hace, y se dice
+ * Ahora se puede contratar
  * ------------------------------------------------------------------------
- * **No se puede pagar todavía.** La pasarela simulada de Webpay es de la semana 6,
- * así que aquí no hay ningún botón que prometa cobrar. Lo que hay es el precio,
- * lo que incluye cada plan, y cuál tienes puesto.
- *
- * Un botón «Contratar» que no contrata sería la clase de promesa vacía que este
- * proyecto se quita de encima en todas partes: es la misma regla del botón de
- * spots y de la tarjeta del escaparate.
+ * Hasta que existió la pasarela (9 de noviembre de 2026) aquí no había ningún
+ * botón que prometiera cobrar: un «Contratar» que no contrata es la clase de
+ * promesa vacía que este proyecto se quita de encima en todas partes. Con la
+ * pasarela, cada plan que se compra tiene su botón y lleva a pagar con Webpay;
+ * el evento destacado, a elegir qué evento promocionar.
  *
  * ------------------------------------------------------------------------
  * Los precios no se escriben aquí
@@ -53,30 +51,50 @@ const pesos = (n) => `$${n.toLocaleString('es-CL')}`
  * decide un pago, cada duda que no se resuelve aquí es una consulta que llega
  * después — o una venta que no ocurre. Así que cada fila dice **qué es** y no
  * solo cuánto.
+ *
+ * El 9 de noviembre de 2026 Daniel pidió lo otro: menos texto y nada técnico.
+ * No se contradicen. Las filas siguen diciendo qué es cada cosa, pero en
+ * palabras de todos los días —«aparece en el mapa 2 semanas antes», «hasta 5
+ * fotos»— y sin el paréntesis que explicaba cada regla. Ni etiquetas que hay
+ * que saber descifrar, ni párrafos.
  */
 const incluye = (p) => {
+  const antes = p.ventana_dias >= 60 ? '2 meses' : p.ventana_dias === 14 ? '2 semanas' : `${p.ventana_dias} días`
   const filas = [
     p.eventos_activos === null
-      ? 'Publica los eventos que quieras a la vez, sin límite'
-      : `${p.eventos_activos} evento${p.eventos_activos === 1 ? '' : 's'} publicado${p.eventos_activos === 1 ? '' : 's'} a la vez` +
-        ' (los que ya pasaron no cuentan)',
-    `Aparece en el mapa desde ${p.ventana_dias} días antes del evento` +
-      (p.ventana_dias > 14 ? ', y no 14 como el plan gratuito' : ''),
-    `${p.imagenes} ${p.imagenes === 1 ? 'imagen' : 'imágenes'} por evento` +
-      (p.imagenes === 1 ? ' (solo la portada)' : ' (portada y galería)'),
+      ? 'Todos los eventos que quieras, a la vez'
+      : `${p.eventos_activos} evento publicado a la vez`,
+    `Aparece en el mapa ${antes} antes`,
+    p.imagenes === 1 ? '1 foto por evento' : `Hasta ${p.imagenes} fotos por evento`,
   ]
-  if (p.destaca_eventos) filas.push('Sale más arriba en las listas y en las búsquedas')
-  if (p.recomendador) filas.push('Recomendador de zonas: dónde hay interés sin cubrir')
+  if (p.destaca_eventos) filas.push('Más arriba en las listas')
+  if (p.recomendador) filas.push('Te sugerimos las mejores zonas para publicar')
   if (p.asesoria) filas.push('Asesoría para elegir fecha y lugar')
   return filas
 }
 
-const Planes = ({ planes = [], planActual = 'gratis', onPromocionar, onCerrar }) => (
+const dia = (iso) =>
+  new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso))
+
+const Planes = ({
+  planes = [],
+  planActual = 'gratis',
+  // Hasta cuándo dura el plan pagado, si hay uno.
+  planHasta = null,
+  // Solo un organizador acreditado contrata: el plan es para publicar.
+  puedeContratar = false,
+  onSuscribirse,
+  contratando = false,
+  // Lo que dijo el servidor si no dejó empezar el pago.
+  aviso = null,
+  onPromocionar,
+  onCerrar,
+}) => (
   <>
     <div className="va__ficha-cabecera">
       <div>
         <h2 className="va__ficha-titulo">Planes</h2>
-        <p className="va__ficha-lugar">Qué cambia si pagas, y cuánto cuesta</p>
+        <p className="va__ficha-lugar">Elige cómo quieres publicar tus eventos.</p>
       </div>
       <button type="button" className="va__ficha-cerrar" onClick={onCerrar} aria-label="Cerrar">
         <i className="bi bi-x-lg" aria-hidden="true" />
@@ -89,9 +107,8 @@ const Planes = ({ planes = [], planActual = 'gratis', onPromocionar, onCerrar })
         pagar no dé miedo: lo gratuito no desaparece, se ordena detrás.
       */}
       <p className="ev-crear__ayuda">
-        Un evento gratuito <strong>siempre</strong> aparece en la búsqueda y siempre
-        entra al mapa. Pagar lo adelanta y lo sube en las listas; nunca decide si
-        existe.
+        Publicar siempre es <strong>gratis</strong>. Pagar hace que tu evento se vea
+        antes y más arriba.
       </p>
 
       {planes.map((p) => (
@@ -112,37 +129,61 @@ const Planes = ({ planes = [], planActual = 'gratis', onPromocionar, onCerrar })
               en el mismo renglón que la cifra grande el sufijo se lee al final o
               no se lee. Es lo primero que hay que entender de una tarifa. */}
           <p className="ev-panel__escaparate-cifras">
-            <strong>{p.precio_clp === 0 ? 'Gratis' : pesos(p.precio_clp)}</strong>
+            <strong>{pesos(p.precio_clp)}</strong>
             {p.periodo === 'mes' && <span className="ev-planes__periodo">al mes</span>}
             {p.periodo === 'evento' && <span className="ev-planes__periodo">por evento</span>}
             {!p.periodo && <span className="ev-planes__periodo">para siempre</span>}
           </p>
           <p className="ev-crear__ayuda">{p.descripcion}</p>
-          <ul className="ev-eval__cifras">
+          <ul className="ev-puntos">
             {incluye(p).map((linea) => (
-              <li key={linea}>{linea}</li>
+              <li key={linea}>
+                <i className="bi bi-check-lg" aria-hidden="true" />
+                <span>{linea}</span>
+              </li>
             ))}
           </ul>
+
+          {/* La acción de cada plan, dentro de su tarjeta: así no hay que
+              adivinar a cuál de los tres se refiere un botón suelto al final. */}
+          {p.periodo === 'mes' && (
+            p.clave === planActual ? (
+              planHasta && <p className="ev-crear__ayuda">Vigente hasta el {dia(planHasta)}.</p>
+            ) : puedeContratar ? (
+              <Button
+                variant="accent"
+                icon="credit-card"
+                block
+                loading={contratando}
+                onClick={() => onSuscribirse?.(p.clave)}
+              >
+                Contratar por {pesos(p.precio_clp)} al mes
+              </Button>
+            ) : (
+              <p className="ev-crear__ayuda">
+                Para contratar un plan primero tienes que ser organizador acreditado.
+              </p>
+            )
+          )}
+          {p.periodo === 'evento' && onPromocionar && planActual !== 'productora' && (
+            <Button variant="outline" icon="megaphone" block onClick={onPromocionar}>
+              Elegir un evento para promocionar
+            </Button>
+          )}
         </section>
       ))}
 
-      {/*
-        La única acción de verdad que hay hoy: ir a promocionar un evento
-        concreto, que es donde el 402 explica el precio y dónde se enchufará la
-        pasarela. No se ofrece «contratar» porque no se puede contratar.
-      */}
-      {onPromocionar && (
-        <Button variant="accent" icon="megaphone" block onClick={onPromocionar}>
-          Promocionar un evento
-        </Button>
+      {aviso && (
+        <p className="ev-resenas__aviso" role="alert">
+          <i className="bi bi-exclamation-triangle" aria-hidden="true" />
+          <span>{aviso}</span>
+        </p>
       )}
 
-      <p className="ad__limite">
-        <strong>Todavía no se puede pagar dentro de Eventus.</strong> La pasarela va
-        en la semana 6 del plan, contra un simulador que replica el contrato de
-        Webpay Plus — así que migrar a producción será cambiar una dirección y unas
-        credenciales, no volver a escribir esto. Mientras tanto los planes se
-        asignan desde administración.
+      <p className="ev-eval__limite">
+        <strong>Los pagos se hacen con Webpay Plus.</strong> Esta versión usa un
+        simulador del ambiente de pruebas de Transbank: no se cobra nada y solo
+        acepta tarjetas de prueba.
       </p>
     </div>
   </>
