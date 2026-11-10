@@ -676,3 +676,11 @@
 p.ad-entrada__pie {
   text-align: center;
 }
+
+/* El logo como enlace de vuelta a la app, sin subrayado ni color de enlace. */
+.ad__marca-enlace {
+  display: inline-flex;
+  color: inherit;
+  text-decoration: none;
+}
+

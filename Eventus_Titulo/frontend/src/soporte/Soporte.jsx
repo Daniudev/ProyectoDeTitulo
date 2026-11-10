@@ -130,7 +130,10 @@ const Soporte = ({
               Reportas: {evento.name}
             </span>
             <span className="ev-crear__elegida-dir">
-              {evento.location} · organiza {evento.organizer?.name ?? 'sin organizador'}
+              {evento.location}
+              {/* Sin organizador no se dice nada: «organiza sin organizador» se
+                  leía como un error de la pantalla. */}
+              {evento.organizer?.name && ` · organiza ${evento.organizer.name}`}
             </span>
           </div>
         )}

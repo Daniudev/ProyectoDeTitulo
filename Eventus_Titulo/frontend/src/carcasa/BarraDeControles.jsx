@@ -140,6 +140,47 @@ const FiltrosAplicados = ({ datos, onQuitar, onLimpiar }) => {
   )
 }
 
+/*
+ * Las flechas de una tira de filtros, para el ratón.
+ *
+ * La tira ya se movía con la rueda y arrastrando, y el degradado del borde avisa
+ * de que hay más; pero nada de eso se descubre mirando. En el recorrido del 9 de
+ * noviembre de 2026, a 1440 px, «Familiar» en adelante quedaba cortado y nada
+ * invitaba a buscarlo. Una flecha sí se ve, y dice hacia dónde.
+ *
+ * Solo aparecen hacia el lado en que queda algo, y solo con puntero fino (ver el
+ * CSS): con el dedo, deslizar ya es el gesto natural.
+ */
+const Flechas = ({ tiraRef, sobra }) => {
+  const mover = (cuanto) => tiraRef.current?.scrollBy({ left: cuanto, behavior: 'smooth' })
+  return (
+    <>
+      {sobra.inicio > 0 && (
+        <button
+          type="button"
+          className="va__tira-flecha va__tira-flecha--inicio"
+          onClick={() => mover(-220)}
+          aria-label="Ver los anteriores"
+          tabIndex={-1}
+        >
+          <i className="bi bi-chevron-left" aria-hidden="true" />
+        </button>
+      )}
+      {sobra.fin > 0 && (
+        <button
+          type="button"
+          className="va__tira-flecha va__tira-flecha--fin"
+          onClick={() => mover(220)}
+          aria-label="Ver más"
+          tabIndex={-1}
+        >
+          <i className="bi bi-chevron-right" aria-hidden="true" />
+        </button>
+      )}
+    </>
+  )
+}
+
 const BarraDeControles = ({
   registrado = false,
   busqueda = '',
@@ -226,6 +267,7 @@ const BarraDeControles = ({
         <ThemeToggle variante="ciclo" preferencia={preferenciaTema} onChange={onTema} />
       </div>
 
+      <div className="va__tira">
       <div
         className={`va__filtros${desborda(filtrosSobran) ? ' va__filtros--desborda' : ''}${
           filtros.arrastrando ? ' va__filtros--arrastrando' : ''
@@ -246,6 +288,8 @@ const BarraDeControles = ({
           </button>
         ))}
       </div>
+      <Flechas tiraRef={filtrosRef} sobra={filtrosSobran} />
+      </div>
 
       {/*
         Las ventanas temporales, en su propia fila de chips.
@@ -257,6 +301,7 @@ const BarraDeControles = ({
         que sea el mismo objeto y no una fila con otro aspecto.
       */}
       {ventanas.length > 0 && (
+        <div className="va__tira">
         <div
           className={`va__filtros${desborda(ventanasSobran) ? ' va__filtros--desborda' : ''}${
             arrastreVentanas.arrastrando ? ' va__filtros--arrastrando' : ''
@@ -278,6 +323,8 @@ const BarraDeControles = ({
               {etiqueta}
             </button>
           ))}
+        </div>
+        <Flechas tiraRef={ventanasRef} sobra={ventanasSobran} />
         </div>
       )}
 

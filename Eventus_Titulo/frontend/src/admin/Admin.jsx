@@ -1113,13 +1113,21 @@ const Admin = () => {
     <div className="ad">
       <header className="ad__barra">
         <div className="ad__marca">
-          <Logo variante="completo" size={26} />
+          {/* El logo vuelve a la app, como en cualquier sitio. El panel se abre en
+              otra pestaña, pero no tiene por qué ser un callejón sin salida. */}
+          <a href="/" className="ad__marca-enlace" title="Volver a Eventus">
+            <Logo variante="completo" size={26} />
+          </a>
           <span className="ad__etiqueta">Panel del equipo</span>
         </div>
         <div className="ad__barra-derecha">
           {/* Quién está dentro, siempre a la vista: en una herramienta donde se aprueba
               y se rechaza, saber con qué cuenta se está actuando no es un adorno. */}
           <span className="ad__quien">{user.email ?? user.username}</span>
+          <a href="/" className="ev-btn ev-btn--ghost ev-btn--sm">
+            <i className="bi bi-map" aria-hidden="true" />
+            Ver la app
+          </a>
           <Button
             variant="ghost"
             size="sm"
@@ -1214,13 +1222,14 @@ const Admin = () => {
             de pendientes, porque es la lista que hay que contestar cuando alguien
             pregunta «¿y esto está terminado?».
           */}
+          {/* Rechazar una solicitud dejó de faltar el 11 de septiembre de 2026, y
+              esta lista lo siguió diciendo hasta el 9 de noviembre. Lo que queda es
+              lo que sigue siendo cierto. */}
           <p className="ad__limite">
-            <strong>Lo que falta.</strong> No se puede{' '}
-            <strong>responder por escrito</strong> a un ticket —solo marcarlo resuelto, y
-            resuelto sin decir cómo es media respuesta—, no se puede{' '}
-            <strong>rechazar una solicitud</strong> de organizador dejando constancia, y
-            no está aquí la <strong>gestión de categorías</strong>, que hoy solo existe
-            en la API. Tampoco hay segundo factor.
+            <strong>Lo que falta.</strong> La nota con que se resuelve un ticket se
+            queda en este panel: la persona solo ve que se resolvió. La{' '}
+            <strong>gestión de categorías</strong> todavía no está aquí, solo en la API.
+            Tampoco hay segundo factor.
           </p>
         </main>
       </div>

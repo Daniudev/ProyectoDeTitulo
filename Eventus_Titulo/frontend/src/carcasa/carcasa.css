@@ -299,6 +299,51 @@ svg.va__buscador-marca[role='status'] {
   display: none;
 }
 
+/* La tira de filtros con sus flechas. El envoltorio no recibe el puntero —el
+   hueco alrededor sigue siendo mapa—; la tira y las flechas sí. */
+.va__tira {
+  position: relative;
+}
+
+.va__tira-flecha {
+  display: none;
+}
+
+/* Solo con ratón: con el dedo, deslizar la tira ya es el gesto natural. */
+@media (hover: hover) and (pointer: fine) {
+  .va__tira-flecha {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--ev-border);
+    border-radius: 50%;
+    background: var(--ev-surface-raised);
+    box-shadow: var(--ev-shadow-sm);
+    color: var(--ev-text);
+    font-size: 0.8rem;
+    cursor: pointer;
+    pointer-events: auto;
+    transform: translateY(-50%);
+  }
+
+  .va__tira-flecha:hover {
+    color: var(--ev-brand);
+  }
+
+  .va__tira-flecha--inicio {
+    left: -14px;
+  }
+
+  .va__tira-flecha--fin {
+    right: -14px;
+  }
+}
+
 /* La mano solo cuando hay algo que recorrer. */
 .va__filtros--desborda {
   cursor: grab;
@@ -1251,6 +1296,14 @@ svg.va__buscador-marca[role='status'] {
      quepan en 460 px no es un problema, es para lo que la tira se desplaza y se
      difumina por los bordes. */
   .va__filtros {
+    max-width: 460px;
+    margin: 0 auto;
+  }
+
+  /* El envoltorio mide lo que la tira, para que sus flechas queden en los
+     bordes de ella y no en los de la pantalla. */
+  .va__tira {
+    width: fit-content;
     max-width: 460px;
     margin: 0 auto;
   }
