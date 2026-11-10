@@ -5,7 +5,7 @@ import Carrusel from '../ui/Carrusel'
 import { colorDeCategoria, iconoDeCategoria } from '../mapa/categorias'
 import Compartir from './Compartir'
 import ComoLlegar from './ComoLlegar'
-import { aforo, cuando, desglose, entrada } from './formato'
+import { aforo, cuando, desglose, entrada, haEmpezado, yaPaso } from './formato'
 
 /**
  * La tarjeta de un evento y su ficha ampliada.
@@ -338,9 +338,16 @@ export const DetalleEvento = ({
         >
           {evento.category?.name}
         </Badge>
-        <Badge variant="success" icon="calendar-check">
-          Próximo
-        </Badge>
+        {/* El momento del evento, mirado contra el reloj. Estaba escrito fijo
+            como «Próximo», así que un evento del mes pasado —al que se llega
+            desde «A los que fuiste» para reseñarlo— decía que todavía venía. */}
+        {yaPaso(evento) ? (
+          <Badge icon="calendar-x">Ya pasó</Badge>
+        ) : haEmpezado(evento) ? (
+          <Badge variant="accent" icon="broadcast">En curso</Badge>
+        ) : (
+          <Badge variant="success" icon="calendar-check">Próximo</Badge>
+        )}
       </div>
 
       <div className="ev-datos ev-datos--detalle">

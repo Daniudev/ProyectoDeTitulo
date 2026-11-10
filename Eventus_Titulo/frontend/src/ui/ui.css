@@ -862,6 +862,13 @@ textarea.ev-field__control {
   white-space: nowrap;
 }
 
+/* Anclado al borde izquierdo de su botón, para cuando el botón va pegado al
+   borde de la tarjeta: ahí, centrado, se cortaría por la izquierda. */
+.ev-menuf--al-inicio .ev-menuf__panel {
+  left: 0;
+  transform: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .ev-menuf__panel {
     animation: ev-aparecer var(--ev-dur-fast) var(--ev-ease);

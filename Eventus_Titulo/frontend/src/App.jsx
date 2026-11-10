@@ -1110,9 +1110,16 @@ function App() {
   useEffect(() => {
     if (activeOverlay === 'savedEvents') cargarGuardados()
     if (activeOverlay === 'reportIncident') cargarMisTickets()
-    if (activeOverlay === 'planes' && planes.length === 0) {
-      // Público: no pide sesión, porque el precio es lo primero que alguien
-      // quiere saber y pedirle cuenta para verlo es al revés.
+    /*
+     * El catálogo de planes, también al entrar a crear: de él sale cuántas
+     * imágenes admite la cuenta (`limiteAlCrear`). Solo se pedía al abrir
+     * «Planes», así que una Productora que no había pasado antes por ahí veía
+     * «0 de 1» en vez de «0 de 5» al crear su evento.
+     *
+     * Público: no pide sesión, porque el precio es lo primero que alguien quiere
+     * saber y pedirle cuenta para verlo es al revés.
+     */
+    if ((activeOverlay === 'planes' || activeOverlay === 'createEvent') && planes.length === 0) {
       fetch(`${API_BASE}/users/planes`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => setPlanes(d?.planes ?? []))

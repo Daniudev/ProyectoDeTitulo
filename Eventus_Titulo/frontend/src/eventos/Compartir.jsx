@@ -50,7 +50,13 @@ const REDES = [
   { id: 'copiar', nombre: 'Copiar enlace', icono: 'link-45deg', copia: true },
 ]
 
-const Compartir = ({ evento, size }) => {
+/*
+ * `alInicio`: el menú se abre hacia dentro desde el borde izquierdo del botón, en
+ * vez de centrado sobre él. Hace falta en el pie de la ficha, donde el botón va
+ * pegado al borde: centrado, la mitad del menú quedaba fuera de la ficha y su
+ * `overflow: hidden` se llevaba la primera opción, que es Instagram.
+ */
+const Compartir = ({ evento, size, alInicio = false }) => {
   // Qué se acaba de copiar, para saber qué acuse enseñar: el de Instagram dice
   // dónde pegarlo, que es la mitad de la utilidad.
   const [copiado, setCopiado] = useState(null)
@@ -94,6 +100,7 @@ const Compartir = ({ evento, size }) => {
       icono="share"
       etiqueta="Compartir el evento"
       size={size}
+      className={alInicio ? 'ev-menuf--al-inicio' : ''}
       alPulsar={intentarNativo}
     >
       {({ cerrar }) => (

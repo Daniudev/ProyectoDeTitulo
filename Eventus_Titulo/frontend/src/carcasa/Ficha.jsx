@@ -233,7 +233,7 @@ const Ficha = ({
             aria-label={meGusta ? 'Quitar me gusta' : 'Me gusta'}
             onClick={onMeGusta}
           />
-          <Compartir evento={evento} />
+          <Compartir evento={evento} alInicio />
           {/* Quien llega a la ficha para mirar de cerca algo que le chirría es
               justo quien va a reportarlo. */}
           <Button
@@ -271,7 +271,7 @@ const Ficha = ({
            del pie que no actúa sobre tu cuenta sino sobre alguien que todavía no
            está aquí. */
         <div className="va__ficha-pie va__ficha-pie--invitacion">
-          <Compartir evento={evento} />
+          <Compartir evento={evento} alInicio />
           <p className="va__ficha-invitacion">
             Guardar, centrar en el mapa y avisar de que vas piden cuenta.
           </p>
