@@ -578,9 +578,7 @@ const CrearEvento = ({
             <p className="ev-crear__ayuda">
               {/* Se dice por qué no se puede escribir a mano. Sin la explicación,
                   un campo que no acepta texto libre se lee como un campo roto. */}
-              El nombre y el punto salen de lo que elijas aquí, no de lo que
-              escribas: así el enlace de «Cómo llegar» lleva exactamente al lugar
-              del evento.
+              Elige el lugar de la lista: así «Cómo llegar» lleva al sitio exacto.
             </p>
 
             {elegida ? (
@@ -836,7 +834,7 @@ const CrearEvento = ({
               )}
 
               <p className="ev-crear__ayuda">
-                Si dejas «hasta» vacío, se cuenta que dura hasta el final del día.
+                Si no pones hora de término, dura hasta el final del día.
               </p>
             </fieldset>
 
@@ -949,8 +947,7 @@ const CrearEvento = ({
 
               <p className="ev-crear__ayuda">
                 <i className="bi bi-info-circle" aria-hidden="true" />
-                En pesos chilenos. Eventus no vende entradas: este valor es el que verá
-                la gente para decidir si va.
+                Solo informativo: Eventus no vende entradas.
               </p>
             </fieldset>
 
@@ -965,7 +962,7 @@ const CrearEvento = ({
               />
             </label>
             <p className="ev-crear__ayuda">
-              Vacío significa <strong>sin límite de público</strong>, no cero.
+              Déjalo vacío si no hay límite de público.
             </p>
 
             {/* ------------------------------------------------ imágenes */}
@@ -973,8 +970,8 @@ const CrearEvento = ({
               <legend>
                 Imágenes
                 {limiteDeImagenes > 1 ? (
-                  <Badge variant="brand" icon="megaphone">
-                    {limiteDeImagenes} por promocionar
+                  <Badge variant="brand" icon="images">
+                    hasta {limiteDeImagenes}
                   </Badge>
                 ) : null}
               </legend>
@@ -1044,7 +1041,6 @@ const CrearEvento = ({
                         {subiendoImagen ? 'Subiendo…' : 'Añadir imágenes'}
                         <span className="ev-crear__elegida-dir">
                           {imagenes.length} de {limiteDeImagenes}
-                          {limiteDeImagenes > 1 ? ' · con dos o más se pasan en carrusel' : ''}
                         </span>
                       </span>
                     </label>
@@ -1071,8 +1067,7 @@ const CrearEvento = ({
                   )}
 
                   <p className="ev-crear__ayuda">
-                    JPG, PNG, WebP o AVIF, hasta 4 MB cada una. La primera es la que
-                    se ve en la lista y en el mapa.
+                    Hasta 4 MB cada una. La primera es la portada.
                   </p>
                 </>
             </fieldset>
@@ -1114,10 +1109,9 @@ const CrearEvento = ({
               </legend>
 
               <p className="ev-crear__ayuda">
-                El contrato de arriendo del recinto, el certificado de la
-                municipalidad, o el permiso de la junta de vecinos si el evento es
-                gratuito. Es lo que se revisa antes de publicar, y es lo que evita
-                que se anuncien eventos que no van a ocurrir.
+                El documento que autoriza el evento en ese lugar: contrato de
+                arriendo, certificado municipal o permiso de la junta de vecinos. Lo
+                revisamos antes de publicar.
               </p>
 
               {/* Igual que las imágenes: se elige aquí y viaja al enviar. */}
@@ -1196,8 +1190,7 @@ const CrearEvento = ({
           <>
             <p className="ev-crear__ayuda">
               <i className="bi bi-eye" aria-hidden="true" />
-              Así se verá en la lista y en el mapa. Es la tarjeta de verdad, no un
-              boceto.
+              Así se verá tu evento.
             </p>
 
             {/*
@@ -1371,8 +1364,7 @@ const CrearEvento = ({
             {!editando && !hayPermiso && (
               <p className="ev-crear__ayuda">
                 <i className="bi bi-paperclip" aria-hidden="true" />
-                Falta el permiso del recinto, en «Detalles». Es lo que se revisa, así
-                que sin él no se puede enviar.
+                Falta el permiso del lugar. Súbelo en «Detalles» para poder enviar.
               </p>
             )}
 

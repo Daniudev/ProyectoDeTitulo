@@ -100,7 +100,10 @@ def test_sin_modelo_el_recomendador_contesta_con_la_heuristica(db, monkeypatch, 
 
     assert respuesta["estado"] == "heuristica"
     assert respuesta["candidatos"], "sin modelo tiene que seguir habiendo candidatos"
-    assert any("heurística" in a or "heuristica" in a for a in respuesta["advertencias"])
+    # Lo que importa es que avise que no predice asistencia. Desde el 9 de
+    # noviembre de 2026 lo dice sin la palabra «heurística», que no le decía nada
+    # a quien organiza.
+    assert any("no calcula cuánta gente irá" in a for a in respuesta["advertencias"])
     for candidato in respuesta["candidatos"]:
         assert candidato["nivel"] in ("bajo", "medio", "alto")
         assert candidato["antecedentes"] >= spots_service.MINIMO_ANTECEDENTES

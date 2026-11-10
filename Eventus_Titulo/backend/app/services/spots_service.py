@@ -556,13 +556,13 @@ def recomendar(
         )
     if not hay_fecha:
         advertencias.append(
-            "Sin una fecha, la cifra es la de un mes cualquiera y no se puede decir con qué "
-            "eventos competirías. Elige el día y la respuesta cambia."
+            "Sin una fecha, la cifra es de un mes cualquiera. Elige el día para afinarla y "
+            "ver con quién competirías."
         )
     if estado == "heuristica":
         advertencias.append(
-            "El modelo entrenado no está disponible, así que esto sale de la heurística de tres "
-            "términos. Ordena razonablemente, pero no predice cuánta gente va a ir."
+            "Por ahora esto es una estimación simple: ordena las zonas, pero no calcula "
+            "cuánta gente irá."
         )
 
     return {

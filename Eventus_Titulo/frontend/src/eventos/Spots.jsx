@@ -336,7 +336,7 @@ const Spots = ({
           ) : (
             !faltaCategoria &&
             candidatos.length > 0 && (
-              <p className="ev-spots__ayuda">Toca una zona para ver por qué está donde está.</p>
+              <p className="ev-spots__ayuda">Las mejores zonas para tu evento. Toca una para ver el detalle.</p>
             )
           )}
         </div>
@@ -346,9 +346,10 @@ const Spots = ({
             className={`ev-spots__interruptor${verElAno ? ' ev-spots__interruptor--puesto' : ''}`}
             aria-pressed={verElAno}
             onClick={onVerElAno}
+            title="Pinta en el mapa cómo le fue a cada zona durante el año"
           >
             <i className="bi bi-grid-3x3" aria-hidden="true" />
-            Ver el año
+            Todo el año
           </button>
           <button
             type="button"
@@ -430,8 +431,8 @@ const Spots = ({
         ) : faltaCategoria ? (
           <p className="ev-spots__nada">
             <i className="bi bi-arrow-up" aria-hidden="true" />
-            Elige arriba de qué es tu evento. Lo que funciona en una zona depende de la categoría:
-            una plaza que llena una feria de comida puede estar vacía para un concierto.
+            Elige arriba de qué es tu evento y te mostramos las zonas donde mejor le ha ido a algo
+            parecido.
           </p>
         ) : cargando && !candidatos.length ? (
           <p className="ev-spots__ayuda">Mirando lo que ya pasó en la ciudad…</p>
@@ -466,9 +467,9 @@ const Spots = ({
                   <span className="ev-spots__candidato-cuerpo">
                     <span className="ev-spots__candidato-nombre">{c.nombre}</span>
                     <span className="ev-spots__candidato-meta">
-                      {c.antecedentes} antes
-                      {c.nota ? ` · ${unaNota(c.nota)} de 5` : ' · sin reseñas'}
-                      {c.competencia > 0 ? ` · ${c.competencia} esa semana` : ''}
+                      {c.antecedentes} {c.antecedentes === 1 ? 'evento parecido' : 'eventos parecidos'}
+                      {c.nota ? ` · ★ ${unaNota(c.nota)}` : ' · sin reseñas'}
+                      {c.competencia > 0 ? ` · ${c.competencia} más esa semana` : ''}
                     </span>
                   </span>
                   {/* Con su unidad: «10-48» a secas, en azul, se leía como un
@@ -588,9 +589,8 @@ const Spots = ({
           una promesa.
         */}
           <p className="ev-spots__fuente">
-            <strong>Esto no garantiza que la gente asista.</strong> La recomendación se arma con los
-            eventos que ya se hicieron y se evaluaron dentro de Eventus: dice dónde ha funcionado
-            antes algo parecido a lo tuyo, no lo que va a pasar con lo tuyo.
+            <strong>Es una estimación, no una garantía.</strong> Sale de eventos parecidos que ya se
+            hicieron en Eventus.
           </p>
         </div>
       )}
