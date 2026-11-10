@@ -3,7 +3,8 @@ import { useState } from 'react'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import Estrellas from './Estrellas'
-import { cuando, haceCuanto } from './formato'
+import { tituloDelTipo } from '../cuenta/organizacion'
+import { cuando, haceCuanto, nota as formatoDeNota } from './formato'
 
 /**
  * El perfil público de quien organiza.
@@ -199,7 +200,7 @@ const PerfilOrganizador = ({
               )}
             </h2>
             <p className="va__ficha-lugar">
-              {organizador.tipo}
+              {tituloDelTipo(organizador.tipo)}
               {desde && ` · en Eventus desde ${desde}`}
             </p>
           </div>
@@ -263,7 +264,7 @@ const PerfilOrganizador = ({
           {nota?.verificadas?.nota ? (
             <div className="ev-perfil__cifra ev-perfil__cifra--ancha">
               <strong>
-                {nota.verificadas.nota.toLocaleString('es-CL')}
+                {formatoDeNota(nota.verificadas.nota)}
                 <Estrellas nota={nota.verificadas.nota} />
               </strong>
               {/* Las dos cifras separadas y dicho cuál es cuál: mezclarlas

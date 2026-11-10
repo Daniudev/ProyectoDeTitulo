@@ -1,7 +1,9 @@
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
-import { frase as fraseDeBrecha } from './brecha'
-import { cuando, haceCuanto } from './formato'
+import ComoFunciona from '../ui/ComoFunciona'
+import { cifras as cifrasDeBrecha, frase as fraseDeBrecha } from './brecha'
+import { ESTADOS } from './estados'
+import { cuando, haceCuanto, nota as formatoDeNota } from './formato'
 
 /**
  * El escritorio de quien organiza.
@@ -45,9 +47,9 @@ import { cuando, haceCuanto } from './formato'
  */
 
 const SECCIONES = [
-  { clave: 'eventos', titulo: 'Tus eventos' },
-  { clave: 'como-van', titulo: 'Cómo van' },
-  { clave: 'crecer', titulo: 'Crecer' },
+  { clave: 'eventos', titulo: 'Tus eventos', que: 'Lo que tienes publicado y lo que espera revisión.' },
+  { clave: 'como-van', titulo: 'Cómo van', que: 'Cuánto interés tienen y qué dijeron de los que ya pasaron.' },
+  { clave: 'crecer', titulo: 'Crecer', que: 'Ideas para que tus eventos lleguen a más gente.' },
 ]
 
 /* Una fila de evento que además dice cómo va, para no obligar a entrar. */
@@ -65,16 +67,18 @@ const FilaConResumen = ({ evento, resumen, onAbrir, pasado }) => (
         {pasado ? (
           resumen?.cuantasResenas > 0 ? (
             <>
-              {resumen.nota?.toLocaleString('es-CL')} de {resumen.cuantasResenas} reseñas
+              <i className="bi bi-star-fill ev-panel__estrella" aria-hidden="true" />{' '}
+              {formatoDeNota(resumen.nota)} · {resumen.cuantasResenas}{' '}
+              {resumen.cuantasResenas === 1 ? 'reseña' : 'reseñas'}
             </>
           ) : (
-            'sin reseñas'
+            'Sin reseñas'
           )
         ) : (
           <>
             {resumen?.guardados > 0
-              ? `${resumen.guardados} lo guardaron`
-              : 'nadie lo ha guardado'}
+              ? `${resumen.guardados} ${resumen.guardados === 1 ? 'persona lo guardó' : 'personas lo guardaron'}`
+              : 'Nadie lo ha guardado todavía'}
             {resumen?.faltan > 0 && ` · le faltan ${resumen.faltan} cosas`}
           </>
         )}
@@ -108,7 +112,7 @@ const Escaparate = ({ organizador, nota, onVerPerfil }) => {
                   {nota?.verificadas?.nota ? (
                     <>
                       {' · '}
-                      <strong>{nota.verificadas.nota.toLocaleString('es-CL')}</strong> de{' '}
+                      <strong>{formatoDeNota(nota.verificadas.nota)}</strong> de{' '}
                       {nota.verificadas.cuantas} reseñas
                     </>
                   ) : (
@@ -132,8 +136,17 @@ const Escaparate = ({ organizador, nota, onVerPerfil }) => {
 
 const PanelOrganizador = ({
   organizador,
+  // Solo los **publicados**: los de «Publicados · próximos» y «Ya ocurrieron».
   proximos = [],
   pasados = [],
+  /*
+   * Los que esperan revisión o hay que corregir, y todavía no ocurren.
+   *
+   * Van aparte y con su estado. Mezclados con los publicados —como estaban—
+   * salían bajo «Publicados · próximos» un evento rechazado y otro en revisión,
+   * sin nada que dijera que ninguno de los dos se ve en el mapa.
+   */
+  pendientes = [],
   nota,
   seccion = 'eventos',
   onSeccion,
@@ -168,7 +181,7 @@ const PanelOrganizador = ({
 }) => {
   if (!organizador) return null
 
-  const sinNada = proximos.length + pasados.length === 0
+  const sinNada = proximos.length + pasados.length + pendientes.length === 0
   const resumen = (e) => resumenDeEvento?.(e)
 
   return (
@@ -202,6 +215,9 @@ const PanelOrganizador = ({
           </button>
         ))}
       </div>
+      {/* Para qué sirve la pestaña puesta, en una línea. Es lo que hace que no
+          haga falta explicar cada bloque de abajo. */}
+      <p className="ev-panel__que">{SECCIONES.find((s) => s.clave === seccion)?.que}</p>
 
       {/* `ev-panel__cuerpo` existe solo para quitarle el relleno de arriba. Aquí
           encima están las pastillas de sección, que ya separan; en las otras tres
@@ -224,6 +240,38 @@ const PanelOrganizador = ({
               </p>
             ) : (
               <>
+                {pendientes.length > 0 && (
+                  <section className="ev-perfil__bloque">
+                    <p className="ev-perfil__bloque-titulo">Esperando revisión</p>
+                    <div className="ev-perfil__plegado">
+                      {pendientes.map((e) => (
+                        <div className="ev-panel__fila" key={e.id}>
+                          <button
+                            type="button"
+                            className="ev-perfil__evento"
+                            onClick={() => onEditarEvento?.(e)}
+                          >
+                            <span className="ev-perfil__evento-cuerpo">
+                              <span className="ev-perfil__evento-nombre">
+                                {e.name}{' '}
+                                {ESTADOS[e.estado] && (
+                                  <Badge variant={ESTADOS[e.estado].variante} icon={ESTADOS[e.estado].icono}>
+                                    {ESTADOS[e.estado].titulo}
+                                  </Badge>
+                                )}
+                              </span>
+                              <span className="ev-perfil__evento-meta">
+                                {cuando(e)} · {e.location}
+                              </span>
+                            </span>
+                            <i className="bi bi-pencil-square" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 <section className="ev-perfil__bloque">
                   <p className="ev-perfil__bloque-titulo">Publicados · próximos</p>
                   <div className="ev-perfil__plegado">
@@ -382,59 +430,47 @@ const PanelOrganizador = ({
               Lo gratis va primero, y no es cortesía: es lo que hace creíble lo
               de pagar. Un panel que solo vende no se defiende ante nadie, y
               además la mayoría de organizadores de Eventus no va a pagar nunca.
+
+              Cada idea en una línea (9 de noviembre de 2026). Antes cada una
+              traía un párrafo con su porqué; el porqué sigue en `crecer.js`,
+              para quien lea el código, y la pantalla dice solo qué hacer.
             */}
             <section className="ev-perfil__bloque">
-              <p className="ev-perfil__bloque-titulo">Sin pagar nada</p>
-              <div className="ev-perfil__plegado">
+              <p className="ev-perfil__bloque-titulo">Gratis</p>
+              <ul className="ev-puntos">
                 {gratis.map((g) => (
-                  <div className="ev-panel__crecer" key={g.clave}>
-                    <span className="ev-panel__crecer-titulo">
-                      <i className={`bi bi-${g.icono}`} aria-hidden="true" />
-                      {g.titulo}
-                    </span>
-                    <span className="ev-panel__crecer-ayuda">{g.ayuda}</span>
-                  </div>
+                  <li key={g.clave}>
+                    <i className={`bi bi-${g.icono}`} aria-hidden="true" />
+                    <span><strong>{g.titulo}.</strong> {g.ayuda}</span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </section>
 
-            <section className="ev-perfil__bloque">
-              <p className="ev-perfil__bloque-titulo">Promocionar un evento</p>
-              {dePago.length === 0 ? (
-                <p className="ev-eval__vacio">
-                  Todavía no hay nada en venta. Cuando lo haya, dirá exactamente
-                  qué se compra y qué no cambia.
-                </p>
-              ) : (
-                <div className="ev-perfil__plegado">
+            {dePago.length > 0 && (
+              <section className="ev-perfil__bloque">
+                <p className="ev-perfil__bloque-titulo">Promocionando un evento</p>
+                <ul className="ev-puntos">
                   {dePago.map((p) => (
-                    <div className="ev-panel__crecer" key={p.clave}>
-                      <span className="ev-panel__crecer-titulo">
-                        <i className={`bi bi-${p.icono}`} aria-hidden="true" />
-                        {p.titulo}
-                      </span>
-                      <span className="ev-panel__crecer-ayuda">{p.ayuda}</span>
-                    </div>
+                    <li key={p.clave}>
+                      <i className={`bi bi-${p.icono}`} aria-hidden="true" />
+                      <span><strong>{p.titulo}.</strong> {p.ayuda}</span>
+                    </li>
                   ))}
-                  <Button variant="accent" icon="megaphone" block onClick={onPromocionar}>
-                    Promocionar un evento
-                  </Button>
-                  {/*
-                    El límite, escrito donde se vende y no en una página de
-                    condiciones. La credibilidad del producto entero cuelga de
-                    esto: el mapa **es** la aplicación, así que si lo que se ve
-                    en él se puede comprar, no se puede confiar en nada de lo que
-                    muestra.
-                  */}
-                  <p className="ev-eval__limite">
-                    Nada de esto cambia lo que el mapa muestra o esconde. No se
-                    vende el aspecto de un marcador, ni salirse de un grupo, ni
-                    la posición. Y todo lo pagado va rotulado como
-                    «Promocionado».
-                  </p>
-                </div>
-              )}
-            </section>
+                </ul>
+                <Button variant="accent" icon="megaphone" block onClick={onPromocionar}>
+                  Promocionar un evento
+                </Button>
+                {/*
+                  El límite, escrito donde se vende y no en una página de
+                  condiciones: el mapa **es** la aplicación, así que si lo que se
+                  ve en él se pudiera comprar, no se podría confiar en nada.
+                */}
+                <p className="ev-eval__limite">
+                  Promocionar no esconde a nadie: los demás eventos siguen apareciendo igual.
+                </p>
+              </section>
+            )}
 
             {/*
               La brecha entre lo que se programa y lo que se busca.
@@ -444,15 +480,13 @@ const PanelOrganizador = ({
               pregunta que **sí se puede contestar**: Eventus no ve el objetivo de
               nadie, así que no puede saber si un evento fue un éxito, pero sí
               cuánto se guarda de cada categoría frente a cuánto se programa.
-              Señala un hueco de mercado en vez de repartir culpas, y es lo que un
-              organizador compra.
 
               Se comparan **cuotas y no cifras**: «212 guardados de música» no
               dice nada sin saber cuánta música hay programada.
             */}
             {brecha.length > 0 && (
               <section className="ev-perfil__bloque">
-                <p className="ev-perfil__bloque-titulo">De qué hay hueco</p>
+                <p className="ev-perfil__bloque-titulo">Lo que la gente busca</p>
                 <ul className="ev-panel__brecha">
                   {brecha.slice(0, 3).map((f) => (
                     <li key={f.categoria.id}>
@@ -460,22 +494,24 @@ const PanelOrganizador = ({
                         {f.categoria.name}
                         <span
                           className={`ev-panel__brecha-signo${
-                            f.brecha > 0 ? ' ev-panel__brecha-signo--hueco' : ''
+                            f.brecha > 0.03 || f.eventos === 0 ? ' ev-panel__brecha-signo--hueco' : ''
                           }`}
                         >
-                          {f.brecha > 0 ? '+' : ''}
-                          {Math.round(f.brecha * 100)} pp
+                          {fraseDeBrecha(f)}
                         </span>
                       </span>
-                      <span className="ev-panel__brecha-frase">{fraseDeBrecha(f)}</span>
+                      <span className="ev-panel__brecha-frase">{cifrasDeBrecha(f)}</span>
                     </li>
                   ))}
                 </ul>
-                <p className="ev-eval__limite">
-                  Compara qué parte de lo programado es cada categoría con qué
-                  parte de los guardados se lleva. Describe el catálogo de
-                  Eventus, no la ciudad.
-                </p>
+                <ComoFunciona titulo="¿De dónde sale esto?">
+                  <p>
+                    Compara cuánto se publica de cada categoría con cuánto se guarda en
+                    Eventus. Si se guarda más de lo que se publica, hay gente esperando
+                    eventos de ese tipo.
+                  </p>
+                  <p>Habla de lo que pasa en Eventus, no de toda la ciudad.</p>
+                </ComoFunciona>
               </section>
             )}
 

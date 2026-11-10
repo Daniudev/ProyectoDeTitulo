@@ -1936,6 +1936,38 @@ function App() {
   }, [isAuthenticated])
 
   /*
+   * Lo publicado de quien organiza, y su nota, calculado **una vez**.
+   *
+   * Lo pintan tres pantallas —el panel, el perfil público y la vista previa de
+   * crear— y cada una lo armaba por su cuenta. Así se desincronizaron: el panel
+   * recibía el usuario en crudo y decía «eventos publicados» sin número, «sin
+   * reseñas todavía» y «Sin verificar» a una organizadora verificada con 36
+   * reseñas, mientras el perfil, a un clic, decía lo contrario. Y las dos contaban
+   * como publicados los eventos rechazados y en revisión.
+   */
+  const misPublicados = useMemo(
+    () => misEventos.filter((e) => e.estado === 'publicado'),
+    [misEventos],
+  )
+  const comoOrganizador = useMemo(
+    () => ({
+      name: user?.organization_name || user?.full_name || user?.username || '',
+      verificado: Boolean(user?.documents_verified),
+      events_count: misPublicados.length,
+    }),
+    [user, misPublicados],
+  )
+  // La nota media de sus eventos, ponderada por cuántas reseñas tiene cada uno —
+  // la media real, no el promedio de las medias—, del detalle del panel.
+  const notaDeMisEventos = useMemo(() => {
+    const filas = (resumenOrg?.detalle ?? []).filter((d) => d.resenas > 0)
+    if (filas.length === 0) return null
+    const cuantas = filas.reduce((n, d) => n + d.resenas, 0)
+    const suma = filas.reduce((n, d) => n + d.nota_media * d.resenas, 0)
+    return { verificadas: { nota: suma / cuantas, cuantas } }
+  }, [resumenOrg])
+
+  /*
    * Los lugares que ya están en Eventus, con su coordenada y cuántos eventos
    * tienen.
    *
@@ -3037,24 +3069,8 @@ function App() {
              * que el sello **«Sin verificar» salía siempre**: a una organizadora
              * acreditada la pantalla le decía que no lo estaba.
              */
-            organizador={{
-              name:
-                user?.organization_name || user?.full_name || user?.username || '',
-              events_count: misEventos.length,
-              verificado: Boolean(user?.documents_verified),
-            }}
-            /*
-             * La nota media de sus eventos, ponderada por cuántas reseñas tiene
-             * cada uno — que es la media real, no el promedio de las medias. Sale
-             * del detalle que ya vino en la misma petición.
-             */
-            nota={(() => {
-              const filas = (resumenOrg?.detalle ?? []).filter((d) => d.resenas > 0)
-              if (filas.length === 0) return null
-              const cuantas = filas.reduce((n, d) => n + d.resenas, 0)
-              const suma = filas.reduce((n, d) => n + d.nota_media * d.resenas, 0)
-              return { verificadas: { nota: suma / cuantas, cuantas } }
-            })()}
+            organizador={comoOrganizador}
+            nota={notaDeMisEventos}
             evento={editando}
             cuantosGuardados={0}
             onIrAlLugar={(lugar) => {
@@ -3195,9 +3211,11 @@ function App() {
         <aside className={claseDeFicha(overlaySaliendo)} aria-label="Panel del organizador">
           <VueltaAlMenu visible={vengoDelMenu} onVolver={() => openOverlay('sideMenu')} />
           <PanelOrganizador
-            organizador={user}
-            proximos={misEventos.filter((e) => !yaPaso(e))}
-            pasados={misEventos.filter((e) => yaPaso(e))}
+            organizador={comoOrganizador}
+            nota={notaDeMisEventos}
+            proximos={misPublicados.filter((e) => !yaPaso(e))}
+            pasados={misPublicados.filter((e) => yaPaso(e))}
+            pendientes={misEventos.filter((e) => e.estado !== 'publicado' && !yaPaso(e))}
             seccion={seccionDelPanel}
             onSeccion={setSeccionDelPanel}
             brecha={brecha}
@@ -3423,18 +3441,14 @@ function App() {
               descripcion: user.organization_description,
               contacto: { sitio: user.organization_website },
               desde: user.created_at,
-              events_count: misEventos.length,
+              events_count: misPublicados.length,
             }}
-            proximos={misEventos.filter((e) => !yaPaso(e))}
-            pasados={misEventos.filter((e) => yaPaso(e))}
+            // «Así te ven»: solo lo que el público puede ver. Un evento en
+            // revisión o rechazado no sale en el perfil de nadie.
+            proximos={misPublicados.filter((e) => !yaPaso(e))}
+            pasados={misPublicados.filter((e) => yaPaso(e))}
             resenas={resenasDelOrganizador}
-            nota={(() => {
-              const filas = (resumenOrg?.detalle ?? []).filter((d) => d.resenas > 0)
-              if (filas.length === 0) return null
-              const cuantas = filas.reduce((n, d) => n + d.resenas, 0)
-              const suma = filas.reduce((n, d) => n + d.nota_media * d.resenas, 0)
-              return { verificadas: { nota: suma / cuantas, cuantas } }
-            })()}
+            nota={notaDeMisEventos}
             temas={aspectosDeResenas(resenasDelOrganizador)}
             esMio
             volverA="al panel"

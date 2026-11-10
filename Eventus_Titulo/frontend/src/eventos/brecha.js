@@ -64,24 +64,26 @@
  * una capa de traducción para seis claves cuesta más de lo que aclara.
  */
 export function frase(fila) {
-  const nombre = fila.categoria.name
-  const oferta = Math.round(fila.cuota_oferta * 100)
-  const interes = Math.round(fila.cuota_interes * 100)
-
-  if (fila.eventos === 0) {
-    return `No hay nada de ${nombre} programado, y es el ${interes} % de lo que se guarda.`
-  }
   /*
    * El umbral de ±3 puntos porcentuales no es un número redondo elegido al azar:
    * por debajo de esa diferencia, con el volumen que maneja el catálogo, mover un
    * par de eventos de categoría cambiaría el signo. Llamar «hueco de mercado» a
    * algo que se da vuelta con dos eventos sería vender ruido.
+   *
+   * Las frases son cortas desde el 9 de noviembre de 2026, a pedido de Daniel:
+   * decían «Música es el 23 % de lo programado y el 28 % de lo que se guarda: se
+   * busca más de lo que hay» con un «+5 pp» al lado. Lo que importa es la
+   * conclusión; las dos cifras van aparte, en letra chica (`cifras`).
    */
-  if (fila.brecha > 0.03) {
-    return `${nombre} es el ${oferta} % de lo programado y el ${interes} % de lo que se guarda: se busca más de lo que hay.`
-  }
-  if (fila.brecha < -0.03) {
-    return `${nombre} es el ${oferta} % de lo programado y el ${interes} % de lo que se guarda: hay más oferta que búsqueda.`
-  }
-  return `${nombre} está en equilibrio: ${oferta} % de lo programado, ${interes} % de lo que se guarda.`
+  if (fila.eventos === 0) return 'Nadie lo está organizando y la gente lo guarda'
+  if (fila.brecha > 0.03) return 'Hay más interés que eventos'
+  if (fila.brecha < -0.03) return 'Hay más eventos que interés'
+  return 'Interés y eventos parejos'
+}
+
+/** Las dos cuotas que sostienen la frase, para quien quiera el número. */
+export function cifras(fila) {
+  const oferta = Math.round(fila.cuota_oferta * 100)
+  const interes = Math.round(fila.cuota_interes * 100)
+  return `${oferta} % de los eventos · ${interes} % de lo que se guarda`
 }

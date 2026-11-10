@@ -2894,14 +2894,36 @@
 /* El signo lleva color solo cuando señala un hueco. Pintar de rojo la categoría
    con más oferta que búsqueda diría que alguien lo hizo mal, y no es eso: es
    información de mercado, no una nota. */
+/* La conclusión de cada categoría, como pastilla: «Hay más interés que
+   eventos». Antes era un «+5 pp» que había que saber leer. */
 .ev-panel__brecha-signo {
+  padding: 1px var(--ev-space-2);
+  border-radius: var(--ev-radius-pill);
+  background: var(--ev-surface-sunken);
   font-size: var(--ev-text-xs);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--ev-weight-medium);
   color: var(--ev-text-muted);
 }
 
 .ev-panel__brecha-signo--hueco {
+  background: var(--ev-success-subtle);
   color: var(--ev-success);
+}
+
+/* Para qué sirve la pestaña puesta del panel, bajo las pastillas. */
+.ev-panel__que {
+  /* Pegada a las pastillas y con los mismos 10 px de aire hacia el cuerpo que
+     ellas tenían: ver la nota de `.ev-panel__secciones`. */
+  margin: -2px var(--ev-space-3) 10px;
+  padding: 0 var(--ev-space-1);
+  font-size: var(--ev-text-sm);
+  line-height: 1.4;
+  color: var(--ev-text-muted);
+}
+
+.ev-panel__estrella {
+  color: var(--ev-warning);
+  font-size: 0.85em;
 }
 
 .ev-panel__brecha-frase {

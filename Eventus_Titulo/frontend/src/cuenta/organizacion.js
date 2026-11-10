@@ -19,6 +19,11 @@ export const TIPOS_DE_ORGANIZACION = [
   { clave: 'independiente', titulo: 'Organizador independiente' },
 ]
 
-/** El nombre legible de un tipo, o el propio valor si viene uno que no conocemos. */
+/**
+ * El nombre legible de un tipo, o el propio valor si viene uno que no conocemos
+ * —la siembra usa también «productora»—, con la inicial en mayúscula para que no
+ * se lea como un dato crudo.
+ */
 export const tituloDelTipo = (clave) =>
-  TIPOS_DE_ORGANIZACION.find((t) => t.clave === clave)?.titulo ?? clave
+  TIPOS_DE_ORGANIZACION.find((t) => t.clave === clave)?.titulo ??
+  (clave ? clave.charAt(0).toUpperCase() + clave.slice(1) : clave)
