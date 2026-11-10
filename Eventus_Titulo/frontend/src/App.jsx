@@ -3136,10 +3136,22 @@ function App() {
           <div className="va__ficha-cabecera">
             <div>
               <h2 className="va__ficha-titulo">{calendarioVisible.evento.location}</h2>
+              {/* Los que vienen y los que ya pasaron, por separado. Juntos
+                  —«24 eventos más aquí»— sumaban un año de pasado a lo que todavía
+                  se puede hacer, y el número prometía más de lo que había. */}
               <p className="va__ficha-lugar">
                 {calendarioVisible.cargando
                   ? 'Buscando…'
-                  : `${calendarioVisible.eventos.length} evento${calendarioVisible.eventos.length === 1 ? '' : 's'} más aquí`}
+                  : (() => {
+                      const pasados = calendarioVisible.eventos.filter((e) => yaPaso(e)).length
+                      const porVenir = calendarioVisible.eventos.length - pasados
+                      const delante = porVenir === 0
+                        ? 'Ningún otro evento por venir'
+                        : `${porVenir} evento${porVenir === 1 ? '' : 's'} más por venir`
+                      return pasados > 0
+                        ? `${delante} · ${pasados} ya ${pasados === 1 ? 'pasó' : 'pasaron'}`
+                        : delante
+                    })()}
               </p>
             </div>
             <button

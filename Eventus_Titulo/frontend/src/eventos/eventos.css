@@ -270,9 +270,10 @@
   gap: var(--ev-space-2);
 }
 
+/* Sin `text-transform: capitalize`: subía la inicial de cada palabra y dejaba
+   «Noviembre De 2026». La mayúscula del principio la pone el componente. */
 .ev-cal__mes {
   font-weight: var(--ev-weight-semibold);
-  text-transform: capitalize;
 }
 
 .ev-cal__nav {
@@ -376,6 +377,108 @@
   color: var(--ev-accent-on);
 }
 
+/* El día pulsado: un anillo y no otro relleno, porque el relleno ya dice si
+   tiene eventos, si pasaron o si es el que se mira. */
+.ev-cal__dia--elegido {
+  box-shadow: 0 0 0 2px var(--ev-brand);
+}
+
+/* --- La leyenda ---------------------------------------------------------- */
+
+.ev-cal__leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ev-space-1) var(--ev-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ev-text-xs);
+  color: var(--ev-text-muted);
+}
+
+.ev-cal__leyenda li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ev-cal__muestra {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+
+.ev-cal__muestra--con-evento {
+  background: var(--ev-brand-subtle);
+  border-color: var(--ev-brand);
+}
+
+.ev-cal__muestra--pasado {
+  background: var(--ev-surface-sunken);
+  border-color: var(--ev-border);
+}
+
+.ev-cal__muestra--actual {
+  background: var(--ev-accent);
+}
+
+.ev-cal__muestra--hoy {
+  border-color: var(--ev-border-strong);
+}
+
+/* --- La lista del mes ---------------------------------------------------- */
+
+.ev-cal__lista-cabecera {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ev-space-2);
+  padding-top: var(--ev-space-3);
+  border-top: 1px solid var(--ev-border);
+}
+
+.ev-cal__lista-titulo {
+  margin: 0;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+}
+
+.ev-cal__ver-mes {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ev-brand);
+  font: inherit;
+  font-size: var(--ev-text-sm);
+  font-weight: var(--ev-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ev-cal__ver-mes:hover {
+  text-decoration: underline;
+}
+
+.ev-cal__lista-cabecera .ev-cal__ver-mes {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ev-cal__mes-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ev-space-2);
+}
+
+.ev-cal__mes-vacio p {
+  margin: 0;
+  color: var(--ev-text-muted);
+  font-size: var(--ev-text-sm);
+}
+
 /* Cuántos eventos hay ese día, si es más de uno. */
 .ev-cal__marca:not(:empty) {
   position: absolute;
@@ -472,15 +575,16 @@
   flex: 1;
 }
 
+/* El nombre entero, en dos líneas si hace falta. Cortado con puntos
+   suspensivos salía «Noche de cumbia · 5 de noviem…», justo la parte que dice
+   cuándo es. */
 .ev-cal__item-nombre {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--ev-space-2);
   font-size: var(--ev-text-sm);
   font-weight: var(--ev-weight-semibold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .ev-cal__item-meta {
