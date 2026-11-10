@@ -101,6 +101,7 @@ from app.models.review import Review
 from app.models.saved_event import SavedEvent
 from app.models.user import User
 from scripts import portadas
+from scripts.descripciones import descripcion_de
 
 from scripts.generador import (
     AFOROS, APELLIDOS_ORGANIZADORES_PEQUENOS, BOLSA_DE_FRANJAS,
@@ -613,10 +614,7 @@ def sembrar_eventos(db, categorias, usuarios, azar: random.Random) -> int:
         publicado = publicado_de(fecha, indice, utcnow())
         evento = Event(
             name=nombre,
-            description=(
-                f"{nombre} en {recinto.split(',')[0]}. Evento sembrado por "
-                f"scripts/seed.py para desarrollo y pruebas."
-            ),
+            description=descripcion_de(nombre, nombre_categoria, recinto),
             date=fecha,
             created_at=publicado,
             location=recinto,
@@ -789,10 +787,7 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
         entregado = utcnow() - timedelta(days=6) if estado == EN_REVISION else None
         evento = Event(
             name=nombre,
-            description=(
-                f"{nombre} en {recinto.split(',')[0]}. Sembrado por scripts/seed.py "
-                f"para que el estado «{estado}» exista en los datos de prueba."
-            ),
+            description=descripcion_de(nombre, categoria, recinto),
             date=desde_local(dia_local.year, dia_local.month, dia_local.day, azar.randint(11, 21)),
             location=recinto,
             latitude=lat,
@@ -1031,10 +1026,7 @@ def _sembrar_en_recinto(db, lugar, cuantos, categorias, organizadores, azar, hoy
         )
         ev = Event(
             name=nombre,
-            description=(
-                f"{nombre}, en {lugar['n'].split(',')[0]}. Evento sembrado por "
-                f"scripts/seed.py para desarrollo, demo y entrenamiento."
-            ),
+            description=descripcion_de(nombre, categoria.name, lugar["n"]),
             date=fecha,
             location=lugar["n"],
             latitude=lugar["lat"],
