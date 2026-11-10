@@ -61,6 +61,11 @@
  * como hermanas en vez de como una dentro de otra.
  */
 
+/* «Pagar con Webpay», en su línea y con aire antes de «Escribir un anuncio». */
+.va__promo-pagar {
+  margin: var(--ev-space-1) 0 var(--ev-space-3);
+}
+
 /* «Escribir un anuncio»: discreto, porque se repite en cada evento y es
    opcional. Con el peso de un enlace de marca, cinco seguidos tapaban la lista. */
 .va__promo-enlace {

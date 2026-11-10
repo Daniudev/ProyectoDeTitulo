@@ -1008,18 +1008,6 @@ const Entrar = ({
 
         {paso === 'acceso' && (
           <>
-            {/* Mismo caso que el aviso del reloj de arena: el texto en un `<span>`
-                para que el `<strong>` no lo parta en columnas. Este venía roto de
-                antes; solo se veía menos porque el bloque no estaba centrado. */}
-            <p className="ev-resenas__aviso">
-              <i className="bi bi-key-fill" aria-hidden="true" />
-              <span>
-                Esto es lo único de soporte que <strong>no pide cuenta</strong>, y por
-                una razón: no acusa a nadie. Reportar un evento sí la pide, porque un
-                reporte anónimo se puede usar para molestar a quien organiza.
-              </span>
-            </p>
-
             {/* Estos dos `placeholder` no eran ejemplos sino instrucciones —«cualquiera
                 al que tengas acceso», «con qué correo creaste la cuenta»—, y son las que
                 peor aguantan estar dentro del recuadro: desaparecen al escribir la

@@ -191,14 +191,10 @@ const Resenas = ({
           {/*
             El texto ayuda a que la reseña sirva de algo, pero **no es
             obligatorio**: una nota sin palabras sigue contando para la media, y
-            exigir un párrafo para puntuar deja fuera a la mayoría. Lo que se
-            explica es para qué sirve escribir.
+            exigir un párrafo para puntuar deja fuera a la mayoría. Por eso el
+            botón se enciende con las estrellas. Ya no se explica en pantalla
+            (Daniel, 9 de noviembre de 2026): con eso basta.
           */}
-          <p className="ev-crear__ayuda">
-            La nota basta. Si escribes, ayudas a quien todavía no decide — y el
-            organizador ve qué se repite.
-          </p>
-
           <Button
             variant="accent"
             icon="send"

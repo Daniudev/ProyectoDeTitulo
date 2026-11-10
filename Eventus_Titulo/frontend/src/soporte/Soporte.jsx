@@ -272,11 +272,11 @@ const Soporte = ({
           de arriba no se pinta nunca. Un ticket se puede marcar resuelto —el
           administrador tiene `/resolve` y `/reabrir`—, pero resuelto sin decir
           cómo es media respuesta. Es la siguiente columna que le falta a la tabla.
+
+          La pantalla ya no lo cuenta: decía «todavía no podemos escribirte la
+          respuesta», y a quien usa la app no se le dice lo que todavía no hace
+          (Daniel, 9 de noviembre de 2026).
         */}
-        <p className="ev-eval__limite">
-          Cuando lo resolvamos verás el estado aquí. Todavía no podemos escribirte
-          la respuesta dentro de la app.
-        </p>
       </div>
     </>
   )

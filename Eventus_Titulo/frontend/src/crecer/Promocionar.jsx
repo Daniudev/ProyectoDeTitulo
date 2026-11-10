@@ -193,17 +193,21 @@ const Promocionar = ({
                     </p>
                   )}
 
-                  {/* El 402 ya no es el final: se paga aquí mismo. */}
+                  {/* El 402 ya no es el final: se paga aquí mismo. En su propia
+                      línea: al lado de «Escribir un anuncio» los dos se leían
+                      pegados, como una sola cosa. */}
                   {porPagar[e.id] && !puesto && (
-                    <Button
-                      variant="accent"
-                      size="sm"
-                      icon="credit-card"
-                      loading={trabajando}
-                      onClick={() => onPagar?.(e)}
-                    >
-                      Pagar con Webpay
-                    </Button>
+                    <div className="va__promo-pagar">
+                      <Button
+                        variant="accent"
+                        size="sm"
+                        icon="credit-card"
+                        loading={trabajando}
+                        onClick={() => onPagar?.(e)}
+                      >
+                        Pagar con Webpay
+                      </Button>
+                    </div>
                   )}
 
                   {/*
