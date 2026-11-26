@@ -2003,6 +2003,15 @@ function App() {
     () => misEventos.filter((e) => e.estado === 'publicado'),
     [misEventos],
   )
+  // Del más cercano al más lejano. La lista llegaba en el orden de la API, y el
+  // panel ponía el 20 de diciembre antes que el 1.
+  const proximosMios = useMemo(
+    () =>
+      misPublicados
+        .filter((e) => !yaPaso(e))
+        .sort((a, b) => new Date(a.date ?? a.starts_at) - new Date(b.date ?? b.starts_at)),
+    [misPublicados],
+  )
   const comoOrganizador = useMemo(
     () => ({
       name: user?.organization_name || user?.full_name || user?.username || '',
@@ -3277,7 +3286,7 @@ function App() {
           <PanelOrganizador
             organizador={comoOrganizador}
             nota={notaDeMisEventos}
-            proximos={misPublicados.filter((e) => !yaPaso(e))}
+            proximos={proximosMios}
             pasados={misPublicados.filter((e) => yaPaso(e))}
             pendientes={misEventos.filter((e) => e.estado !== 'publicado' && !yaPaso(e))}
             seccion={seccionDelPanel}
@@ -3509,7 +3518,7 @@ function App() {
             }}
             // «Así te ven»: solo lo que el público puede ver. Un evento en
             // revisión o rechazado no sale en el perfil de nadie.
-            proximos={misPublicados.filter((e) => !yaPaso(e))}
+            proximos={proximosMios}
             pasados={misPublicados.filter((e) => yaPaso(e))}
             resenas={resenasDelOrganizador}
             nota={notaDeMisEventos}
