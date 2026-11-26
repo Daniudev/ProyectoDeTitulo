@@ -50,7 +50,7 @@ import './App.css'
 // Componentes
 import MapaPortado from './mapa/MapaPortado'
 import {
-  aspectosDeResenas, CrearEvento, EvaluacionEvento, Guardados, haceCuanto,
+  aspectosDeResenas, CrearEvento, distanciaKm, EvaluacionEvento, Guardados, haceCuanto,
   CalendarioLugar, PanelOrganizador, ParaTi, paraTi, pedirResenasDeZona, pedirSpots, PerfilAsistente,
   PerfilOrganizador, preguntasRepetidas, Spots, yaPaso,
 } from './eventos'
@@ -1758,11 +1758,19 @@ function App() {
           .catch(() => null),
         // Los que compiten: misma categoría y mismo día. Se piden por fecha y no
         // se filtra el catálogo entero en el navegador.
-        fetch(
-          `${API_BASE}/events/?category_id=${evento.category_id}` +
-            `&date_from=${new Date(evento.date ?? evento.starts_at).toISOString().slice(0, 10)}` +
-            `&ventana_dias=1&limit=50`,
-        ).then((r) => (r.ok ? r.json() : [])),
+        //
+        // El día va con `date_to`. Se pedía con `ventana_dias=1`, que la API no
+        // mira cuando hay `date_from`: llegaba todo lo que venía desde ese día, y
+        // el bloque decía «24 eventos el mismo día» listando otras fechas.
+        (() => {
+          const d = new Date(evento.date ?? evento.starts_at)
+          const desde = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+          const hasta = new Date(desde.getTime() + 86400000 - 1)
+          return fetch(
+            `${API_BASE}/events/?category_id=${evento.category_id}` +
+              `&date_from=${desde.toISOString()}&date_to=${hasta.toISOString()}&limit=50`,
+          ).then((r) => (r.ok ? r.json() : []))
+        })(),
       ])
 
       const lista = Array.isArray(resenas) ? resenas : (resenas.resenas ?? [])
@@ -1793,8 +1801,10 @@ function App() {
         nota: cifras?.nota_media
           ? { verificadas: { nota: cifras.nota_media, cuantas: cifras.resenas } }
           : null,
+        // «Cerca» es a menos de 10 km, que en Santiago es cruzar media ciudad. La
+        // pantalla lo decía y no se calculaba.
         compiten: (Array.isArray(delMismoDia) ? delMismoDia : []).filter(
-          (e) => e.id !== evento.id,
+          (e) => e.id !== evento.id && distanciaKm(evento, e) <= 10,
         ),
       })
     } catch (error) {
