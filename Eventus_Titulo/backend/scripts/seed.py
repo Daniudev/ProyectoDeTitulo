@@ -89,7 +89,7 @@ from app.core.time import ZONA_LOCAL, as_aware, desde_local, utcnow
 # Importar todos los modelos para que `Base.metadata` los conozca: sin esto,
 # `create_all` y `drop_all` solo verían las tablas de los modelos importados.
 from app.models import (  # noqa: F401
-    attendance, category, comment, event, event_document, event_image, like,
+    attendance, category, comment, event, event_document, event_image, like, pago,
     review, saved_event, support_ticket, user,
 )
 from app.models.attendance import Attendance, CANCELO, DIJO_QUE_IBA
@@ -462,7 +462,7 @@ USUARIOS = [
         "first_name": "Ignacio", "last_name": "Vera", "cuerpo_rut": 14682035,
         "is_admin": False, "is_organizer": True, "documents_verified": False,
         "organization_name": "Colectivo Norte", "organization_type": "colectivo",
-        "organization_description": "Colectivo cultural en formación, pendiente de acreditación.",
+        "organization_description": "Colectivo cultural de Independencia: tocatas y ferias de barrio.",
     },
     {
         "username": "asistente", "email": "asistente@eventus.cl",
@@ -761,30 +761,75 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
     Si algún día hace falta probar la pantalla de un borrador, se hace lo que
     haría un fallo real: crear el evento y cortar la subida.
     """
+    organizadora = usuarios["organizadora@eventus.cl"]
+
+    casos = [
+        # Entregado hace seis días: **a propósito por encima del plazo de 5**,
+        # para que la cola del panel enseñe el aviso de «fuera de plazo». Un
+        # aviso que nunca se ve en los datos de prueba es un aviso que nadie
+        # sabe si funciona — es la misma regla de los cuatro usuarios.
+        dict(estado=EN_REVISION, nombre="Feria de Emprendedoras de Maipú",
+             categoria="Gastronomía", dias=30, donde="Plaza Mayor de Maipú, Maipú",
+             quien=organizadora, entregado_hace=6),
+        # El permiso es del Teatro Oriente, que es justo lo que dice el motivo.
+        dict(estado=RECHAZADO, nombre="Tocata de Bandas sin Permiso",
+             categoria="Música", dias=40, donde="Teatro UC, Ñuñoa", quien=organizadora,
+             permiso_de="Teatro Oriente, Providencia",
+             motivo="El documento adjunto es un contrato de arriendo de otro recinto: dice "
+                    "Teatro Oriente y el evento está en el Teatro UC. Adjunta el permiso "
+                    "del lugar donde se va a hacer y lo revisamos de nuevo."),
+    ]
+    creados = _sembrar_en_revision(db, categorias, casos, azar, variante=20)
+    print(f"  estados de revisión  {creados} eventos (en revisión, rechazado)")
+    return creados
+
+
+def _permiso_del_recinto(nombre: str, recinto: str, organizacion: str, fecha) -> bytes:
+    """
+    El permiso que se adjunta a un evento sembrado, con la forma de uno de verdad.
+
+    Decía «documento de prueba» y «sembrado por scripts/seed.py», y es lo que se
+    abre en la defensa al revisar un evento: datos de prueba a la vista.
+    """
+    return pdf_de_prueba([
+        "AUTORIZACIÓN DE USO DE RECINTO",
+        "",
+        f"Recinto: {recinto}",
+        f"Organiza: {organizacion}",
+        f"Actividad: {nombre}",
+        f"Fecha: {fecha:%d/%m/%Y}",
+        "",
+        "Se autoriza el uso del espacio para la actividad indicada,",
+        "sujeto al aforo y al horario que fija el recinto.",
+        "",
+        "Administración del recinto",
+    ])
+
+
+def _sembrar_en_revision(db, categorias, casos, azar, variante: int) -> int:
+    """
+    Crea eventos en revisión o rechazados, cada uno con su permiso en PDF.
+
+    `entregado_hace` son los días desde que se envió a revisión; `permiso_de`, el
+    recinto que dice el permiso cuando no es el del evento (un rechazo).
+    """
     from app.core import almacen
     from app.models.event_document import EventDocument
 
-    organizadora = usuarios["organizadora@eventus.cl"]
     hoy = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-
-    casos = [
-        (EN_REVISION, "Feria de Emprendedoras de Maipú", "Gastronomía", 30, None,
-         "Plaza Mayor de Maipú, Maipú"),
-        (RECHAZADO, "Tocata de Bandas sin Permiso", "Música", 40,
-         "El documento adjunto es un contrato de arriendo de otro recinto: dice "
-         "Teatro Oriente y el evento está en el Teatro UC. Adjunta el permiso "
-         "del lugar donde se va a hacer y lo revisamos de nuevo.",
-         "Teatro UC, Ñuñoa"),
-    ]
-
     ya_estan = {e.name for e in db.query(Event).all()}
     creados = 0
-    for indice, (estado, nombre, categoria, dias, motivo, donde) in enumerate(casos):
+    for indice, caso in enumerate(casos):
+        estado, nombre, categoria = caso["estado"], caso["nombre"], caso["categoria"]
+        motivo, organizador = caso.get("motivo"), caso["quien"]
         if nombre in ya_estan:
             continue
-        recinto, lat, lng = _recinto(donde)
-        dia_local = (hoy + timedelta(days=dias)).astimezone(ZONA_LOCAL)
-        entregado = utcnow() - timedelta(days=6) if estado == EN_REVISION else None
+        recinto, lat, lng = _recinto(caso["donde"])
+        dia_local = (hoy + timedelta(days=caso["dias"])).astimezone(ZONA_LOCAL)
+        entregado = (
+            utcnow() - timedelta(days=caso["entregado_hace"], hours=azar.randint(1, 9))
+            if estado == EN_REVISION else None
+        )
         evento = Event(
             name=nombre,
             description=descripcion_de(nombre, categoria, recinto),
@@ -795,14 +840,10 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
             max_attendees=azar.choice([None, 120, 250]),
             **precio_de(recinto, nombre),
             category_id=categorias[categoria].id,
-            organizer_id=organizadora.id,
-            image_url=portada_de(categorias[categoria].id, indice + 20),
+            organizer_id=organizador.id,
+            image_url=portada_de(categorias[categoria].id, indice + variante),
             estado=estado,
             motivo_rechazo=motivo,
-            # Entregado hace seis días: **a propósito por encima del plazo de 5**,
-            # para que la cola del panel enseñe el aviso de «fuera de plazo». Un
-            # aviso que nunca se ve en los datos de prueba es un aviso que nadie
-            # sabe si funciona — es la misma regla de los cuatro usuarios.
             enviado_a_revision_at=entregado,
             # Y creado **antes** de entregarlo, que es el orden en que ocurren las
             # cosas. Sin fijarlo, `created_at` cae en la fecha de la siembra y la
@@ -814,12 +855,10 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
         db.flush()  # para tener el id antes de colgarle el documento
 
         if estado in (EN_REVISION, RECHAZADO):
-            contenido = pdf_de_prueba([
-                "Permiso del recinto (documento de prueba)",
-                f"Evento: {nombre}",
-                f"Recinto: {recinto}",
-                "Sembrado por scripts/seed.py. No es un documento real.",
-            ])
+            contenido = _permiso_del_recinto(
+                nombre, caso.get("permiso_de", recinto),
+                organizador.organization_name or organizador.username, dia_local,
+            )
             # «.pdf» con punto: es la extensión entera, como la devuelve
             # `almacen.extension_de` en una subida real. Sin el punto el archivo
             # se llamaba «…f9aa7pdf», el servidor lo entregaba como binario
@@ -835,7 +874,6 @@ def sembrar_estados_de_revision(db, categorias, usuarios, azar) -> int:
         creados += 1
 
     db.commit()
-    print(f"  estados de revisión  {creados} eventos (en revisión, rechazado)")
     return creados
 
 
@@ -852,6 +890,14 @@ def _crear_usuario(db, *, username, email, nombre, apellido, cuerpo_rut, clave_h
     )
     db.add(u)
     return u
+
+
+DESCRIPCION_POR_TIPO = {
+    "municipio": "Departamento de cultura y eventos de la municipalidad.",
+    "corporacion": "Corporación cultural sin fines de lucro: teatro, música y talleres abiertos.",
+    "productora": "Productora de conciertos y eventos en la Región Metropolitana.",
+    "colectivo": "Colectivo de vecinos que organiza ferias y actividades en el espacio público.",
+}
 
 
 def sembrar_organizadores_historicos(db) -> list[User]:
@@ -880,7 +926,9 @@ def sembrar_organizadores_historicos(db) -> list[User]:
             plan=o["plan"],
             organization_name=o["nombre"],
             organization_type=o["tipo"],
-            organization_description=f"{o['nombre']} — organizador del histórico sembrado.",
+            # Lo lee el equipo en Solicitudes: decía «organizador del histórico
+            # sembrado», que es jerga nuestra a la vista.
+            organization_description=DESCRIPCION_POR_TIPO[o["tipo"]],
         ))
     db.commit()
     print(f"  organizadores del histórico  {len(creados)}")
@@ -923,6 +971,25 @@ def sembrar_organizadores_pequenos(db, azar) -> list[User]:
     return creados
 
 
+NOMBRES_DE_PILA = [
+    "Fernanda", "Joaquín", "Valentina", "Benjamín", "Catalina", "Tomás", "Javiera",
+    "Diego", "Constanza", "Felipe", "Antonia", "Sebastián", "Martina", "Nicolás",
+    "Francisca", "Cristóbal", "Daniela", "Vicente", "Isidora", "Rodrigo",
+]
+APELLIDOS_DE_ASISTENTES = [
+    "Soto", "Muñoz", "Araya", "Pinto", "Contreras", "Sepúlveda", "Morales",
+    "Rojas", "Díaz", "Espinoza", "Reyes", "Fuentes", "Valenzuela", "Tapia",
+    "Castillo", "Lagos", "Carrasco", "Núñez", "Henríquez", "Bravo", "Olivares",
+]
+
+
+def _sin_tildes(texto: str) -> str:
+    import unicodedata
+    return "".join(
+        c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn"
+    )
+
+
 def sembrar_asistentes_simulados(db, cuantos: int) -> list[User]:
     """
     Usuarios que solo asisten. Son los que generan el interés.
@@ -933,18 +1000,22 @@ def sembrar_asistentes_simulados(db, cuantos: int) -> list[User]:
     interés de cada evento sería siempre 0 o 1.
     """
     clave = get_password_hash(CLAVE_DE_DESARROLLO)
-    creados = [
-        _crear_usuario(
+    creados = []
+    for i in range(cuantos):
+        # Con nombre de persona: se llamaban «Asistente014 Simulado», y es lo que
+        # firma las reseñas y las preguntas que se leen en la defensa. El correo
+        # sigue siendo `asistenteNNN@`, que no sale en pantalla.
+        nombre = NOMBRES_DE_PILA[i % len(NOMBRES_DE_PILA)]
+        apellido = APELLIDOS_DE_ASISTENTES[(i * 5) % len(APELLIDOS_DE_ASISTENTES)]
+        creados.append(_crear_usuario(
             db,
-            username=f"asistente{i + 1:03d}",
+            username=f"{_sin_tildes(nombre)}.{_sin_tildes(apellido)}{i + 1}".lower(),
             email=f"asistente{i + 1:03d}@eventus.cl",
-            nombre=f"Asistente{i + 1:03d}",
-            apellido="Simulado",
+            nombre=nombre,
+            apellido=apellido,
             cuerpo_rut=20000000 + i * 37,
             clave_hash=clave,
-        )
-        for i in range(cuantos)
-    ]
+        ))
     db.commit()
     print(f"  asistentes simulados         {len(creados)}")
     return creados
@@ -1420,6 +1491,239 @@ def sembrar_interes(db, sembrados, asistentes, azar, con_resenas: bool, perfiles
           f"{n_rsvp} RSVP · {n_resenas} reseñas")
 
 
+def sembrar_operacion(db, categorias, usuarios, organizadores, asistentes, semilla: int) -> None:
+    """
+    El trabajo del día a día: lo que el panel del equipo tiene por delante.
+
+    Hasta el 26 de noviembre de 2026 el panel salía casi vacío —un evento en
+    revisión, ningún ticket, ningún pago—, y en la defensa hay cinco minutos para
+    enseñar una aplicación que se usa, no una recién instalada. Daniel: «la idea
+    es que simulemos un ambiente ya poblado». Todo lo de aquí se crea como lo
+    crearía la aplicación (mismos estados, mismos textos de motivo), con fechas de
+    los últimos días para que las colas digan «hace 2 días» y no «hace un momento».
+    """
+    from app.core import planes
+    from app.models.pago import ANULADO, APROBADO, Pago, VENCIDO
+    from app.models.pago import RECHAZADO as PAGO_RECHAZADO
+    from app.models.support_ticket import SupportTicket, TicketPriority, TicketType
+
+    azar = random.Random(semilla + 2)
+    ahora = utcnow()
+    hace = lambda dias, horas=0: ahora - timedelta(days=dias, hours=horas)  # noqa: E731
+    camila = usuarios["organizadora@eventus.cl"]
+    historicos, pequenos = organizadores[:8], organizadores[8:]
+
+    def proximo(org):
+        return (
+            db.query(Event)
+            .filter(Event.organizer_id == org.id, Event.estado == PUBLICADO,
+                    Event.deleted_at.is_(None), Event.date > ahora)
+            .order_by(Event.date)
+            .first()
+        )
+
+    # Pequeños con un evento por venir: de ellos salen los reportes y las promociones.
+    con_evento = [(o, e) for o in pequenos if (e := proximo(o)) is not None]
+
+    # --- Eventos en revisión de otros organizadores -------------------------
+    # De las dos cuentas Productora: los pequeños ya tienen su evento activo, que
+    # es todo el cupo del plan gratuito.
+    en_cola = _sembrar_en_revision(db, categorias, [
+        dict(estado=EN_REVISION, nombre="Fiesta Costumbrista de Maipú", categoria="Familiar",
+             dias=22, donde="Plaza Mayor de Maipú, Maipú", quien=historicos[0], entregado_hace=1),
+        dict(estado=EN_REVISION, nombre="Ciclo de Jazz en Matucana", categoria="Música",
+             dias=17, donde="Matucana 100, Estación Central", quien=historicos[1], entregado_hace=2),
+        dict(estado=EN_REVISION, nombre="Corrida Nocturna del Parque Araucano", categoria="Deportes",
+             dias=26, donde="Parque Araucano, Las Condes", quien=historicos[0], entregado_hace=3),
+        dict(estado=EN_REVISION, nombre="Muestra de Cine Chileno al Aire Libre",
+             categoria="Arte y Cultura", dias=34, donde="Parque Quinta Normal, Santiago",
+             quien=historicos[1], entregado_hace=0),
+    ], azar, variante=30)
+
+    # --- Solicitudes de organizador -----------------------------------------
+    clave = get_password_hash(CLAVE_DE_DESARROLLO)
+    solicitudes = [
+        ("trastienda", "Javiera", "Muñoz", "Compañía de Teatro La Trastienda", "colectivo",
+         "Compañía de teatro independiente de Ñuñoa. Montamos obras para público "
+         "familiar en centros culturales y plazas.", 1),
+        ("unionrenca", "Pedro", "Saavedra", "Club Deportivo Unión Renca", "corporacion",
+         "Club deportivo con 30 años en Renca. Organizamos campeonatos de fútbol y "
+         "corridas familiares en el Cerro Renca.", 2),
+        ("saboresdelsur", "Andrea", "Lagos", "Sabores del Sur Producciones", "empresa",
+         "Productora de ferias gastronómicas con cocineras del sur de Chile.", 4),
+    ]
+    for i, (slug, nombre, apellido, org, tipo, descripcion, dias) in enumerate(solicitudes):
+        _crear_usuario(
+            db, username=slug, email=f"{slug}@eventus.cl", nombre=nombre, apellido=apellido,
+            cuerpo_rut=17204000 + i * 30011, clave_hash=clave, is_organizer=True,
+            organization_name=org, organization_type=tipo,
+            organization_description=descripcion, created_at=hace(dias, 3 + i),
+        )
+    # Los que ya esperaban, con fecha: si no, la cola entera dice «hace un momento».
+    pendiente = usuarios.get("pendiente@eventus.cl")
+    if pendiente is not None:
+        pendiente.created_at = hace(5, 2)
+    for org in historicos:
+        if not org.documents_verified:
+            org.created_at = hace(400)
+    db.commit()
+
+    # --- Tickets de soporte -------------------------------------------------
+    autor = lambda i: asistentes[(i * 11) % len(asistentes)]  # noqa: E731
+    reportado = lambda i: con_evento[i][1].id if len(con_evento) > i else None  # noqa: E731
+    con_ev = lambda org: (e.id if (e := proximo(org)) else None)  # noqa: E731
+    de_musica = (
+        db.query(Event)
+        .filter(Event.category_id == categorias["Música"].id, Event.estado == PUBLICADO,
+                Event.deleted_at.is_(None), Event.date > ahora,
+                Event.organizer_id != camila.id)
+        .order_by(Event.date)
+        .first()
+    )
+    tickets = [
+        # (tipo, prioridad, asunto, descripción, autor, contacto, evento, creado hace, resolución)
+        (TicketType.FRAUD, TicketPriority.HIGH, "Piden transferencia para un evento gratis",
+         "En el Instagram del evento piden transferir $5.000 para «asegurar cupo», pero "
+         "aquí sale como gratis. No sé si es el mismo organizador o alguien que se hace "
+         "pasar por él.", autor(0), None, reportado(0), 1, None),
+        (TicketType.INAPPROPRIATE, TicketPriority.HIGH, "Comentario con insultos en un evento",
+         "En las preguntas del evento hay un comentario que insulta a la banda. Lo vi "
+         "anoche y sigue publicado.", autor(1), None, de_musica.id if de_musica else None, 2, None),
+        (TicketType.TECHNICAL, TicketPriority.MEDIUM, "El mapa queda en gris en el celular",
+         "Desde el teléfono (Android, Chrome) el mapa se queda gris y no aparecen los "
+         "eventos. En el computador funciona bien.", autor(2), None, None, 3, None),
+        (TicketType.ACCESS, TicketPriority.MEDIUM, "No puedo entrar en mi cuenta",
+         "Me registré con el correo del trabajo y ya no tengo acceso a ese correo. "
+         "Quiero cambiarlo para volver a entrar.", None, "c.mendez@ejemplo.cl", None, 1, None),
+        (TicketType.TECHNICAL, TicketPriority.MEDIUM, "No encuentro mis eventos guardados",
+         "Guardé varios eventos desde el celular y no sé dónde verlos después.", autor(3), None, None, 6, None),
+        (TicketType.OTHER, TicketPriority.LOW, "Filtro por accesibilidad",
+         "Sería útil poder filtrar eventos con acceso para silla de ruedas. Fui a uno y "
+         "había solo escaleras.", autor(4), None, None, 4, None),
+        # Resueltos: la nota es lo que queda de cómo se cerró.
+        (TicketType.FRAUD, TicketPriority.HIGH, "Mismo evento publicado dos veces con otro precio",
+         "Encontré el mismo evento dos veces, uno gratis y otro a $3.000.", autor(5), None,
+         reportado(1), 12, "Era el mismo organizador con dos publicaciones. Se dio de baja "
+         "la duplicada y se habló con él por teléfono."),
+        (TicketType.INAPPROPRIATE, TicketPriority.HIGH, "La portada no corresponde al evento",
+         "La foto del evento es de otro lugar, no del recinto donde se hace.", autor(6), None,
+         con_ev(historicos[6]), 9, "Se revisó: la foto es del recinto, tomada desde otro "
+         "ángulo. No se retira."),
+        (TicketType.TECHNICAL, TicketPriority.MEDIUM, "No puedo dejar una reseña",
+         "El botón para opinar no aparece en un evento al que fui.", autor(7), None, None, 8,
+         "El evento todavía no había terminado; las reseñas se abren después. Se le "
+         "explicó por correo."),
+        (TicketType.ACCESS, TicketPriority.MEDIUM, "No puedo entrar en mi cuenta",
+         "Cambié de número y no recuerdo con qué correo me registré.", None,
+         "rodrigo.pinto@ejemplo.cl", None, 15, "Se comprobó su RUT y se le indicó el "
+         "correo de la cuenta."),
+    ]
+    for tipo, prioridad, asunto, texto, quien, contacto, evento_id, dias, resolucion in tickets:
+        creado = hace(dias, azar.randint(1, 10))
+        db.add(SupportTicket(
+            user_id=quien.id if quien else None, contacto=contacto, ticket_type=tipo,
+            priority=prioridad, subject=asunto, description=texto, event_id=evento_id,
+            resolved=resolucion is not None, resolucion=resolucion, created_at=creado,
+            resolved_at=creado + timedelta(days=1, hours=azar.randint(1, 8)) if resolucion else None,
+        ))
+    db.commit()
+
+    # --- Pagos --------------------------------------------------------------
+    # La cuenta de la demo pagó Productora hace 40 días y renovó en su última
+    # semana: el plan vence en 20 días y la pantalla de Planes tiene historia.
+    PROD, PROMO = planes.PRODUCTORA, planes.POR_EVENTO
+    PRECIO_PROD, PRECIO_PROMO = planes.PRECIO_PRODUCTORA_MENSUAL_CLP, planes.PRECIO_POR_EVENTO_CLP
+    promo_aprobada = con_evento[2] if len(con_evento) > 2 else (None, None)
+    promo_anulada = con_evento[7] if len(con_evento) > 7 else (None, None)
+    pagos = [
+        # (quién, concepto, evento, monto, estado, hace días, tipo de pago, cuotas)
+        (camila, PROD, None, PRECIO_PROD, PAGO_RECHAZADO, 41, "VD", 0),
+        (camila, PROD, None, PRECIO_PROD, APROBADO, 40, "VD", 0),
+        (camila, PROD, None, PRECIO_PROD, APROBADO, 12, "VN", 0),
+        (historicos[0], PROD, None, PRECIO_PROD, APROBADO, 18, "VN", 0),
+        (historicos[1], PROD, None, PRECIO_PROD, APROBADO, 25, "VC", 3),
+        (historicos[4], PROMO, proximo(historicos[4]), PRECIO_PROMO, APROBADO, 6, "VD", 0),
+        (promo_aprobada[0], PROMO, promo_aprobada[1], PRECIO_PROMO, APROBADO, 3, "VN", 0),
+        (historicos[2], PROD, None, PRECIO_PROD, PAGO_RECHAZADO, 2, "VN", 0),
+        (promo_anulada[0], PROMO, promo_anulada[1], PRECIO_PROMO, ANULADO, 1, None, 0),
+        (con_evento[9][0] if len(con_evento) > 9 else None, PROMO, None, PRECIO_PROMO,
+         VENCIDO, 5, None, 0),
+    ]
+    MOTIVOS = {
+        PAGO_RECHAZADO: "El banco rechazó el pago. No se cobró nada.",
+        ANULADO: "Anulaste el pago en Webpay. No se cobró nada.",
+        VENCIDO: "Se acabó el tiempo para pagar. No se cobró nada.",
+    }
+    n_pagos = 0
+    for quien, concepto, evento, monto, estado, dias, tipo_pago, cuotas in pagos:
+        if quien is None:
+            continue
+        creado = hace(dias, azar.randint(1, 10))
+        aprobado = estado == APROBADO
+        db.add(Pago(
+            orden_compra=f"EV{creado:%y%m%d}{azar.getrandbits(32):08X}",
+            sesion=f"usuario-{quien.id}",
+            token=f"{azar.getrandbits(256):064x}",
+            user_id=quien.id, concepto=concepto, event_id=evento.id if evento else None,
+            monto=monto, estado=estado, motivo=None if aprobado else MOTIVOS[estado],
+            tarjeta=f"{azar.randint(0, 9999):04d}" if estado in (APROBADO, PAGO_RECHAZADO) else None,
+            codigo_autorizacion=f"{azar.randint(0, 999999):06d}" if aprobado else None,
+            tipo_pago=tipo_pago if estado in (APROBADO, PAGO_RECHAZADO) else None,
+            cuotas=cuotas, created_at=creado,
+            resuelto_at=creado + timedelta(minutes=azar.randint(1, 6)),
+        ))
+        if aprobado and concepto == PROMO and evento is not None:
+            evento.destacado = True
+        n_pagos += 1
+    # Lo que esos pagos dejaron: un mes desde el primero, otro desde la renovación.
+    camila.plan_hasta = hace(40) + timedelta(days=60)
+    historicos[0].plan_hasta = hace(18) + timedelta(days=30)
+    historicos[1].plan_hasta = hace(25) + timedelta(days=30)
+    db.commit()
+
+    # --- Interés en los próximos de la cuenta de la demo ----------------------
+    # Al abrir uno en «Cómo van» se leía «2 lo guardaron · 1 dijo que iría»: un
+    # evento sin público. Solo los próximos: los pasados son historia que lee el
+    # recomendador, y esa no se toca.
+    n_interes = 0
+    proximos_de_camila = (
+        db.query(Event)
+        .filter(Event.organizer_id == camila.id, Event.estado == PUBLICADO,
+                Event.deleted_at.is_(None), Event.date > ahora)
+        .all()
+    )
+    for ev in proximos_de_camila:
+        ya = {
+            tabla: {u for (u,) in db.query(tabla.user_id).filter(tabla.event_id == ev.id)}
+            for tabla in (EventLike, SavedEvent, Attendance)
+        }
+        publicado = as_aware(ev.created_at) if ev.created_at else hace(20)
+        cuando = lambda: publicado + (ahora - publicado) * azar.random()  # noqa: E731
+        metas = {EventLike: azar.randint(14, 24), SavedEvent: azar.randint(8, 15),
+                 Attendance: min(azar.randint(9, 18), ev.max_attendees or 999)}
+        for tabla, meta in metas.items():
+            for a in azar.sample(asistentes, len(asistentes)):
+                if len(ya[tabla]) >= meta:
+                    break
+                if a.id in ya[tabla]:
+                    continue
+                ya[tabla].add(a.id)
+                if tabla is EventLike:
+                    db.add(EventLike(user_id=a.id, event_id=ev.id, created_at=cuando()))
+                elif tabla is SavedEvent:
+                    db.add(SavedEvent(user_id=a.id, event_id=ev.id, saved_at=cuando()))
+                else:
+                    db.add(Attendance(user_id=a.id, event_id=ev.id, estado=DIJO_QUE_IBA,
+                                      created_at=cuando()))
+                n_interes += 1
+    db.commit()
+
+    abiertos = sum(1 for t in tickets if t[-1] is None)
+    print(f"  operación del equipo         {en_cola} eventos en revisión · "
+          f"{len(solicitudes)} solicitudes · {len(tickets)} tickets ({abiertos} abiertos) · "
+          f"{n_pagos} pagos · {n_interes} interacciones más en los próximos de la demo")
+
+
 def resumen(db) -> None:
     """Lo que quedó en la base, y comprobado leyéndola, no asumido."""
     from app.models.event import Event as E
@@ -1537,6 +1841,7 @@ def sembrar(perfil: str, reset: bool, semilla: int) -> int:
             n_com = sembrar_comentarios(db, del_minimo, asistentes, azar)
             print(f"  comentarios (preguntas)      {n_com}")
             enriquecer_para_la_demo(db, del_minimo, asistentes, azar)
+            sembrar_operacion(db, categorias, usuarios, organizadores, asistentes, semilla)
 
         if perfil == "historico":
             pasados = sembrar_eventos_del_generador(
