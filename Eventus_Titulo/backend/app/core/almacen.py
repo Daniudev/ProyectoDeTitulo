@@ -38,6 +38,7 @@ pero cierra el caso fácil: subir un script con la extensión cambiada.
 """
 from __future__ import annotations
 
+import os
 import secrets
 from pathlib import Path
 from typing import Optional
@@ -153,6 +154,7 @@ def guardar(datos: bytes, extension: str, carpeta: str = EVENTOS) -> tuple[str, 
     destino.mkdir(parents=True, exist_ok=True)
     nombre = f"{secrets.token_hex(16)}{extension}"
     (destino / nombre).write_bytes(datos)
+    respaldar(carpeta, nombre, datos)
     return nombre, f"/uploads/{carpeta}/{nombre}"
 
 
@@ -166,7 +168,86 @@ def borrar(nombre: str, carpeta: str = EVENTOS) -> bool:
     mano, sí.
     """
     archivo = _donde(carpeta) / Path(nombre).name
+    olvidar(carpeta, Path(nombre).name)
     if not archivo.is_file():
         return False
     archivo.unlink()
     return True
+
+
+# ---------------------------------------------------------------------------
+# La copia en la base, para cuando no hay disco
+# ---------------------------------------------------------------------------
+#
+# En Azure la app corre en un entorno Container Apps «Express», el único que la
+# suscripción de estudiante puede crear, y Express no monta discos: `uploads/`
+# se pierde cada vez que la app escala a cero. Con `ARCHIVOS_EN_LA_BASE=1` cada
+# archivo se guarda también en la tabla `archivos`, y `restaurar()` los vuelve a
+# escribir al arrancar. Todo lo demás —servir `/uploads`, los nombres, las
+# comprobaciones de arriba— no cambia.
+
+def en_la_base() -> bool:
+    return os.environ.get("ARCHIVOS_EN_LA_BASE", "").lower() in ("1", "true", "si", "sí")
+
+
+def _sesion():
+    # Importado aquí: `database` importa la configuración, y este módulo lo usan
+    # los scripts antes de que haga falta una conexión.
+    from app.core.database import SessionLocal
+    return SessionLocal()
+
+
+def respaldar(carpeta: str, nombre: str, datos: bytes) -> None:
+    """Guardar la copia en la base, si está encendida. Pisa la que hubiera."""
+    if not en_la_base():
+        return
+    from app.models.archivo import Archivo
+    db = _sesion()
+    try:
+        db.merge(Archivo(ruta=f"{carpeta}/{nombre}", datos=datos))
+        db.commit()
+    finally:
+        db.close()
+
+
+def olvidar(carpeta: str, nombre: str) -> None:
+    """Borrar la copia de la base, si está encendida."""
+    if not en_la_base():
+        return
+    from app.models.archivo import Archivo
+    db = _sesion()
+    try:
+        db.query(Archivo).filter(Archivo.ruta == f"{carpeta}/{nombre}").delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def restaurar() -> int:
+    """
+    Escribir en `uploads/` los archivos de la base que falten. Devuelve cuántos.
+
+    Se escribe a un temporal y se renombra: si dos procesos arrancan a la vez,
+    ninguno sirve un archivo a medio escribir.
+    """
+    if not en_la_base():
+        return 0
+    from app.models.archivo import Archivo
+    raiz = RAIZ / "uploads"
+    db = _sesion()
+    escritos = 0
+    try:
+        for (ruta,) in db.query(Archivo.ruta).all():
+            destino = raiz / ruta
+            # Solo `carpeta/nombre`, sin `..`: lo mismo que `Path(nombre).name` en `borrar`.
+            if destino.resolve().parent.parent != raiz.resolve() or destino.is_file():
+                continue
+            datos = db.query(Archivo.datos).filter(Archivo.ruta == ruta).scalar()
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            temporal = destino.with_name(f".{destino.name}.{secrets.token_hex(4)}")
+            temporal.write_bytes(datos)
+            temporal.replace(destino)
+            escritos += 1
+    finally:
+        db.close()
+    return escritos

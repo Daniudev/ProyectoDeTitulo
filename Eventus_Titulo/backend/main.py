@@ -21,7 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core import almacen
 from app.models import (  # Importar para que SQLAlchemy lo reconozca
     user, category, event, comment, like, saved_event, support_ticket,
-    attendance, review, event_image, event_document, pago,
+    attendance, review, event_image, event_document, pago, archivo,
 )
 from app.routes import (
     users, categories, events, comments, likes, saved_events, support_tickets,
@@ -67,6 +67,11 @@ async def lifespan(app: FastAPI):
     otra cada diez minutos.
     """
     Base.metadata.create_all(bind=engine)
+    # Sin disco (Azure Express), los archivos vuelven desde la base al arrancar.
+    # Ver `almacen.restaurar`.
+    if almacen.en_la_base():
+        restaurados = almacen.restaurar()
+        logging.getLogger("eventus").info("Archivos restaurados desde la base: %s", restaurados)
     vencimientos = asyncio.create_task(vencer_planes_cada(VENCER_PLANES_CADA_SEGUNDOS))
     yield
     vencimientos.cancel()

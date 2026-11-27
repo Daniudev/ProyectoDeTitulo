@@ -137,9 +137,10 @@ def generar(categorias: dict, variantes: int = 4) -> dict:
         de_esta = []
         for variante in range(variantes):
             nombre_archivo = f"cat-{categoria.id}-{variante}.svg"
-            (destino / nombre_archivo).write_text(
-                _svg(categoria.name, categoria.id, variante), encoding="utf-8"
-            )
+            contenido = _svg(categoria.name, categoria.id, variante).encode("utf-8")
+            (destino / nombre_archivo).write_bytes(contenido)
+            # La copia en la base, para Azure: ver `almacen.respaldar`.
+            almacen.respaldar(almacen.EVENTOS, nombre_archivo, contenido)
             de_esta.append(f"/uploads/{almacen.EVENTOS}/{nombre_archivo}")
         rutas[categoria.id] = de_esta
     return rutas
@@ -158,6 +159,7 @@ def limpiar() -> int:
         return 0
     borradas = 0
     for archivo in destino.glob("cat-*.svg"):
+        almacen.olvidar(almacen.EVENTOS, archivo.name)
         archivo.unlink()
         borradas += 1
     return borradas

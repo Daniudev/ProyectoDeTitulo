@@ -89,7 +89,7 @@ from app.core.time import ZONA_LOCAL, as_aware, desde_local, utcnow
 # Importar todos los modelos para que `Base.metadata` los conozca: sin esto,
 # `create_all` y `drop_all` solo verían las tablas de los modelos importados.
 from app.models import (  # noqa: F401
-    attendance, category, comment, event, event_document, event_image, like, pago,
+    archivo, attendance, category, comment, event, event_document, event_image, like, pago,
     review, saved_event, support_ticket, user,
 )
 from app.models.attendance import Attendance, CANCELO, DIJO_QUE_IBA
