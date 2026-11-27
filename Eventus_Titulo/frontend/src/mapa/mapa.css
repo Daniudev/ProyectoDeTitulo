@@ -614,6 +614,14 @@
 }
 
 @media (max-width: 720px) {
+  /* Los botones de zoom y la atribución, separados del borde de abajo: en el
+     celular ahí empieza la barra del navegador o la de gestos del teléfono, y
+     un botón pegado a ella se toca mal o queda tapado. */
+  .mapa .maplibregl-ctrl-bottom-right,
+  .mapa .maplibregl-ctrl-bottom-left {
+    bottom: calc(var(--ev-space-3) + env(safe-area-inset-bottom, 0px));
+  }
+
   /* De hoja apoyada abajo, como la ficha del evento. `--_hueco-abajo` es lo que
      la vista tenga ocupado en ese borde —el asomo de su lista de eventos, si
      está abierta—, para apoyarse encima y no taparlo. */

@@ -31,7 +31,7 @@ html[data-bs-theme="dark"] {
 }
 
 #root {
-  height: 100vh;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -425,7 +425,10 @@ html[data-bs-theme="dark"] {
 }
 
 /* Estilos específicos para MapLibre */
+/* `100%` y no `100vh`: en el celular `vh` mide la pantalla con la barra del
+   navegador escondida, así que el borde del mapa —y los botones de zoom que van
+   en él— quedaba debajo de esa barra. El contenedor (`.va`) ya mide `100dvh`. */
 .maplibregl-map {
   width: 100% !important;
-  height: 100vh !important;
+  height: 100% !important;
 }
